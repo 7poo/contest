@@ -60,6 +60,14 @@ export interface GoalInput {
   deadline: IsoDate;
   priority: 1 | 2 | 3 | 4 | 5;
   hard_deadline?: boolean; // default false
+  /**
+   * Server-generated row id. Never sent by the client in a
+   * `ProfileDraftRequest` (ids are always assigned on confirm), but
+   * `GET /profile` has echoed it back on every goal since B06 (see
+   * `docs/codemap.md`'s `_load_profile()` note) so F06's plan-draft UI can
+   * label a goal-optimizer `allocation`/`unmet_goals` entry by name.
+   */
+  id?: string;
 }
 
 export interface Profile {
@@ -119,33 +127,30 @@ export interface SimulatePurchaseResult {
   series: CashPoint[];
 }
 
-export interface DraftRequest extends SimulatePurchaseRequest {
-  note?: string;
-}
-
-export interface DraftResponseV01 {
-  draft_id: string;
-  base_version: number;
-  status: "pending";
-  result: SimulatePurchaseResult;
-}
-
-export interface ConfirmResponseV01 {
-  plan_id: string;
-  draft_id: string;
-  status: "committed";
-}
-
-export interface PlanV01 {
+/**
+ * A committed plan row, per `GET /plans` (`repository.list_plans()` in
+ * `services/api/fintwin/app.py`). `result` is whatever the originating
+ * scenario's result was — a purchase scenario's `SimulatePurchaseResult` or
+ * a goal-optimizer scenario's `OptimizationScenarioResult` — the wire
+ * response carries no separate tag, so a renderer narrows by shape (see
+ * `components/workspace/payloads.ts`'s `isPurchaseOptionResult`/
+ * `isOptimizationOptionResult`, which this shape also satisfies).
+ * `previous_plan_id` is additive since B07.3: null for a normally-confirmed
+ * plan, set to the restored-from plan's id when this plan was committed from
+ * a `POST /plans/{plan_id}/restore-drafts` draft. Plans are append-only — the
+ * row a `previous_plan_id` points at is never itself mutated.
+ */
+export interface Plan {
   id: string;
   draft_id: string;
-  result: SimulatePurchaseResult;
+  previous_plan_id: string | null;
+  result: SimulatePurchaseResult | OptimizationScenarioResult;
   version: number;
   created_at: string;
 }
 
 export interface PlansListResponse {
-  plans: PlanV01[];
+  plans: Plan[];
 }
 
 // ---------------------------------------------------------------------------
@@ -299,16 +304,43 @@ export interface PlanDraftRequest {
   base_version: number;
 }
 
+/**
+ * The real shape `POST /plans/drafts` returns in `preview`
+ * (`services/api/fintwin/app.py`'s `create_plan_draft`, lines ~696-702) —
+ * NOT a `ScenarioResult` (no `created_at`/`snapshot_id` here; `scenario_kind`
+ * and the draft's own `note` are added instead). Re-derived entirely
+ * server-side from the stored scenario on every draft creation, never from
+ * anything the client resends.
+ */
+export interface PlanDraftPreview {
+  scenario_id: string;
+  scenario_kind: string;
+  assumptions: Record<string, unknown>;
+  result: SimulatePurchaseResult | OptimizationScenarioResult;
+  note: string;
+}
+
 export interface PlanDraftResponse {
   draft_id: string;
   status: "pending";
   base_snapshot_id: string;
   base_version: number;
-  preview: ScenarioResult;
+  preview: PlanDraftPreview;
 }
 
-export interface RestoreDraftRequest {
-  plan_id: string;
+/**
+ * `POST /plans/{plan_id}/restore-drafts` takes `plan_id` only in the URL
+ * path — the route (`restore_plan_draft` in `app.py`) declares no request
+ * body model at all, so there is no request type to send here.
+ */
+export interface RestoreDraftResponse {
+  draft_id: string;
+  status: "pending";
+  base_snapshot_id: string;
+  base_version: number;
+  /** The restored-from plan's own flat committed result (`plans.result_json`
+   * verbatim) — not wrapped in a `ScenarioResult`/`PlanDraftPreview` envelope. */
+  preview: SimulatePurchaseResult | OptimizationScenarioResult;
 }
 
 export interface RealtimeSessionRequest {

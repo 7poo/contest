@@ -45,7 +45,6 @@ export const api = {
   confirmPlan: plans.confirmPlan,
   listPlans: plans.listPlans,
   restorePlanDraft: plans.restorePlanDraft,
-  confirmPlanDraftV02: plans.confirmPlanDraftV02,
 
   createRealtimeSession: realtime.createRealtimeSession,
   postAgentTurn: realtime.postAgentTurn,

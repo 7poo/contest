@@ -5,8 +5,32 @@ import { addDays } from "../../state/dates";
 import type { UiComponentEvent } from "./registry";
 import type { CashflowEventPayload, CompareOptionsEventPayload } from "./payloads";
 
+const vnd = (amount: number) => new Intl.NumberFormat("vi-VN").format(amount) + " đ";
+
+const PAYMENT_LABELS: Record<string, string> = {
+  cash: "Trả thẳng",
+  installment: "Trả góp",
+  defer: "Trì hoãn",
+};
+
+/**
+ * A real, already-persisted scenario this session created (via
+ * `/tools/simulate-purchase` or `/tools/optimize-goals`) that F06's "lưu
+ * phương án này" action can turn into a plan draft. `scenarioId` is always
+ * the server-generated id from that call's response — never a value typed
+ * or guessed on the client.
+ */
+export interface SavableScenario {
+  scenarioId: string;
+  label: string;
+  createdAt: string;
+}
+
 export interface LiveWorkspaceDemoState {
   events: UiComponentEvent[];
+  /** F06: every scenario_id created by a demo run below, newest first,
+   * capped so the list doesn't grow unbounded across a long demo session. */
+  scenarios: SavableScenario[];
   busy: boolean;
   error: string;
   runFinancialSummaryDemo: () => Promise<void>;
@@ -48,6 +72,7 @@ export function useLiveWorkspaceDemo(
   token: string | null,
 ): LiveWorkspaceDemoState {
   const [events, setEvents] = useState<UiComponentEvent[]>([]);
+  const [scenarios, setScenarios] = useState<SavableScenario[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -57,6 +82,15 @@ export function useLiveWorkspaceDemo(
 
   const pushComparisonEvent = useCallback((payload: CompareOptionsEventPayload) => {
     setEvents((prev) => [{ type: "ui.comparison", payload, key: crypto.randomUUID() }, ...prev]);
+  }, []);
+
+  // F06: record a real scenario_id as save-able the moment a demo run
+  // creates one, so "lưu phương án này" always points at a scenario the
+  // server has actually stored (and will re-validate against the current
+  // snapshot at /plans/drafts time) — never a client-invented id. Capped at
+  // 10 most recent so a long demo session doesn't grow this unbounded.
+  const pushScenario = useCallback((scenario: SavableScenario) => {
+    setScenarios((prev) => [scenario, ...prev].slice(0, 10));
   }, []);
 
   const runFinancialSummaryDemo = useCallback(async () => {
@@ -110,6 +144,11 @@ export function useLiveWorkspaceDemo(
         setError("Hồ sơ đã thay đổi. Hãy tải lại trang trước khi thử lại.");
         return;
       }
+      pushScenario({
+        scenarioId: scenario.scenario_id,
+        label: `Mua ${vnd(scenario.result.amount_vnd)} (${PAYMENT_LABELS[scenario.result.payment_type] ?? scenario.result.payment_type})`,
+        createdAt: scenario.created_at,
+      });
       pushCashflowEvent({
         source: "simulate_purchase",
         snapshot_id: scenario.snapshot_id,
@@ -132,7 +171,7 @@ export function useLiveWorkspaceDemo(
     } finally {
       setBusy(false);
     }
-  }, [token, profile, session, busy, pushCashflowEvent]);
+  }, [token, profile, session, busy, pushCashflowEvent, pushScenario]);
 
   /**
    * F04.4's main demo: creates four real scenarios on the same shared
@@ -190,6 +229,29 @@ export function useLiveWorkspaceDemo(
         assumptions_note: comparison.assumptions_note,
         options: comparison.options,
       });
+      // F06: every scenario this demo just created is real and already
+      // stored server-side (each compare-options option above references
+      // one by scenario_id) — offer all four as save-able plan drafts.
+      pushScenario({
+        scenarioId: cash.scenario_id,
+        label: `Mua ${vnd(cash.result.amount_vnd)} (Trả thẳng)`,
+        createdAt: cash.created_at,
+      });
+      pushScenario({
+        scenarioId: installment.scenario_id,
+        label: `Mua ${vnd(installment.result.amount_vnd)} (Trả góp)`,
+        createdAt: installment.created_at,
+      });
+      pushScenario({
+        scenarioId: defer.scenario_id,
+        label: `Mua ${vnd(defer.result.amount_vnd)} (Trì hoãn)`,
+        createdAt: defer.created_at,
+      });
+      pushScenario({
+        scenarioId: optimized.scenario_id,
+        label: "Tối ưu phân bổ mục tiêu",
+        createdAt: optimized.created_at,
+      });
     } catch (cause) {
       setError(
         cause instanceof ApiError
@@ -199,7 +261,7 @@ export function useLiveWorkspaceDemo(
     } finally {
       setBusy(false);
     }
-  }, [token, profile, session, busy, pushComparisonEvent]);
+  }, [token, profile, session, busy, pushComparisonEvent, pushScenario]);
 
   /**
    * F04.4: an installment request missing `term_months`/`total_fees_vnd`/
@@ -305,6 +367,7 @@ export function useLiveWorkspaceDemo(
 
   return {
     events,
+    scenarios,
     busy,
     error,
     runFinancialSummaryDemo,

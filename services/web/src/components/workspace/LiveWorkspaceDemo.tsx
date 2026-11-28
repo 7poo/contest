@@ -1,11 +1,8 @@
-import type { Profile, Session } from "../../api";
-import { useLiveWorkspaceDemo } from "./useLiveWorkspaceDemo";
+import type { LiveWorkspaceDemoState } from "./useLiveWorkspaceDemo";
 import { renderUiComponentEvent } from "./registry";
 
 interface LiveWorkspaceDemoProps {
-  session: Session | null;
-  profile: Profile | null;
-  token: string | null;
+  demo: LiveWorkspaceDemoState;
 }
 
 /**
@@ -19,10 +16,7 @@ interface LiveWorkspaceDemoProps {
  * buttons are F04.4's comparison table plus its 422/404/409 error-surfacing
  * checks (docs/release-plan-fe.md F04.4).
  */
-export default function LiveWorkspaceDemo({ session, profile, token }: LiveWorkspaceDemoProps) {
-  const demo = useLiveWorkspaceDemo(session, profile, token);
-  if (!session || !profile || !token) return null;
-
+export default function LiveWorkspaceDemo({ demo }: LiveWorkspaceDemoProps) {
   return (
     <section className="panel workspace-demo" aria-label="Thử nghiệm workspace">
       <div className="panel-head">

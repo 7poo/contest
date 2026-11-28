@@ -10,7 +10,7 @@ import { useDemoChat } from "./state/chat";
 import { useMicDemo } from "./voice/useMicDemo";
 
 export default function App() {
-  const { session, profile, connection, error, isReady, createSession, refetch } = useSession();
+  const { session, profile, plans, connection, error, isReady, createSession, refetch } = useSession();
   const voice = useMicDemo();
   const chat = useDemoChat(profile, session?.token ?? null, voice);
 
@@ -49,6 +49,9 @@ export default function App() {
             session={session}
             profile={profile}
             token={session?.token ?? null}
+            plans={plans}
+            refetch={refetch}
+            onPlanCommitted={() => chat.clearWorkspace()}
           />
           <InputBar
             voice={voice}
