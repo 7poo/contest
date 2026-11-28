@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, onUnauthorized } from "../api";
-import type { Profile, Session } from "../api";
+import type { PlansListResponse, Profile, Session } from "../api";
 
 /**
  * App session bearer + session ID live only in this tab's sessionStorage, per
@@ -41,24 +41,31 @@ export type ConnectionState = "connecting" | "ready" | "error";
 export interface SessionState {
   session: Session | null;
   profile: Profile | null;
+  plans: PlansListResponse | null;
   connection: ConnectionState;
   error: string;
-  /** True once a session exists and the first profile fetch has settled. */
+  /** True once a session exists and the first profile+plans fetch has settled. */
   isReady: boolean;
   createSession: () => Promise<void>;
-  retryProfile: () => void;
+  /** Re-runs GET /profile and GET /plans against the current session. Used
+   * both for the splash "Thử lại" retry and after a profile draft commits
+   * (F03.4): the profile draft flow never patches local state by hand, it
+   * always refetches from the server so the UI can't drift from the DB. */
+  refetch: () => void;
 }
 
 /**
  * Owns the session lifecycle described in F03.1 of docs/release-plan-fe.md:
  * on mount, read sessionStorage; if there's no bearer, the splash/greeting UI
- * calls createSession() (a real POST /demo/session, never a fake timer). A
- * 401 anywhere clears the stored bearer and surfaces a clear message instead
- * of silently retrying.
+ * calls createSession() (a real POST /demo/session, never a fake timer).
+ * Once a session exists, fetches GET /profile and GET /plans together. A 401
+ * anywhere clears the stored bearer and surfaces a clear message instead of
+ * silently retrying.
  */
 export function useSession(): SessionState {
   const [session, setSession] = useState<Session | null>(readStoredSession);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [plans, setPlans] = useState<PlansListResponse | null>(null);
   const [connection, setConnection] = useState<ConnectionState>(session ? "connecting" : "ready");
   const [error, setError] = useState("");
   const [retryToken, setRetryToken] = useState(0);
@@ -69,6 +76,7 @@ export function useSession(): SessionState {
       writeStoredSession(null);
       setSession(null);
       setProfile(null);
+      setPlans(null);
       setConnection("ready");
       setError("Phiên đã hết hạn. Hãy tạo phiên demo mới.");
     });
@@ -80,11 +88,14 @@ export function useSession(): SessionState {
     let live = true;
     const controller = new AbortController();
     setConnection("connecting");
-    api
-      .getProfile(session.token, controller.signal)
-      .then((result) => {
+    // F03.1: on load (and on any later refetch), read profile and plans
+    // together — both calls fire before either settles, so a stale profile
+    // never gets paired with plans from a different session/snapshot.
+    Promise.all([api.getProfile(session.token, controller.signal), api.listPlans(session.token, controller.signal)])
+      .then(([profileResult, plansResult]) => {
         if (!live) return;
-        setProfile(result);
+        setProfile(profileResult);
+        setPlans(plansResult);
         setConnection("ready");
         setError("");
       })
@@ -120,15 +131,16 @@ export function useSession(): SessionState {
     }
   }, []);
 
-  const retryProfile = useCallback(() => setRetryToken((value) => value + 1), []);
+  const refetch = useCallback(() => setRetryToken((value) => value + 1), []);
 
   return {
     session,
     profile,
+    plans,
     connection,
     error,
     isReady: connection === "ready" && profile !== null,
     createSession,
-    retryProfile,
+    refetch,
   };
 }

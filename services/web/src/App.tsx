@@ -3,13 +3,14 @@ import SplashScreen from "./components/SplashScreen";
 import GreetingScreen from "./components/GreetingScreen";
 import TranscriptView from "./components/TranscriptView";
 import WorkspaceArea from "./components/workspace/WorkspaceArea";
+import ProfileEditor from "./components/ProfileEditor";
 import InputBar from "./components/InputBar";
 import { useSession } from "./state/session";
 import { useDemoChat } from "./state/chat";
 import { useMicDemo } from "./voice/useMicDemo";
 
 export default function App() {
-  const { session, profile, connection, error, isReady, createSession, retryProfile } = useSession();
+  const { session, profile, connection, error, isReady, createSession, refetch } = useSession();
   const voice = useMicDemo();
   const chat = useDemoChat(profile, session?.token ?? null, voice);
 
@@ -22,13 +23,19 @@ export default function App() {
           connecting={connection === "connecting"}
           error={error}
           onStart={createSession}
-          onRetry={retryProfile}
+          onRetry={refetch}
         />
       )}
       {isReady && profile && (
         <>
+          <ProfileEditor
+            token={session?.token ?? null}
+            profile={profile}
+            onCommitted={() => chat.clearWorkspace()}
+            refetch={refetch}
+          />
           {chat.messages.length === 0 && (
-            <GreetingScreen busy={chat.busy} onPick={(suggestion) => void chat.askSuggestion(suggestion, profile.snapshot.as_of)} />
+            <GreetingScreen busy={chat.busy} onPick={(suggestion) => void chat.askSuggestion(suggestion, profile.as_of)} />
           )}
           <TranscriptView messages={chat.messages} />
           {chat.error && (
@@ -36,12 +43,12 @@ export default function App() {
               {chat.error}
             </p>
           )}
-          <WorkspaceArea result={chat.workspace} balanceVnd={profile.snapshot.balance_vnd} />
+          <WorkspaceArea result={chat.workspace} balanceVnd={profile.balance_vnd} />
           <InputBar
             voice={voice}
             busy={chat.busy}
             disabled={false}
-            onSubmitText={(text) => void chat.askFreeText(text, profile.snapshot.as_of)}
+            onSubmitText={(text) => void chat.askFreeText(text, profile.as_of)}
           />
         </>
       )}

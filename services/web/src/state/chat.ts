@@ -39,6 +39,9 @@ export interface ChatState {
   ask: (horizonDate: string, promptText: string) => Promise<void>;
   askSuggestion: (suggestion: Suggestion, asOf: string) => Promise<void>;
   askFreeText: (text: string, asOf: string) => Promise<void>;
+  /** Drops the current workspace card. Used after a profile draft commits
+   * (F03.4) since that result's `snapshot_id` is now stale. */
+  clearWorkspace: () => void;
 }
 
 /**
@@ -65,7 +68,7 @@ export function useDemoChat(profile: Profile | null, token: string | null, voice
       voice.setProcessing(true);
       try {
         const result = await api.safeToSpend(token, horizonDate);
-        if (result.snapshot_id !== profile.snapshot.id) {
+        if (result.snapshot_id !== profile.snapshot_id) {
           setError("Hồ sơ đã thay đổi. Hãy tải lại trang trước khi hỏi tiếp.");
           return;
         }
@@ -113,5 +116,7 @@ export function useDemoChat(profile: Profile | null, token: string | null, voice
     [ask],
   );
 
-  return { messages, workspace, busy, error, ask, askSuggestion, askFreeText };
+  const clearWorkspace = useCallback(() => setWorkspace(null), []);
+
+  return { messages, workspace, busy, error, ask, askSuggestion, askFreeText, clearWorkspace };
 }

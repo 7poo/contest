@@ -11,15 +11,16 @@ afterEach(() => {
 });
 
 const PROFILE_BODY = {
-  snapshot: {
-    id: "snap1",
-    as_of: "2026-11-28",
-    balance_vnd: 35_000_000,
-    reserve_vnd: 15_000_000,
-    items: [],
-  },
+  snapshot_id: "snap1",
   version: 1,
+  as_of: "2026-11-28",
+  balance_vnd: 35_000_000,
+  reserve_vnd: 15_000_000,
+  items: [],
+  goals: [],
 };
+
+const PLANS_BODY = { plans: [] };
 
 it("offers a retry when the profile request fails, then shows the greeting", async () => {
   const fetchMock = vi
@@ -28,8 +29,13 @@ it("offers a retry when the profile request fails, then shows the greeting", asy
       ok: true,
       json: async () => ({ session_id: "s1", snapshot_id: "snap1", version: 1, token: "secret" }),
     })
+    // First load attempt: GET /profile fails, GET /plans still fires (both
+    // start before either settles) and succeeds on its own.
     .mockResolvedValueOnce({ ok: false, status: 503, headers: new Headers() })
-    .mockResolvedValueOnce({ ok: true, json: async () => PROFILE_BODY });
+    .mockResolvedValueOnce({ ok: true, json: async () => PLANS_BODY })
+    // Retry: both succeed.
+    .mockResolvedValueOnce({ ok: true, json: async () => PROFILE_BODY })
+    .mockResolvedValueOnce({ ok: true, json: async () => PLANS_BODY });
   vi.stubGlobal("fetch", fetchMock);
   const user = userEvent.setup();
   render(<App />);
@@ -41,7 +47,7 @@ it("offers a retry when the profile request fails, then shows the greeting", asy
   await waitFor(() =>
     expect(screen.getByText("Chào bạn, mình có thể giúp gì về tài chính hôm nay?")).toBeTruthy(),
   );
-  expect(fetchMock).toHaveBeenCalledTimes(3);
+  expect(fetchMock).toHaveBeenCalledTimes(5);
 });
 
 it("answering a suggestion calls the real safe-to-spend tool and renders the server's amount, formatted as VND", async () => {
@@ -61,6 +67,7 @@ it("answering a suggestion calls the real safe-to-spend tool and renders the ser
       json: async () => ({ session_id: "s1", snapshot_id: "snap1", version: 1, token: "secret" }),
     })
     .mockResolvedValueOnce({ ok: true, json: async () => PROFILE_BODY })
+    .mockResolvedValueOnce({ ok: true, json: async () => PLANS_BODY })
     .mockResolvedValueOnce({ ok: true, json: async () => safeSpendBody });
   vi.stubGlobal("fetch", fetchMock);
   const user = userEvent.setup();
@@ -76,7 +83,7 @@ it("answering a suggestion calls the real safe-to-spend tool and renders the ser
   expect(screen.getByText("35.000.000 đ")).toBeTruthy();
   expect(screen.getByText("15.000.000 đ")).toBeTruthy();
 
-  const [, , safeSpendCall] = fetchMock.mock.calls as Array<[string, RequestInit]>;
+  const [, , , safeSpendCall] = fetchMock.mock.calls as Array<[string, RequestInit]>;
   expect(safeSpendCall[0]).toContain("/tools/safe-to-spend");
   expect(safeSpendCall[1]?.headers).toMatchObject({ Authorization: "Bearer secret" });
 });

@@ -32,7 +32,6 @@ export const api = {
   getReadyz: session.getReadyz,
 
   getProfile: profile.getProfile,
-  patchProfileUnsafeDemoOnly: profile.patchProfileUnsafeDemoOnly,
   createProfileDraft: profile.createProfileDraft,
   confirmProfileDraft: profile.confirmProfileDraft,
 

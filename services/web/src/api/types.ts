@@ -31,36 +31,45 @@ export interface Session {
 }
 
 // ---------------------------------------------------------------------------
-// Profile / snapshot (v0.1 — implemented)
+// Profile / snapshot — implemented by the B04 PostgreSQL-backed `app.py`.
+//
+// `GET /profile` returns a flat shape (snapshot fields alongside
+// `snapshot_id`/`version`), not a nested `{snapshot, version}` — read
+// straight from `_load_profile()` in services/api/fintwin/app.py. There is
+// no PATCH /profile any more (B04 removed it outright; it now 405s). The
+// only way to change balance/reserve/items/goals is the draft/confirm pair
+// below (`ProfileDraftRequest` -> `POST /profile/drafts` -> preview ->
+// explicit "Xác nhận" tap -> `POST /profile/drafts/{id}/confirm`).
 // ---------------------------------------------------------------------------
 
-export interface CashItem {
+export type Recurrence = "none" | "monthly";
+
+export interface CashflowItemInput {
+  kind: "income" | "expense";
+  amount_vnd: number; // always positive; `kind` carries the sign
   due_date: IsoDate;
-  amount_vnd: number; // positive income, negative expense
   label: string;
+  recurrence?: Recurrence; // default "none"
+  essential?: boolean; // default false
 }
 
-export interface SnapshotV01 {
-  id: string;
-  as_of: IsoDate;
-  balance_vnd: number;
-  reserve_vnd: number;
-  items: CashItem[];
+export interface GoalInput {
+  name: string;
+  target_vnd: number;
+  funded_vnd: number;
+  deadline: IsoDate;
+  priority: 1 | 2 | 3 | 4 | 5;
+  hard_deadline?: boolean; // default false
 }
 
 export interface Profile {
-  snapshot: SnapshotV01;
-  version: number;
-}
-
-export interface ProfilePatchRequest {
-  balance_vnd?: number;
-  reserve_vnd?: number;
-}
-
-export interface ProfilePatchResponse {
   snapshot_id: string;
   version: number;
+  as_of: IsoDate;
+  balance_vnd: number;
+  reserve_vnd: number;
+  items: CashflowItemInput[];
+  goals: GoalInput[];
 }
 
 // ---------------------------------------------------------------------------
@@ -140,28 +149,10 @@ export interface PlansListResponse {
 }
 
 // ---------------------------------------------------------------------------
-// v0.2 proposed wire shapes (NOT implemented in the backend yet)
+// v0.2 proposed wire shapes — profile draft/confirm below is implemented
+// (see note above `Profile`); the rest of this section (scenario/compare/
+// optimize/realtime/agent) is still NOT implemented in the backend.
 // ---------------------------------------------------------------------------
-
-export type Recurrence = "none" | "monthly";
-
-export interface CashflowItemInput {
-  kind: "income" | "expense";
-  amount_vnd: number;
-  due_date: IsoDate;
-  label: string;
-  recurrence?: Recurrence; // default "none"
-  essential?: boolean; // default false
-}
-
-export interface GoalInput {
-  name: string;
-  target_vnd: number;
-  funded_vnd: number;
-  deadline: IsoDate;
-  priority: 1 | 2 | 3 | 4 | 5;
-  hard_deadline?: boolean; // default false
-}
 
 export interface ProfileDraftRequest {
   balance_vnd: number;
