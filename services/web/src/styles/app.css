@@ -289,3 +289,107 @@ footer { margin: 24px 0 8px; color: var(--color-body); font-size: .8rem; text-al
   .metrics { grid-template-columns: 1fr; }
   .chat-bubble { max-width: 86%; }
 }
+
+/*
+ * Phone-frame mockup (F-UI-phoneframe).
+ *
+ * On a wide viewport (desktop demo, judges' laptop) the app renders inside a
+ * decorative device frame so it reads as a phone app rather than a resized
+ * website. Below the breakpoint — i.e. on an actual phone — none of this
+ * applies: .phone-frame/.phone-frame-screen stay unstyled wrappers and the
+ * existing full-viewport layout above is unchanged. The status-bar/island/
+ * home-indicator elements are decorative-only markup rendered unconditionally
+ * by PhoneFrame.tsx, so they default to `display: none` and are only shown
+ * inside the wide-viewport block below — otherwise they'd render as plain
+ * static content above the header on an actual phone.
+ *
+ * `contain: layout` on .phone-frame-screen makes it the containing block for
+ * its position:fixed descendants (per the CSS Containment spec), so the
+ * existing .input-bar (still `position: fixed`, untouched) pins to the
+ * bottom of the phone screen instead of the browser viewport — no change
+ * needed to InputBar itself.
+ */
+.phone-frame-statusbar,
+.phone-frame-island,
+.phone-frame-home {
+  display: none;
+}
+@media (min-width: 900px) {
+  body {
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    background: radial-gradient(circle at 50% -10%, var(--color-surface-tint), var(--color-bg) 60%);
+  }
+  .phone-frame {
+    --frame-width: 390px;
+    --frame-height: 844px;
+    --bezel: 14px;
+    --corner: 52px;
+    margin: 40px auto;
+    padding: var(--bezel);
+    width: calc(var(--frame-width) + var(--bezel) * 2);
+    border-radius: calc(var(--corner) + var(--bezel));
+    background: linear-gradient(165deg, var(--phone-bezel-edge), var(--phone-bezel) 40%);
+    box-shadow: 0 40px 70px -30px #0000006b, 0 0 0 1px var(--phone-bezel-edge);
+  }
+  .phone-frame-screen {
+    position: relative;
+    width: var(--frame-width);
+    height: var(--frame-height);
+    border-radius: var(--corner);
+    overflow: hidden;
+    background: var(--color-bg);
+    contain: layout;
+  }
+  .phone-frame-screen .app {
+    height: 100%;
+    min-height: 0;
+    padding-top: 54px;
+    overflow-y: auto;
+  }
+  .phone-frame-screen .input-bar { padding-bottom: 22px; }
+  .phone-frame-statusbar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 48px;
+    z-index: 55;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 24px 0;
+    color: var(--color-heading);
+    font-weight: 700;
+    font-size: 0.85rem;
+    pointer-events: none;
+  }
+  .phone-frame-icons { display: flex; align-items: center; gap: 6px; }
+  .phone-frame-island {
+    display: block;
+    position: absolute;
+    top: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 96px;
+    height: 26px;
+    border-radius: 16px;
+    background: var(--phone-bezel);
+    z-index: 56;
+  }
+  .phone-frame-home {
+    display: block;
+    position: absolute;
+    bottom: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 120px;
+    height: 5px;
+    border-radius: 999px;
+    background: #00000030;
+    z-index: 70;
+    pointer-events: none;
+  }
+}
