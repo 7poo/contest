@@ -23,8 +23,8 @@ This repository implements the contest proposal in `FinTwin_Live_Ke_hoach_phat_t
 ## Work allocation
 
 - Voice/frontend: provider spike, transcript, interruption and event reducer.
-- Finance: daily cashflow, scenario math, goal optimizer and numerical fixtures.
-- Backend/data: session auth, persistence, draft/commit, API and audit.
+- Finance: daily cashflow, scenario math, goal optimizer and numerical fixtures. Extended scope (semantic layer, forecasting, personalization, deeper optimization) is planned in `docs/release-plan-intelligence.md` — read `docs/architecture-intelligence-layers.md` first; that plan is a stretch phase on top of this role's existing MVP, not a replacement for it.
+- Backend/data: session auth, persistence, draft/commit, API and audit. Extended scope: data ingestion (CSV/OCR parsing into a draft) — see `docs/release-plan-intelligence.md` IL03.
 - Integration/QA: CI, voice eval, browser E2E, deployment and submission artifacts.
 
 Interface changes should be proposed in `docs/api-contract.md` before parallel implementations diverge. Each owner reports completed behavior with a URL or test command and a known limitation.
@@ -36,8 +36,8 @@ Research on multi-agent coding harnesses (`docs/research-coding-harness-2026-11-
 | Role | Primary paths |
 | --- | --- |
 | Voice/frontend | future `services/web/`, provider adapter code, `evals/` |
-| Finance | `services/api/fintwin/finance.py`, finance fixtures in `tests/` |
-| Backend/data | `services/api/fintwin/app.py`, `events.py`, session/DB code, `docs/api-contract.md` |
+| Finance | `services/api/fintwin/finance.py`, `optimizer.py`, finance fixtures in `tests/`; future `semantic/`, `forecasting.py`, `personalization.py` (see `docs/release-plan-intelligence.md`) |
+| Backend/data | `services/api/fintwin/app.py`, `events.py`, session/DB code, `docs/api-contract.md`; future `ingestion/` (see `docs/release-plan-intelligence.md` IL03) |
 | Integration/QA | `.github/workflows/`, `scripts/`, `docs/release-gates.md` |
 
 Touching a file outside your primary paths is fine but propose the change in `docs/api-contract.md` first if it's an interface, and say so in your handoff entry (below) so the owning role can review it. `docs/codemap.md` lists which shared state (DB tables, the session version token, etc.) each behavior reads or writes — check it before changing anything two roles might touch, so you don't silently break another role's assumption about who writes what.

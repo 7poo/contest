@@ -83,3 +83,15 @@ Các object dưới đây dùng `snake_case` nguyên dạng trên wire. Trườn
 | Vượt quota/rate limit | 429 | Không tự retry write với key mới. |
 
 `GET /readyz` chỉ trả `{"status":"ready"}` khi DB kết nối và migration ở version code yêu cầu; nếu không trả 503. `GET /health` tiếp tục là liveness không phụ thuộc DB. Các route này không trả thông tin secret, tên bảng hay dữ liệu tài chính.
+
+## Đề xuất v0.3 — tầng mở rộng (CHƯA triển khai)
+
+Theo kế hoạch ở [`docs/release-plan-intelligence.md`](release-plan-intelligence.md) và kiến trúc ở [`docs/architecture-intelligence-layers.md`](architecture-intelligence-layers.md) (IL01/IL02/IL03). Khóa trước ở đây để Finance/Backend-data/AI không tự phát minh shape khác nhau khi mỗi bên bắt đầu code song song; bảng v0.1/v0.2 phía trên vẫn là hiện trạng/đề xuất đã chốt trước đó, không đổi gì ở đó.
+
+| Method | Path dự kiến | Request → response / lỗi quan trọng |
+| --- | --- | --- |
+| POST | `/tools/query-metric` | `metric` (enum: `net_cashflow`/`actual_expense`/`savings_rate`), `filters` (category enum đã biết, không nhận chuỗi tự do), `period`, `compare?` → `snapshot_id`, `metric`, `value`, `unit` (`vnd` hoặc `ratio`), `period`. Semantic Layer nội bộ (IL01) sinh SQL tham số hoá; route này là **tool allowlist mới cho model**, không phải lối tắt SQL — input không hợp lệ (category lạ, period sai định dạng) → 422, không âm thầm bỏ qua filter. |
+| POST | `/tools/forecast-cashflow` | `horizon_date` → `snapshot_id`, `series[]` mỗi điểm có `date`, `median_vnd`, `p10_vnd`, `p90_vnd`. Không bao giờ trả một con số duy nhất không kèm khoảng bất định (IL02). Nếu forecast chạy trên dữ liệu tổng hợp (chưa có lịch sử thật từ ingestion), response thêm `basis: "synthetic"` (mặc định) hoặc `"historical"` — FE/voice phải hiển thị/nói khác nhau tuỳ `basis`, không trình bày synthetic như đã đo thật. |
+| POST | `/ingestion/csv-drafts` | Multipart CSV → danh sách dòng đã parse, mỗi dòng có `status: "ok"` (map được vào `CashflowItemInput`) hoặc `status: "needs_review"` kèm `reason`. Response này **không tạo profile draft**; client phải gọi `POST /profile/drafts` riêng với các dòng `"ok"` sau khi người dùng xem/sửa — ingestion không bỏ qua bước xác nhận đã có (IL03). |
+
+Cả ba route trên là tool mới — nếu lộ ra cho model (L7), phải thêm vào đúng allowlist tool ở `docs/release-plan-ai.md` (A03) trước, không tự thêm tool ở tầng adapter mà không cập nhật ranh giới đó. `query-metric`/`forecast-cashflow` không có tool confirm tương ứng — kết quả của chúng chỉ là input hiển thị hoặc input cho `POST /plans/drafts`, không bao giờ tự commit.
