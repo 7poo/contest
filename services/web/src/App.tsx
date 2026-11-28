@@ -43,7 +43,13 @@ export default function App() {
               {chat.error}
             </p>
           )}
-          <WorkspaceArea result={chat.workspace} balanceVnd={profile.balance_vnd} />
+          <WorkspaceArea
+            result={chat.workspace}
+            balanceVnd={profile.balance_vnd}
+            session={session}
+            profile={profile}
+            token={session?.token ?? null}
+          />
           <InputBar
             voice={voice}
             busy={chat.busy}
