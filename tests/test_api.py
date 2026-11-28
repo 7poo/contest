@@ -612,6 +612,109 @@ def test_compare_options_rejects_mismatched_horizon(tmp_path):
     assert resp.status_code == 409
 
 
+# --- B06: POST /tools/optimize-goals ----------------------------------------
+
+
+def _single_goal_profile_draft(profile, **goal_overrides):
+    goal = {
+        "name": "clean room fixture goal",
+        "target_vnd": 30_000_000,
+        "funded_vnd": 0,
+        "deadline": "2027-01-01",
+        "priority": 1,
+        "hard_deadline": False,
+    }
+    goal.update(goal_overrides)
+    return profile_draft_body(
+        profile, balance_vnd=50_000_000, reserve_vnd=10_000_000, items=[], goals=[goal]
+    )
+
+
+def test_optimize_goals_returns_scenario_and_matches_hand_verified_allocation(tmp_path):
+    """Route-level wiring proof for the pure-function case already hand-
+    verified in `tests/test_optimizer.py`
+    (`test_feasible_case_splits_scarce_headroom_by_priority_weighted_fraction`'s
+    sibling fixture, trimmed to one goal): balance 50,000,000, reserve
+    10,000,000, no cashflow items -> headroom flat at 40,000,000, well
+    above the single goal's 30,000,000 shortfall, so it should be funded
+    in full."""
+    api = client(tmp_path)
+    _, headers = session(api)
+    profile = api.get("/profile", headers=headers).json()
+    draft = api.post(
+        "/profile/drafts", headers=headers, json=_single_goal_profile_draft(profile)
+    ).json()
+    api.post(
+        f"/profile/drafts/{draft['draft_id']}/confirm",
+        headers=headers | {"Idempotency-Key": "optimize-goals-setup"},
+    )
+    goal_id = api.get("/profile", headers=headers).json()["goals"][0]["id"]
+
+    resp = api.post(
+        "/tools/optimize-goals", headers=headers, json={"horizon_date": "2027-01-01"}
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["result"]["feasible"] is True
+    assert body["result"]["allocation"] == {goal_id: 30_000_000}
+    assert body["result"]["unmet_goals"] == []
+    assert body["assumptions"]["horizon_date"] == "2027-01-01"
+    assert body.get("scenario_id")
+    assert body.get("snapshot_id")
+    assert "created_at" in body
+
+
+def test_optimize_goals_rejects_horizon_before_as_of(tmp_path):
+    api = client(tmp_path)
+    _, headers = session(api)
+    resp = api.post(
+        "/tools/optimize-goals", headers=headers, json={"horizon_date": "2000-01-01"}
+    )
+    assert resp.status_code == 422
+
+
+def test_optimization_scenario_can_be_compared_against_a_purchase_scenario(tmp_path):
+    """B06.3: an optimizer result is stored as a `kind='optimization'`
+    scenario and must flow through `/tools/compare-options` exactly like
+    any other scenario -- no special-casing by kind."""
+    api = client(tmp_path)
+    _, headers = session(api)
+    profile = api.get("/profile", headers=headers).json()
+    draft = api.post(
+        "/profile/drafts", headers=headers, json=_single_goal_profile_draft(profile)
+    ).json()
+    api.post(
+        f"/profile/drafts/{draft['draft_id']}/confirm",
+        headers=headers | {"Idempotency-Key": "optimize-goals-compare-setup"},
+    )
+
+    optimization = api.post(
+        "/tools/optimize-goals", headers=headers, json={"horizon_date": "2027-01-01"}
+    ).json()
+    purchase_body = purchase() | {
+        "amount_vnd": 1_000_000,
+        "horizon_date": "2027-01-01",
+    }
+    purchase_scenario = api.post(
+        "/tools/simulate-purchase", headers=headers, json=purchase_body
+    ).json()
+
+    resp = api.post(
+        "/tools/compare-options",
+        headers=headers,
+        json={
+            "scenario_ids": [optimization["scenario_id"], purchase_scenario["scenario_id"]],
+            "horizon_date": "2027-01-01",
+        },
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert {opt["scenario_id"] for opt in body["options"]} == {
+        optimization["scenario_id"],
+        purchase_scenario["scenario_id"],
+    }
+
+
 def test_compare_options_rejects_mismatched_snapshot(tmp_path):
     """Confirming a profile edit moves the session to a new snapshot; a
     scenario simulated against the old snapshot must not be comparable

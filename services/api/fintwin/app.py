@@ -39,6 +39,7 @@ from sqlalchemy.engine import Connection, Row
 
 from .db_schema import cashflow_items, drafts, financial_snapshots, goals, metadata, sessions
 from .finance import CashItem, Snapshot, safe_to_spend, simulate_purchase
+from .optimizer import GoalSpec, optimize_goals
 from .repository import (
     DraftNotFound,
     DraftNotPending,
@@ -67,6 +68,10 @@ class SafeSpendRequest(BaseModel):
 
 
 class FinancialSummaryRequest(BaseModel):
+    horizon_date: date
+
+
+class OptimizeGoalsRequest(BaseModel):
     horizon_date: date
 
 
@@ -264,6 +269,12 @@ def create_app(database_url: str | None = None) -> FastAPI:
             ],
             "goals": [
                 {
+                    # B06: a stable id a goal-optimizer result can key its
+                    # per-goal `allocation`/`unmet_goals` entries on. Additive
+                    # only -- `GoalInput` (the profile-draft request shape)
+                    # still never accepts an `id` field, since goal ids are
+                    # always server-generated on confirm, never client-chosen.
+                    "id": g.id,
                     "name": g.name,
                     "target_vnd": g.target_vnd,
                     "funded_vnd": g.funded_vnd,
@@ -421,6 +432,57 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 "prepayment, or loan-contract modeling (see "
                 "docs/api-contract.md)."
             ),
+        }
+
+    @app.post("/tools/optimize-goals")
+    def optimize_goals_route(
+        request: OptimizeGoalsRequest, session: Annotated[Row, Depends(current_session)]
+    ):
+        with db() as connection:
+            profile = _load_profile(connection, session.id)
+        snapshot = _finance_snapshot(profile)
+        goal_specs = [
+            GoalSpec(
+                goal_id=g["id"],
+                name=g["name"],
+                target_vnd=g["target_vnd"],
+                funded_vnd=g["funded_vnd"],
+                deadline=date.fromisoformat(g["deadline"]),
+                priority=g["priority"],
+                hard_deadline=g["hard_deadline"],
+            )
+            for g in profile["goals"]
+        ]
+        try:
+            result = optimize_goals(snapshot, goal_specs, request.horizon_date)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        # B06.3: persisted as a `kind='optimization'` scenario (the
+        # `scenarios` table's CHECK constraint already allows this kind,
+        # see db_schema.py) using the *same* assumptions key name
+        # (`horizon_date`) /tools/simulate-purchase stores, so
+        # `/tools/compare-options`'s existing same-session/snapshot/horizon
+        # matching needs no changes to compare an optimization against a
+        # purchase scenario.
+        assumptions = {
+            "horizon_date": request.horizon_date.isoformat(),
+            "goal_ids": [g.goal_id for g in goal_specs],
+        }
+        with engine.begin() as connection:
+            scenario = create_scenario(
+                connection,
+                session_id=session.id,
+                snapshot_id=profile["snapshot_id"],
+                kind="optimization",
+                assumptions=assumptions,
+                result=result,
+            )
+        return {
+            "scenario_id": scenario.scenario_id,
+            "snapshot_id": scenario.snapshot_id,
+            "assumptions": scenario.assumptions,
+            "result": scenario.result,
+            "created_at": scenario.created_at,
         }
 
     @app.post("/profile/drafts")
