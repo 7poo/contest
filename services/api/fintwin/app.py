@@ -33,6 +33,7 @@ from typing import Annotated, Any, Literal
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import Engine, create_engine, select
 from sqlalchemy.engine import Connection, Row
@@ -204,6 +205,19 @@ def create_app(database_url: str | None = None) -> FastAPI:
     metadata.create_all(engine, checkfirst=True)
 
     app = FastAPI(title="FinTwin Live API", version="0.2.0")
+
+    # Real gap found during the F04 workspace slice (see HANDOFF.md): this
+    # app had no CORS handling at all, which only worked in dev/Docker
+    # because a same-origin proxy (Vite's dev proxy, or Nginx in Compose)
+    # sat in front. A direct cross-origin FE deploy would fail without this.
+    # Origin is env-configurable (never a wildcard with credentialed
+    # requests) so a public deploy can set it to its real FE origin.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[os.environ.get("FINTWIN_WEB_ORIGIN", "http://localhost:5173")],
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
     rate_limiter = _RateLimiter(
         limit=int(os.environ.get("FINTWIN_DEMO_SESSION_RATE_LIMIT", "20")),
