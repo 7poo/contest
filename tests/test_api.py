@@ -1,9 +1,27 @@
+"""Route-level tests for the PostgreSQL-schema-backed API (B04).
+
+Runs against a SQLite file via the same SQLAlchemy table definitions in
+`db_schema.py` -- fast and Docker-free, proving routing/validation/ownership
+logic. It is deliberately NOT treated as proof of PostgreSQL locking/
+transaction semantics; that proof is `tests/test_db.py` and
+`tests/test_postgres_schema.py` against a real PostgreSQL container. See
+`HANDOFF.md`'s B04 entry for why this split is deliberate.
+"""
+
+from datetime import UTC, datetime, timedelta
+
 from fastapi.testclient import TestClient
 from fintwin.app import create_app
+from fintwin.db_schema import sessions as sessions_table
+from sqlalchemy import create_engine
 
 
-def client(tmp_path):
-    return TestClient(create_app(tmp_path / "test.db"))
+def _db_url(tmp_path, name="test.db"):
+    return f"sqlite+pysqlite:///{tmp_path / name}"
+
+
+def client(tmp_path, name="test.db"):
+    return TestClient(create_app(_db_url(tmp_path, name)))
 
 
 def session(api):
@@ -20,31 +38,254 @@ def purchase():
     }
 
 
-def test_health_and_isolation(tmp_path):
+def profile_draft_body(profile, **overrides):
+    body = {
+        "balance_vnd": profile["balance_vnd"],
+        "reserve_vnd": profile["reserve_vnd"],
+        "as_of": profile["as_of"],
+        "items": profile["items"],
+        "goals": profile["goals"],
+        "base_snapshot_id": profile["snapshot_id"],
+        "base_version": profile["version"],
+    }
+    body.update(overrides)
+    return body
+
+
+# --- B04.1: session identity, isolation, TTL -------------------------------
+
+
+def test_health_and_session_isolation(tmp_path):
     api = client(tmp_path)
     assert api.get("/health").json() == {"status": "ok"}
     _, first = session(api)
     _, second = session(api)
     assert api.get("/profile").status_code == 401
-    assert api.get("/profile", headers=first).json()["snapshot"]["balance_vnd"] == 35_000_000
-    api.patch("/profile", headers=first, json={"balance_vnd": 10_000_000})
-    assert api.get("/profile", headers=second).json()["snapshot"]["balance_vnd"] == 35_000_000
+    assert api.get("/profile", headers=first).json()["balance_vnd"] == 35_000_000
+
+    draft = api.post(
+        "/profile/drafts",
+        headers=first,
+        json=profile_draft_body(api.get("/profile", headers=first).json(), balance_vnd=10_000_000),
+    ).json()
+    api.post(
+        f"/profile/drafts/{draft['draft_id']}/confirm",
+        headers=first | {"Idempotency-Key": "iso-1"},
+    )
+    # Session A's committed edit must never leak into session B's snapshot.
+    assert api.get("/profile", headers=second).json()["balance_vnd"] == 35_000_000
+    assert api.get("/profile", headers=first).json()["balance_vnd"] == 10_000_000
 
 
-def test_draft_confirm_once_and_stale_version(tmp_path):
+def test_wrong_and_malformed_token_rejected(tmp_path):
+    api = client(tmp_path)
+    assert api.get("/profile", headers={"Authorization": "Bearer not-a-real-token"}).status_code == 401
+    assert api.get("/profile", headers={"Authorization": "not-bearer-scheme"}).status_code == 401
+
+
+def test_expired_session_is_rejected(tmp_path):
+    url = _db_url(tmp_path)
+    api = TestClient(create_app(url))
+    demo, headers = session(api)
+    engine = create_engine(url)
+    with engine.begin() as connection:
+        connection.execute(
+            sessions_table.update()
+            .where(sessions_table.c.id == demo["session_id"])
+            .values(expires_at=datetime.now(UTC) - timedelta(seconds=1))
+        )
+    engine.dispose()
+    assert api.get("/profile", headers=headers).status_code == 401
+
+
+def test_demo_session_creation_is_rate_limited(tmp_path, monkeypatch):
+    monkeypatch.setenv("FINTWIN_DEMO_SESSION_RATE_LIMIT", "3")
+    monkeypatch.setenv("FINTWIN_DEMO_SESSION_RATE_WINDOW_S", "60")
+    api = client(tmp_path)
+    statuses = [api.post("/demo/session").status_code for _ in range(4)]
+    assert statuses[:3] == [200, 200, 200]
+    assert statuses[3] == 429
+
+
+# --- old direct-write route is gone (B04.3) --------------------------------
+
+
+def test_patch_profile_route_removed(tmp_path):
+    api = client(tmp_path)
+    _, headers = session(api)
+    resp = api.patch("/profile", headers=headers, json={"balance_vnd": 1})
+    assert resp.status_code in (404, 405)
+    # No write should have happened through any back door.
+    assert api.get("/profile", headers=headers).json()["balance_vnd"] == 35_000_000
+
+
+# --- B04.2/B04.3: profile draft -> confirm ----------------------------------
+
+
+def test_profile_draft_does_not_change_profile_until_confirmed(tmp_path):
+    """The "missing FE click" case: a draft alone must never mutate state."""
+    api = client(tmp_path)
+    _, headers = session(api)
+    profile = api.get("/profile", headers=headers).json()
+    draft = api.post(
+        "/profile/drafts",
+        headers=headers,
+        json=profile_draft_body(profile, balance_vnd=1_000_000),
+    ).json()
+    assert draft["status"] == "pending"
+    # No confirm call happens here -- simulates a user who never tapped confirm.
+    unchanged = api.get("/profile", headers=headers).json()
+    assert unchanged["balance_vnd"] == 35_000_000
+    assert unchanged["version"] == profile["version"]
+
+
+def test_profile_confirm_bumps_version_once_and_replays_idempotently(tmp_path):
+    api = client(tmp_path)
+    _, headers = session(api)
+    profile = api.get("/profile", headers=headers).json()
+    draft = api.post(
+        "/profile/drafts",
+        headers=headers,
+        json=profile_draft_body(profile, balance_vnd=5_000_000),
+    ).json()
+    confirm_headers = headers | {"Idempotency-Key": "profile-req-1"}
+    first = api.post(f"/profile/drafts/{draft['draft_id']}/confirm", headers=confirm_headers)
+    second = api.post(f"/profile/drafts/{draft['draft_id']}/confirm", headers=confirm_headers)
+    assert first.status_code == second.status_code == 200
+    assert first.json()["profile_snapshot_id"] == second.json()["profile_snapshot_id"]
+    assert first.json()["version"] == profile["version"] + 1
+
+    after = api.get("/profile", headers=headers).json()
+    assert after["balance_vnd"] == 5_000_000
+    assert after["version"] == profile["version"] + 1
+
+
+def test_profile_confirm_twice_with_new_key_is_rejected_not_double_applied(tmp_path):
+    """Double-confirm with a *different* idempotency key must not re-apply."""
+    api = client(tmp_path)
+    _, headers = session(api)
+    profile = api.get("/profile", headers=headers).json()
+    draft = api.post(
+        "/profile/drafts",
+        headers=headers,
+        json=profile_draft_body(profile, balance_vnd=5_000_000),
+    ).json()
+    first = api.post(
+        f"/profile/drafts/{draft['draft_id']}/confirm",
+        headers=headers | {"Idempotency-Key": "profile-req-a"},
+    )
+    assert first.status_code == 200
+    second = api.post(
+        f"/profile/drafts/{draft['draft_id']}/confirm",
+        headers=headers | {"Idempotency-Key": "profile-req-b"},
+    )
+    assert second.status_code == 409
+    after = api.get("/profile", headers=headers).json()
+    assert after["version"] == profile["version"] + 1  # bumped exactly once
+
+
+def test_profile_draft_stale_base_version_rejected_at_creation_and_confirm(tmp_path):
+    api = client(tmp_path)
+    _, headers = session(api)
+    profile = api.get("/profile", headers=headers).json()
+
+    # Reject a draft built from an already-stale base at creation time.
+    stale_create = api.post(
+        "/profile/drafts",
+        headers=headers,
+        json=profile_draft_body(profile, base_version=profile["version"] + 1),
+    )
+    assert stale_create.status_code == 409
+
+    # Build a legitimate draft, then let the profile move underneath it.
+    draft = api.post(
+        "/profile/drafts", headers=headers, json=profile_draft_body(profile)
+    ).json()
+    mover = api.post(
+        "/profile/drafts",
+        headers=headers,
+        json=profile_draft_body(profile, reserve_vnd=20_000_000),
+    ).json()
+    api.post(
+        f"/profile/drafts/{mover['draft_id']}/confirm",
+        headers=headers | {"Idempotency-Key": "mover-req"},
+    )
+    stale_confirm = api.post(
+        f"/profile/drafts/{draft['draft_id']}/confirm",
+        headers=headers | {"Idempotency-Key": "stale-confirm-req"},
+    )
+    assert stale_confirm.status_code == 409
+
+
+def test_other_session_cannot_see_or_confirm_a_profile_draft(tmp_path):
+    api = client(tmp_path)
+    _, first = session(api)
+    _, second = session(api)
+    profile = api.get("/profile", headers=first).json()
+    draft = api.post(
+        "/profile/drafts", headers=first, json=profile_draft_body(profile, balance_vnd=1)
+    ).json()
+    resp = api.post(
+        f"/profile/drafts/{draft['draft_id']}/confirm",
+        headers=second | {"Idempotency-Key": "cross-session"},
+    )
+    assert resp.status_code == 404
+
+
+def test_plan_draft_id_cannot_be_confirmed_through_profile_route_and_vice_versa(tmp_path):
+    """Drafts of different kinds must never be confirmable through the wrong route."""
+    api = client(tmp_path)
+    _, headers = session(api)
+    profile = api.get("/profile", headers=headers).json()
+    plan_draft = api.post("/plans/drafts", headers=headers, json=purchase()).json()
+    profile_draft = api.post(
+        "/profile/drafts", headers=headers, json=profile_draft_body(profile)
+    ).json()
+
+    assert (
+        api.post(
+            f"/profile/drafts/{plan_draft['draft_id']}/confirm",
+            headers=headers | {"Idempotency-Key": "wrong-kind-1"},
+        ).status_code
+        == 404
+    )
+    assert (
+        api.post(
+            f"/plans/{profile_draft['draft_id']}/confirm",
+            headers=headers | {"Idempotency-Key": "wrong-kind-2"},
+        ).status_code
+        == 404
+    )
+
+
+# --- B04.4: plan draft/confirm (existing invariants, re-proven on new store) -
+
+
+def test_plan_draft_confirm_once_and_stale_version(tmp_path):
     api = client(tmp_path)
     _, headers = session(api)
     draft = api.post("/plans/drafts", headers=headers, json=purchase()).json()
     assert draft["status"] == "pending"
-    assert api.get("/plans", headers=headers).json()["plans"] == []
+    assert api.get("/plans", headers=headers).json()["plans"] == []  # missing-click case
+
     confirm_headers = headers | {"Idempotency-Key": "request-1"}
     first = api.post(f"/plans/{draft['draft_id']}/confirm", headers=confirm_headers)
     second = api.post(f"/plans/{draft['draft_id']}/confirm", headers=confirm_headers)
     assert first.status_code == second.status_code == 200
     assert first.json()["plan_id"] == second.json()["plan_id"]
     assert len(api.get("/plans", headers=headers).json()["plans"]) == 1
+
     stale = api.post("/plans/drafts", headers=headers, json=purchase()).json()
-    api.patch("/profile", headers=headers, json={"reserve_vnd": 20_000_000})
+    profile = api.get("/profile", headers=headers).json()
+    mover = api.post(
+        "/profile/drafts",
+        headers=headers,
+        json=profile_draft_body(profile, reserve_vnd=20_000_000),
+    ).json()
+    api.post(
+        f"/profile/drafts/{mover['draft_id']}/confirm",
+        headers=headers | {"Idempotency-Key": "mover-req-2"},
+    )
     assert (
         api.post(
             f"/plans/{stale['draft_id']}/confirm",
@@ -52,6 +293,21 @@ def test_draft_confirm_once_and_stale_version(tmp_path):
         ).status_code
         == 409
     )
+
+
+def test_plan_draft_double_confirm_with_new_key_is_rejected(tmp_path):
+    api = client(tmp_path)
+    _, headers = session(api)
+    draft = api.post("/plans/drafts", headers=headers, json=purchase()).json()
+    first = api.post(
+        f"/plans/{draft['draft_id']}/confirm", headers=headers | {"Idempotency-Key": "plan-a"}
+    )
+    assert first.status_code == 200
+    second = api.post(
+        f"/plans/{draft['draft_id']}/confirm", headers=headers | {"Idempotency-Key": "plan-b"}
+    )
+    assert second.status_code == 409
+    assert len(api.get("/plans", headers=headers).json()["plans"]) == 1
 
 
 def test_other_session_cannot_confirm_and_missing_fees_rejected(tmp_path):
@@ -77,7 +333,16 @@ def test_financial_tool_uses_authenticated_session_snapshot(tmp_path):
     api = client(tmp_path)
     first_session, first_headers = session(api)
     second_session, second_headers = session(api)
-    api.patch("/profile", headers=first_headers, json={"balance_vnd": 10_000_000})
+    profile = api.get("/profile", headers=first_headers).json()
+    draft = api.post(
+        "/profile/drafts",
+        headers=first_headers,
+        json=profile_draft_body(profile, balance_vnd=10_000_000),
+    ).json()
+    api.post(
+        f"/profile/drafts/{draft['draft_id']}/confirm",
+        headers=first_headers | {"Idempotency-Key": "fin-tool-req"},
+    )
 
     request = {"horizon_date": "2026-11-30"}
     first = api.post("/tools/safe-to-spend", headers=first_headers, json=request)
@@ -90,3 +355,94 @@ def test_financial_tool_uses_authenticated_session_snapshot(tmp_path):
     assert second.json()["snapshot_id"] == second_session["snapshot_id"]
     assert second.json()["available_vnd"] == 12_000_000
     assert second.json()["shortfall_vnd"] == 0
+
+
+# --- B04.4: untrusted input (transcript/CSV/OCR-shaped payloads) -----------
+
+
+def test_untrusted_profile_draft_input_is_rejected_at_the_boundary(tmp_path):
+    api = client(tmp_path)
+    _, headers = session(api)
+    profile = api.get("/profile", headers=headers).json()
+
+    # A string where an int VND amount belongs (e.g. mis-parsed OCR/CSV cell).
+    bad_amount_type = profile_draft_body(
+        profile, items=[{**profile["items"][0], "amount_vnd": "8,000,000"}]
+    )
+    assert api.post("/profile/drafts", headers=headers, json=bad_amount_type).status_code == 422
+
+    # Negative/zero amount.
+    bad_amount_value = profile_draft_body(
+        profile, items=[{**profile["items"][0], "amount_vnd": -1}]
+    )
+    assert api.post("/profile/drafts", headers=headers, json=bad_amount_value).status_code == 422
+
+    # Unknown cashflow kind (free-text transcript guess leaking through).
+    bad_kind = profile_draft_body(
+        profile, items=[{**profile["items"][0], "kind": "transfer"}]
+    )
+    assert api.post("/profile/drafts", headers=headers, json=bad_kind).status_code == 422
+
+    # due_date before as_of.
+    bad_date = profile_draft_body(
+        profile, items=[{**profile["items"][0], "due_date": "2000-01-01"}]
+    )
+    assert api.post("/profile/drafts", headers=headers, json=bad_date).status_code == 422
+
+    # Unbounded recurrence value.
+    bad_recurrence = profile_draft_body(
+        profile, items=[{**profile["items"][0], "recurrence": "daily"}]
+    )
+    assert api.post("/profile/drafts", headers=headers, json=bad_recurrence).status_code == 422
+
+    # Goal funded beyond target (e.g. a bad OCR total).
+    bad_goal = profile_draft_body(
+        profile,
+        goals=[
+            {
+                "name": "demo emergency top-up",
+                "target_vnd": 1_000_000,
+                "funded_vnd": 2_000_000,
+                "deadline": "2027-11-28",
+                "priority": 3,
+                "hard_deadline": False,
+            }
+        ],
+    )
+    assert api.post("/profile/drafts", headers=headers, json=bad_goal).status_code == 422
+
+    # Priority out of the 1..5 band.
+    bad_priority = profile_draft_body(
+        profile,
+        goals=[
+            {
+                "name": "demo emergency top-up",
+                "target_vnd": 1_000_000,
+                "funded_vnd": 0,
+                "deadline": "2027-11-28",
+                "priority": 99,
+                "hard_deadline": False,
+            }
+        ],
+    )
+    assert api.post("/profile/drafts", headers=headers, json=bad_priority).status_code == 422
+
+    # Over the bounded item-count ceiling.
+    too_many_items = profile_draft_body(
+        profile, items=[{**profile["items"][0], "due_date": "2026-11-29"} for _ in range(201)]
+    )
+    assert api.post("/profile/drafts", headers=headers, json=too_many_items).status_code == 422
+
+    # Nothing from the rejected attempts should have changed the live profile.
+    assert api.get("/profile", headers=headers).json()["balance_vnd"] == 35_000_000
+
+
+def test_untrusted_purchase_input_is_rejected_at_the_boundary(tmp_path):
+    api = client(tmp_path)
+    _, headers = session(api)
+    # A string amount, as a voice transcript might mis-transcribe digits.
+    bad = purchase() | {"amount_vnd": "25000000"}
+    assert api.post("/tools/simulate-purchase", headers=headers, json=bad).status_code == 422
+    # Absurd amount above the bounded ceiling.
+    too_big = purchase() | {"amount_vnd": 10**15}
+    assert api.post("/tools/simulate-purchase", headers=headers, json=too_big).status_code == 422
