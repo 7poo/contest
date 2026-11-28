@@ -1,0 +1,38 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(fintwin.db)",
+      "Edit(fintwin.db-journal)",
+      "Edit(.env)",
+      "Edit(uv.lock)",
+      "Bash(rm fintwin.db*)",
+      "Bash(rm -f fintwin.db*)",
+      "Bash(rm -rf fintwin.db*)",
+      "Bash(truncate fintwin.db*)",
+      "Bash(rm .env)",
+      "Bash(rm -f .env)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git reset --hard*)",
+      "Bash(git clean -f*)",
+      "Bash(git clean -fd*)",
+      "Bash(git branch -D*)",
+      "Bash(git commit --amend*)",
+      "Bash(git rebase*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash scripts/harness/block-protected-writes.sh",
+            "statusMessage": "Checking for writes to protected files..."
+          }
+        ]
+      }
+    ]
+  }
+}

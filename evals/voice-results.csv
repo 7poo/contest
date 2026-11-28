@@ -1,0 +1,1 @@
+case_id,provider,model,device,network,transcript_ok,tool_ok,args_ok,result_ok,task_complete,first_useful_audio_ms,interrupt_stop_ms,error_category,notes
