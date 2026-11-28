@@ -1,0 +1,130 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import ComparisonTable from "./ComparisonTable";
+
+afterEach(() => cleanup());
+
+// Mirrors a real POST /tools/compare-options response comparing a cash
+// purchase (reserve_shortfall_vnd > 0, matching the frozen 25,000,000 cash
+// fixture also used by CashflowPanel.test.tsx) against an installment
+// purchase of the same amount that does not breach the reserve floor.
+const PURCHASE_COMPARISON_PAYLOAD = {
+  snapshot_id: "snap-1",
+  horizon_date: "2027-11-29",
+  assumptions_note: "Compares scenarios already simulated and stored for this session, snapshot and horizon.",
+  options: [
+    {
+      scenario_id: "cash-scenario",
+      assumptions: { amount_vnd: 25_000_000, payment_type: "cash", purchase_date: "2026-11-28" },
+      created_at: "2026-11-28T00:00:00Z",
+      result: {
+        payment_type: "cash",
+        amount_vnd: 25_000_000,
+        total_cost_vnd: 25_000_000,
+        fees_vnd: 0,
+        minimum_balance_vnd: 2_000_000,
+        reserve_shortfall_vnd: 13_000_000,
+      },
+    },
+    {
+      scenario_id: "installment-scenario",
+      assumptions: {
+        amount_vnd: 25_000_000,
+        payment_type: "installment",
+        purchase_date: "2026-11-28",
+        term_months: 12,
+        total_fees_vnd: 2_000_000,
+        first_due_date: "2026-12-01",
+      },
+      created_at: "2026-11-28T00:05:00Z",
+      result: {
+        payment_type: "installment",
+        amount_vnd: 25_000_000,
+        total_cost_vnd: 27_000_000,
+        fees_vnd: 2_000_000,
+        minimum_balance_vnd: 18_000_000,
+        reserve_shortfall_vnd: 0,
+      },
+    },
+  ],
+};
+
+// Mirrors comparing a purchase scenario against an infeasible optimizer
+// result (B06.4's "cashflow breaches reserve before any goal funding" case).
+const OPTIMIZER_COMPARISON_PAYLOAD = {
+  snapshot_id: "snap-1",
+  horizon_date: "2027-11-29",
+  assumptions_note: "Compares scenarios already simulated and stored for this session, snapshot and horizon.",
+  options: [
+    {
+      scenario_id: "cash-scenario",
+      assumptions: { amount_vnd: 5_000_000, payment_type: "cash", purchase_date: "2026-11-28" },
+      created_at: "2026-11-28T00:00:00Z",
+      result: {
+        payment_type: "cash",
+        amount_vnd: 5_000_000,
+        total_cost_vnd: 5_000_000,
+        fees_vnd: 0,
+        minimum_balance_vnd: 22_000_000,
+        reserve_shortfall_vnd: 0,
+      },
+    },
+    {
+      scenario_id: "optimizer-scenario",
+      assumptions: { horizon_date: "2027-11-29", goal_ids: ["goal-1"] },
+      created_at: "2026-11-28T00:10:00Z",
+      result: {
+        feasible: false,
+        reason: "projected cashflow already breaches the reserve floor by 1,000,000 VND before any goal funding",
+        reserve_vnd: 15_000_000,
+        minimum_balance_vnd: 14_000_000,
+        allocation: { "goal-1": 0 },
+        unmet_goals: [
+          {
+            goal_id: "goal-1",
+            name: "demo emergency top-up",
+            shortfall_remaining_vnd: 20_000_000,
+            reason: "baseline cashflow (ignoring every goal) already breaches the reserve floor",
+          },
+        ],
+      },
+    },
+  ],
+};
+
+describe("F04.4 ui.comparison table", () => {
+  it("renders total fees, minimum balance and the reserve-violation warning for a cash vs installment comparison", () => {
+    render(<ComparisonTable payload={PURCHASE_COMPARISON_PAYLOAD} />);
+    const table = screen.getByRole("table", { name: /Bảng so sánh phương án/ });
+    expect(table).toBeTruthy();
+    expect(screen.getByText("Trả thẳng")).toBeTruthy();
+    expect(screen.getByText("Trả góp")).toBeTruthy();
+    // Cash: 0 fee, installment: 2,000,000 fee -- straight from each result.
+    const rows = screen.getAllByRole("row");
+    expect(rows[1].textContent).toContain("0 đ");
+    expect(rows[1].textContent).toContain("Thiếu 13.000.000 đ");
+    expect(rows[2].textContent).toContain("2.000.000 đ");
+    expect(rows[2].textContent).toContain("Không");
+  });
+
+  it("renders unmet goals and infeasibility reason for an optimizer option, with '–' for its not-applicable fee column", () => {
+    render(<ComparisonTable payload={OPTIMIZER_COMPARISON_PAYLOAD} />);
+    expect(screen.getByText("Tối ưu phân bổ mục tiêu")).toBeTruthy();
+    expect(screen.getByText(/demo emergency top-up: thiếu 20.000.000 đ/)).toBeTruthy();
+    const rows = screen.getAllByRole("row");
+    // Optimizer row: fee column not applicable.
+    expect(rows[2].textContent).toContain("–");
+    expect(rows[2].textContent).toContain("projected cashflow already breaches the reserve floor");
+  });
+
+  it("rejects a payload shape that doesn't match CompareOptionsEventPayload", () => {
+    render(<ComparisonTable payload={{ options: "not-an-array" }} />);
+    expect(screen.getByRole("alert").textContent).toContain("không hợp lệ");
+  });
+
+  it("rejects a payload with fewer than 2 options", () => {
+    render(<ComparisonTable payload={{ ...PURCHASE_COMPARISON_PAYLOAD, options: [PURCHASE_COMPARISON_PAYLOAD.options[0]] }} />);
+    expect(screen.getByRole("alert").textContent).toContain("không hợp lệ");
+  });
+});

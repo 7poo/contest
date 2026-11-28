@@ -17,10 +17,10 @@ interface WorkspaceAreaProps {
  * is F02's existing chat-suggestion flow (unchanged). `LiveWorkspaceDemo`
  * below is F04's own addition: the closed component registry
  * (`registry.tsx`, ui.cashflow/ui.comparison/ui.draft/plan.committed/
- * tool.failed) plus the financial-summary card and cashflow chart+table,
- * driven by a temporary human-usable trigger since the real voice/text
- * event stream (F05) doesn't exist yet. `ui.comparison`'s actual comparison
- * table (F04.4) is out of scope here — it depends on B06's goal optimizer.
+ * tool.failed) plus the financial-summary card, cashflow chart+table, and
+ * (F04.4) the cash/installment/defer/optimizer comparison table, driven by
+ * a temporary human-usable trigger since the real voice/text event stream
+ * (F05) doesn't exist yet.
  */
 export default function WorkspaceArea({ result, balanceVnd, session, profile, token }: WorkspaceAreaProps) {
   return (

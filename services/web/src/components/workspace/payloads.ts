@@ -107,3 +107,110 @@ export function isToolFailedPayload(value: unknown): value is ToolFailedPayload 
     (value as Record<string, unknown>).message !== ""
   );
 }
+
+// ---------------------------------------------------------------------------
+// ui.comparison (F04.4) — built from a real POST /tools/compare-options
+// response. Each compared scenario's `result` is either a purchase
+// scenario's SimulatePurchaseResult (has `payment_type`) or a goal-optimizer
+// scenario's result (has `feasible`); the wire response doesn't label which,
+// so this narrows by shape instead of trusting a client-side tag.
+// ---------------------------------------------------------------------------
+
+export interface PurchaseOptionResult {
+  payment_type: string;
+  amount_vnd: number;
+  total_cost_vnd: number;
+  fees_vnd: number;
+  minimum_balance_vnd: number;
+  reserve_shortfall_vnd: number;
+}
+
+export interface OptimizationUnmetGoal {
+  goal_id: string;
+  name: string;
+  shortfall_remaining_vnd: number;
+  reason: string;
+}
+
+export interface OptimizationOptionResult {
+  feasible: boolean;
+  reason: string | null;
+  reserve_vnd: number;
+  minimum_balance_vnd: number;
+  allocation: Record<string, number>;
+  unmet_goals: OptimizationUnmetGoal[];
+}
+
+export interface CompareOptionsEventOption {
+  scenario_id: string;
+  assumptions: Record<string, unknown>;
+  result: PurchaseOptionResult | OptimizationOptionResult;
+  created_at: string;
+}
+
+export interface CompareOptionsEventPayload {
+  snapshot_id: string;
+  horizon_date: string;
+  assumptions_note: string;
+  options: CompareOptionsEventOption[];
+}
+
+export function isPurchaseOptionResult(value: unknown): value is PurchaseOptionResult {
+  if (typeof value !== "object" || value === null) return false;
+  const result = value as Record<string, unknown>;
+  return (
+    typeof result.payment_type === "string" &&
+    isFiniteNumber(result.amount_vnd) &&
+    isFiniteNumber(result.total_cost_vnd) &&
+    isFiniteNumber(result.fees_vnd) &&
+    isFiniteNumber(result.minimum_balance_vnd) &&
+    isFiniteNumber(result.reserve_shortfall_vnd)
+  );
+}
+
+function isOptimizationUnmetGoal(value: unknown): value is OptimizationUnmetGoal {
+  if (typeof value !== "object" || value === null) return false;
+  const goal = value as Record<string, unknown>;
+  return (
+    typeof goal.goal_id === "string" &&
+    typeof goal.name === "string" &&
+    isFiniteNumber(goal.shortfall_remaining_vnd) &&
+    typeof goal.reason === "string"
+  );
+}
+
+export function isOptimizationOptionResult(value: unknown): value is OptimizationOptionResult {
+  if (typeof value !== "object" || value === null) return false;
+  const result = value as Record<string, unknown>;
+  if (typeof result.feasible !== "boolean") return false;
+  if (result.reason !== null && typeof result.reason !== "string") return false;
+  if (!isFiniteNumber(result.reserve_vnd) || !isFiniteNumber(result.minimum_balance_vnd)) return false;
+  if (typeof result.allocation !== "object" || result.allocation === null) return false;
+  if (!Object.values(result.allocation as Record<string, unknown>).every(isFiniteNumber)) return false;
+  return Array.isArray(result.unmet_goals) && result.unmet_goals.every(isOptimizationUnmetGoal);
+}
+
+function isCompareOptionsEventOption(value: unknown): value is CompareOptionsEventOption {
+  if (typeof value !== "object" || value === null) return false;
+  const option = value as Record<string, unknown>;
+  if (typeof option.scenario_id !== "string" || option.scenario_id === "") return false;
+  if (typeof option.assumptions !== "object" || option.assumptions === null) return false;
+  if (typeof option.created_at !== "string") return false;
+  return isPurchaseOptionResult(option.result) || isOptimizationOptionResult(option.result);
+}
+
+/**
+ * Boundary validator for a `ui.comparison` payload — rejects (rather than
+ * renders with a best-effort guess) anything that doesn't match a real
+ * `POST /tools/compare-options` response, including the request's own
+ * `scenario_ids` bound of 2..5 distinct scenarios.
+ */
+export function isCompareOptionsEventPayload(value: unknown): value is CompareOptionsEventPayload {
+  if (typeof value !== "object" || value === null) return false;
+  const payload = value as Record<string, unknown>;
+  if (typeof payload.snapshot_id !== "string" || payload.snapshot_id === "") return false;
+  if (!isIsoDateString(payload.horizon_date)) return false;
+  if (typeof payload.assumptions_note !== "string") return false;
+  if (!Array.isArray(payload.options) || payload.options.length < 2 || payload.options.length > 5) return false;
+  return payload.options.every(isCompareOptionsEventOption);
+}

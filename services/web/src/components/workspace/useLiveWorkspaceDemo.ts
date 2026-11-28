@@ -3,7 +3,7 @@ import { api, ApiError } from "../../api";
 import type { Profile, Session } from "../../api";
 import { addDays } from "../../state/dates";
 import type { UiComponentEvent } from "./registry";
-import type { CashflowEventPayload } from "./payloads";
+import type { CashflowEventPayload, CompareOptionsEventPayload } from "./payloads";
 
 export interface LiveWorkspaceDemoState {
   events: UiComponentEvent[];
@@ -11,8 +11,25 @@ export interface LiveWorkspaceDemoState {
   error: string;
   runFinancialSummaryDemo: () => Promise<void>;
   runCashPurchaseDemo: () => Promise<void>;
+  /** F04.4: builds cash + installment + defer + optimizer scenarios on one shared horizon, then compares them. */
+  runComparisonDemo: () => Promise<void>;
+  /** F04.4: an installment request missing term/fee/first-due-date must 422, surfaced as a question, never guessed. */
+  runMissingInstallmentDemo: () => Promise<void>;
+  /** F04.4: comparing against a scenario id that doesn't exist for this session must 404. */
+  runScenarioNotFoundDemo: () => Promise<void>;
+  /** F04.4: comparing two scenarios simulated with different horizon_dates must 409. */
+  runScenarioMismatchDemo: () => Promise<void>;
   clear: () => void;
 }
+
+// Long enough to cover the installment demo's 12 monthly payments *and* the
+// seeded demo goal's one-year deadline (see services/api/fintwin/seed.py:
+// as_of 2026-11-28, goal deadline 2027-11-28) -- /tools/optimize-goals 422s
+// if horizon_date precedes any goal's deadline, and /tools/compare-options
+// 409s if the compared scenarios weren't all simulated with this same
+// horizon_date, so every scenario this hook creates for the comparison demo
+// below reuses this one value.
+const COMPARISON_HORIZON_DAYS = 366;
 
 /**
  * F04's human-usable verification trigger. There is no voice/chat-driven
@@ -36,6 +53,10 @@ export function useLiveWorkspaceDemo(
 
   const pushCashflowEvent = useCallback((payload: CashflowEventPayload) => {
     setEvents((prev) => [{ type: "ui.cashflow", payload, key: crypto.randomUUID() }, ...prev]);
+  }, []);
+
+  const pushComparisonEvent = useCallback((payload: CompareOptionsEventPayload) => {
+    setEvents((prev) => [{ type: "ui.comparison", payload, key: crypto.randomUUID() }, ...prev]);
   }, []);
 
   const runFinancialSummaryDemo = useCallback(async () => {
@@ -113,7 +134,185 @@ export function useLiveWorkspaceDemo(
     }
   }, [token, profile, session, busy, pushCashflowEvent]);
 
+  /**
+   * F04.4's main demo: creates four real scenarios on the same shared
+   * horizon (cash, installment, defer, and a goal-optimizer allocation),
+   * then calls the real `POST /tools/compare-options` with all four
+   * `scenario_id`s and renders the actual response through the
+   * `ui.comparison` registry entry (`ComparisonTable.tsx`). Nothing here
+   * invents a number: amounts/dates below are the demo's *inputs*, every
+   * number shown afterward comes from the server's response.
+   */
+  const runComparisonDemo = useCallback(async () => {
+    if (!token || !profile || !session || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const horizon = addDays(profile.as_of, COMPARISON_HORIZON_DAYS);
+      const cash = await api.simulatePurchase(token, {
+        amount_vnd: 25_000_000,
+        payment_type: "cash",
+        purchase_date: profile.as_of,
+        horizon_date: horizon,
+      });
+      const installment = await api.simulatePurchase(token, {
+        amount_vnd: 25_000_000,
+        payment_type: "installment",
+        purchase_date: profile.as_of,
+        horizon_date: horizon,
+        term_months: 12,
+        total_fees_vnd: 2_000_000,
+        first_due_date: addDays(profile.as_of, 3),
+      });
+      const defer = await api.simulatePurchase(token, {
+        amount_vnd: 25_000_000,
+        payment_type: "defer",
+        purchase_date: addDays(profile.as_of, 90),
+        horizon_date: horizon,
+      });
+      const optimized = await api.optimizeGoals(token, { horizon_date: horizon });
+      if (
+        cash.snapshot_id !== profile.snapshot_id ||
+        installment.snapshot_id !== profile.snapshot_id ||
+        defer.snapshot_id !== profile.snapshot_id ||
+        optimized.snapshot_id !== profile.snapshot_id
+      ) {
+        setError("Hồ sơ đã thay đổi. Hãy tải lại trang trước khi thử lại.");
+        return;
+      }
+      const comparison = await api.compareOptions(token, {
+        scenario_ids: [cash.scenario_id, installment.scenario_id, defer.scenario_id, optimized.scenario_id],
+        horizon_date: horizon,
+      });
+      pushComparisonEvent({
+        snapshot_id: comparison.snapshot_id,
+        horizon_date: comparison.horizon_date,
+        assumptions_note: comparison.assumptions_note,
+        options: comparison.options,
+      });
+    } catch (cause) {
+      setError(
+        cause instanceof ApiError
+          ? cause.message + (cause.detail ? ` (${cause.detail})` : "")
+          : "Không gọi được /tools/compare-options lúc này.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }, [token, profile, session, busy, pushComparisonEvent]);
+
+  /**
+   * F04.4: an installment request missing `term_months`/`total_fees_vnd`/
+   * `first_due_date` must 422 server-side (the engine refuses to guess a
+   * fee or due date — docs/api-contract.md) rather than silently succeed.
+   * This demo deliberately omits them and surfaces the resulting 422 as a
+   * clear "ask the user" message instead of a silent failure.
+   */
+  const runMissingInstallmentDemo = useCallback(async () => {
+    if (!token || !profile || !session || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const horizon = addDays(profile.as_of, 30);
+      await api.simulatePurchase(token, {
+        amount_vnd: 25_000_000,
+        payment_type: "installment",
+        purchase_date: profile.as_of,
+        horizon_date: horizon,
+      });
+      setError("Không mong đợi: trả góp thiếu thông tin lại được chấp nhận.");
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.code === "invalid") {
+        setError(
+          "Trả góp cần biết trước kỳ hạn, tổng phí và ngày đến hạn đầu tiên trước khi tính toán — " +
+            "hãy hỏi lại người dùng những thông tin này." +
+            (cause.detail ? ` (${cause.detail})` : ""),
+        );
+      } else {
+        setError(cause instanceof ApiError ? cause.message : "Không gọi được /tools/simulate-purchase lúc này.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }, [token, profile, session, busy]);
+
+  /** F04.4: a scenario_id outside this session must 404, not reveal whether it exists. */
+  const runScenarioNotFoundDemo = useCallback(async () => {
+    if (!token || !profile || !session || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const horizon = addDays(profile.as_of, 30);
+      const cash = await api.simulatePurchase(token, {
+        amount_vnd: 5_000_000,
+        payment_type: "cash",
+        purchase_date: profile.as_of,
+        horizon_date: horizon,
+      });
+      await api.compareOptions(token, {
+        scenario_ids: [cash.scenario_id, "00000000-0000-0000-0000-000000000000"],
+        horizon_date: horizon,
+      });
+      setError("Không mong đợi: so sánh với scenario không tồn tại lại thành công.");
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.code === "not_found") {
+        setError("Không tìm thấy một trong các scenario để so sánh — scenario đã hết hạn hoặc không thuộc phiên này.");
+      } else {
+        setError(cause instanceof ApiError ? cause.message : "Không gọi được /tools/compare-options lúc này.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }, [token, profile, session, busy]);
+
+  /** F04.4: comparing two scenarios simulated with different horizon_dates must 409, not silently compare apples to oranges. */
+  const runScenarioMismatchDemo = useCallback(async () => {
+    if (!token || !profile || !session || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const horizonA = addDays(profile.as_of, 10);
+      const horizonB = addDays(profile.as_of, 20);
+      const first = await api.simulatePurchase(token, {
+        amount_vnd: 5_000_000,
+        payment_type: "cash",
+        purchase_date: profile.as_of,
+        horizon_date: horizonA,
+      });
+      const second = await api.simulatePurchase(token, {
+        amount_vnd: 5_000_000,
+        payment_type: "cash",
+        purchase_date: profile.as_of,
+        horizon_date: horizonB,
+      });
+      await api.compareOptions(token, {
+        scenario_ids: [first.scenario_id, second.scenario_id],
+        horizon_date: horizonA,
+      });
+      setError("Không mong đợi: so sánh hai scenario có horizon khác nhau lại thành công.");
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.code === "conflict") {
+        setError("Các scenario được chọn có horizon khác nhau — hãy mô phỏng lại cùng một horizon trước khi so sánh.");
+      } else {
+        setError(cause instanceof ApiError ? cause.message : "Không gọi được /tools/compare-options lúc này.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }, [token, profile, session, busy]);
+
   const clear = useCallback(() => setEvents([]), []);
 
-  return { events, busy, error, runFinancialSummaryDemo, runCashPurchaseDemo, clear };
+  return {
+    events,
+    busy,
+    error,
+    runFinancialSummaryDemo,
+    runCashPurchaseDemo,
+    runComparisonDemo,
+    runMissingInstallmentDemo,
+    runScenarioNotFoundDemo,
+    runScenarioMismatchDemo,
+    clear,
+  };
 }

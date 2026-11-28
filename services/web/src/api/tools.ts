@@ -68,11 +68,12 @@ export function financialSummary(
 }
 
 /**
- * POST /tools/compare-options — implemented (B05.4), but the comparison
- * table UI (F04.4) is out of scope for this slice — it depends on B06's goal
- * optimizer, which is being built in parallel. `CompareOptionsResult` below
- * may not list every field the live route returns (e.g. `assumptions_note`);
- * left unverified here since nothing in this slice calls this function.
+ * POST /tools/compare-options — implemented (B05.4). F04.4 wires this into
+ * the `ui.comparison` registry renderer (see
+ * src/components/workspace/ComparisonTable.tsx). Rejects a scenario outside
+ * this session (404), or scenarios that don't share a snapshot/horizon_date
+ * (409), without revealing which scenario failed which check. Read-only;
+ * never writes.
  */
 export function compareOptions(
   token: string,
@@ -82,7 +83,15 @@ export function compareOptions(
   return request<CompareOptionsResult>("/tools/compare-options", { method: "POST", token, body, signal });
 }
 
-/** POST /tools/optimize-goals — v0.2 proposed, NOT implemented. */
+/**
+ * POST /tools/optimize-goals — implemented (B06), despite the "v0.2
+ * proposed, NOT implemented" note this comment previously carried (verified
+ * directly against services/api/fintwin/app.py for F04.4). Takes only
+ * `horizon_date` (see `OptimizeGoalsRequest`'s doc comment in ./types.ts).
+ * Persists its result as a `kind='optimization'` scenario, same as
+ * simulate-purchase, so it can be referenced by `compareOptions` above.
+ * Read-only from the caller's point of view; never writes to a plan.
+ */
 export function optimizeGoals(
   token: string,
   body: OptimizeGoalsRequest,

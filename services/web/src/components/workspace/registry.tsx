@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import CashflowPanel from "./CashflowPanel";
+import ComparisonTable from "./ComparisonTable";
 import ToolFailedCard from "./ToolFailedCard";
 import PlaceholderCard from "./PlaceholderCard";
 
@@ -45,7 +46,7 @@ export function isAllowlistedUiComponentType(type: unknown): type is UiComponent
 
 const REGISTRY: Record<UiComponentType, (payload: unknown, key: string) => ReactNode> = {
   "ui.cashflow": (payload, key) => <CashflowPanel key={key} payload={payload} />,
-  "ui.comparison": (_payload, key) => <PlaceholderCard key={key} type="ui.comparison" />,
+  "ui.comparison": (payload, key) => <ComparisonTable key={key} payload={payload} />,
   "ui.draft": (_payload, key) => <PlaceholderCard key={key} type="ui.draft" />,
   "plan.committed": (_payload, key) => <PlaceholderCard key={key} type="plan.committed" />,
   "tool.failed": (payload, key) => <ToolFailedCard key={key} payload={payload} />,

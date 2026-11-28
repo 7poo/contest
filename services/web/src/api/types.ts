@@ -215,32 +215,81 @@ export interface FinancialSummary {
 }
 
 export interface CompareOptionsRequest {
-  scenario_ids: string[]; // 2..5
+  scenario_ids: string[]; // 2..5, distinct
   horizon_date: IsoDate;
 }
 
-export interface CompareOptionsResult {
+/**
+ * A goal-optimizer scenario's stored result, exactly as
+ * `services/api/fintwin/optimizer.py`'s `optimize_goals()` returns it (and
+ * as `POST /tools/optimize-goals` stores it verbatim into `ScenarioResult.
+ * result`). `allocation` is a `goal_id -> allocated VND` map, not an array;
+ * `unmet_goals` carries a human reason per goal, not bare IDs.
+ */
+export interface OptimizationScenarioResult {
   snapshot_id: string;
-  options: Array<{
-    scenario_id: string;
-    total_cost_vnd: number;
-    minimum_balance_vnd: number;
-    reserve_violation: boolean;
+  horizon_date: IsoDate;
+  feasible: boolean;
+  reason: string | null;
+  reserve_vnd: number;
+  minimum_balance_vnd: number;
+  allocation: Record<string, number>;
+  unmet_goals: Array<{
+    goal_id: string;
+    name: string;
+    shortfall_remaining_vnd: number;
+    reason: string;
   }>;
 }
 
+export interface CompareOptionsOption {
+  scenario_id: string;
+  /** Raw request this scenario was created from (purchase params or `{horizon_date, goal_ids}`). */
+  assumptions: Record<string, unknown>;
+  /** Either a purchase scenario's `SimulatePurchaseResult` or an optimization scenario's result above. */
+  result: SimulatePurchaseResult | OptimizationScenarioResult;
+  created_at: string;
+}
+
+/**
+ * Corrected for F04.4 against the live `POST /tools/compare-options` route
+ * in `services/api/fintwin/app.py` (read directly, not assumed from
+ * docs/api-contract.md, since a parallel B07 slice may be editing that
+ * doc's v0.2 section). The previous shape here (`options[].total_cost_vnd` /
+ * `minimum_balance_vnd` / `reserve_violation` flat fields) did not match
+ * anything the backend actually returns; the real response nests each
+ * scenario's full stored `assumptions`/`result` and adds `assumptions_note`.
+ */
+export interface CompareOptionsResult {
+  snapshot_id: string;
+  horizon_date: IsoDate;
+  options: CompareOptionsOption[];
+  assumptions_note: string;
+}
+
+/**
+ * Corrected for F04.4: the live route takes only `horizon_date` — every
+ * goal in the profile's current snapshot is considered, and there is no
+ * `goal_ids` filter despite the proposed v0.2 shape in
+ * docs/api-contract.md still listing one as of this slice (see
+ * `services/api/fintwin/app.py`'s `OptimizeGoalsRequest`).
+ */
 export interface OptimizeGoalsRequest {
-  goal_ids: string[];
   horizon_date: IsoDate;
 }
 
+/**
+ * Corrected for F04.4: the live route returns the same `ScenarioResult`
+ * envelope as `/tools/simulate-purchase` (`scenario_id`, `snapshot_id`,
+ * `assumptions`, `result`, `created_at`), with `result` being
+ * `OptimizationScenarioResult` above rather than a bespoke flat shape.
+ */
 export interface OptimizeGoalsResult {
   scenario_id: string;
   snapshot_id: string;
-  feasible: boolean;
-  allocation: Array<{ goal_id: string; allocated_vnd: number }>;
-  unmet_goals: string[];
-  reason?: string;
+  assumptions: Record<string, unknown>;
+  result: OptimizationScenarioResult;
+  created_at: string;
 }
 
 export interface PlanDraftRequest {

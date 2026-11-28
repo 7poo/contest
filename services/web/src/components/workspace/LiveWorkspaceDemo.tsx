@@ -11,10 +11,13 @@ interface LiveWorkspaceDemoProps {
 /**
  * F04 verification trigger, explicitly NOT the final UX. Real voice/text
  * triggering of these tools is F05 (blocked on the AI realtime track) — a
- * human can use the two buttons below today to call the real
- * `/tools/financial-summary` and `/tools/simulate-purchase` endpoints and
- * see their real responses rendered through the same closed registry
- * (`registry.tsx`, F04.1) a future event stream will use.
+ * human can use the buttons below today to call the real
+ * `/tools/financial-summary`, `/tools/simulate-purchase`,
+ * `/tools/optimize-goals` and `/tools/compare-options` endpoints and see
+ * their real responses rendered through the same closed registry
+ * (`registry.tsx`, F04.1) a future event stream will use. The last three
+ * buttons are F04.4's comparison table plus its 422/404/409 error-surfacing
+ * checks (docs/release-plan-fe.md F04.4).
  */
 export default function LiveWorkspaceDemo({ session, profile, token }: LiveWorkspaceDemoProps) {
   const demo = useLiveWorkspaceDemo(session, profile, token);
@@ -27,8 +30,8 @@ export default function LiveWorkspaceDemo({ session, profile, token }: LiveWorks
         <span className="demo-badge">Nút tạm thế cho giọng nói/chat — F05 chưa có</span>
       </div>
       <p>
-        Hai nút dưới đây gọi thẳng tool thật trên backend thật (không phải số giả lập ở trình duyệt) và hiển thị kết quả qua
-        registry component đóng (<code>ui.cashflow</code>).
+        Các nút dưới đây gọi thẳng tool thật trên backend thật (không phải số giả lập ở trình duyệt) và hiển thị kết quả qua
+        registry component đóng (<code>ui.cashflow</code> / <code>ui.comparison</code>).
       </p>
       <div className="action-panel-buttons">
         <button
@@ -42,6 +45,36 @@ export default function LiveWorkspaceDemo({ session, profile, token }: LiveWorks
         </button>
         <button type="button" disabled={demo.busy} aria-busy={demo.busy} onClick={() => void demo.runCashPurchaseDemo()}>
           Mô phỏng mua 25.000.000 đ (trả thẳng)
+        </button>
+        <button type="button" disabled={demo.busy} aria-busy={demo.busy} onClick={() => void demo.runComparisonDemo()}>
+          So sánh cash / trả góp / trì hoãn / tối ưu mục tiêu
+        </button>
+        <button
+          type="button"
+          className="button-secondary"
+          disabled={demo.busy}
+          aria-busy={demo.busy}
+          onClick={() => void demo.runMissingInstallmentDemo()}
+        >
+          Thử trả góp thiếu thông tin (422)
+        </button>
+        <button
+          type="button"
+          className="button-secondary"
+          disabled={demo.busy}
+          aria-busy={demo.busy}
+          onClick={() => void demo.runScenarioNotFoundDemo()}
+        >
+          Thử scenario không tồn tại (404)
+        </button>
+        <button
+          type="button"
+          className="button-secondary"
+          disabled={demo.busy}
+          aria-busy={demo.busy}
+          onClick={() => void demo.runScenarioMismatchDemo()}
+        >
+          Thử horizon không khớp (409)
         </button>
         {demo.events.length > 0 && (
           <button type="button" className="button-secondary" disabled={demo.busy} onClick={demo.clear}>
