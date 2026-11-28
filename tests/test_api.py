@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 from fastapi.testclient import TestClient
 from fintwin.app import create_app
 from fintwin.db_schema import sessions as sessions_table
+from fintwin.repository import list_audit_events
 from sqlalchemy import create_engine
 
 
@@ -50,6 +51,27 @@ def profile_draft_body(profile, **overrides):
     }
     body.update(overrides)
     return body
+
+
+def plan_draft_body(scenario, profile, **overrides):
+    """B07.1 wire shape: a plan draft is built from a stored `scenario_id`,
+    never a resent money field."""
+    body = {
+        "scenario_id": scenario["scenario_id"],
+        "note": "",
+        "base_snapshot_id": profile["snapshot_id"],
+        "base_version": profile["version"],
+    }
+    body.update(overrides)
+    return body
+
+
+def audit_rows(tmp_path, session_id, name="test.db"):
+    engine = create_engine(_db_url(tmp_path, name))
+    with engine.connect() as connection:
+        rows = list_audit_events(connection, session_id=session_id, limit=200)
+    engine.dispose()
+    return rows
 
 
 # --- B04.1: session identity, isolation, TTL -------------------------------
@@ -154,6 +176,10 @@ def test_profile_confirm_bumps_version_once_and_replays_idempotently(tmp_path):
     assert first.status_code == second.status_code == 200
     assert first.json()["profile_snapshot_id"] == second.json()["profile_snapshot_id"]
     assert first.json()["version"] == profile["version"] + 1
+    # Literal replay (B07.2 fix): the whole receipt, including committed_at,
+    # must be identical -- previously this was recomputed fresh on every
+    # call, so a replay silently returned a different timestamp.
+    assert first.json() == second.json()
 
     after = api.get("/profile", headers=headers).json()
     assert after["balance_vnd"] == 5_000_000
@@ -237,7 +263,10 @@ def test_plan_draft_id_cannot_be_confirmed_through_profile_route_and_vice_versa(
     api = client(tmp_path)
     _, headers = session(api)
     profile = api.get("/profile", headers=headers).json()
-    plan_draft = api.post("/plans/drafts", headers=headers, json=purchase()).json()
+    scenario = api.post("/tools/simulate-purchase", headers=headers, json=purchase()).json()
+    plan_draft = api.post(
+        "/plans/drafts", headers=headers, json=plan_draft_body(scenario, profile)
+    ).json()
     profile_draft = api.post(
         "/profile/drafts", headers=headers, json=profile_draft_body(profile)
     ).json()
@@ -264,7 +293,9 @@ def test_plan_draft_id_cannot_be_confirmed_through_profile_route_and_vice_versa(
 def test_plan_draft_confirm_once_and_stale_version(tmp_path):
     api = client(tmp_path)
     _, headers = session(api)
-    draft = api.post("/plans/drafts", headers=headers, json=purchase()).json()
+    profile = api.get("/profile", headers=headers).json()
+    scenario = api.post("/tools/simulate-purchase", headers=headers, json=purchase()).json()
+    draft = api.post("/plans/drafts", headers=headers, json=plan_draft_body(scenario, profile)).json()
     assert draft["status"] == "pending"
     assert api.get("/plans", headers=headers).json()["plans"] == []  # missing-click case
 
@@ -273,14 +304,21 @@ def test_plan_draft_confirm_once_and_stale_version(tmp_path):
     second = api.post(f"/plans/{draft['draft_id']}/confirm", headers=confirm_headers)
     assert first.status_code == second.status_code == 200
     assert first.json()["plan_id"] == second.json()["plan_id"]
+    # Literal replay: not just the plan id, the *whole* receipt, including a
+    # timestamp that must come from the stored receipt, not a freshly
+    # computed "now" (B07.2 fix -- see HANDOFF.md).
+    assert first.json() == second.json()
     assert len(api.get("/plans", headers=headers).json()["plans"]) == 1
 
-    stale = api.post("/plans/drafts", headers=headers, json=purchase()).json()
-    profile = api.get("/profile", headers=headers).json()
+    stale_scenario = api.post("/tools/simulate-purchase", headers=headers, json=purchase()).json()
+    stale = api.post(
+        "/plans/drafts", headers=headers, json=plan_draft_body(stale_scenario, profile)
+    ).json()
+    profile2 = api.get("/profile", headers=headers).json()
     mover = api.post(
         "/profile/drafts",
         headers=headers,
-        json=profile_draft_body(profile, reserve_vnd=20_000_000),
+        json=profile_draft_body(profile2, reserve_vnd=20_000_000),
     ).json()
     api.post(
         f"/profile/drafts/{mover['draft_id']}/confirm",
@@ -298,7 +336,9 @@ def test_plan_draft_confirm_once_and_stale_version(tmp_path):
 def test_plan_draft_double_confirm_with_new_key_is_rejected(tmp_path):
     api = client(tmp_path)
     _, headers = session(api)
-    draft = api.post("/plans/drafts", headers=headers, json=purchase()).json()
+    profile = api.get("/profile", headers=headers).json()
+    scenario = api.post("/tools/simulate-purchase", headers=headers, json=purchase()).json()
+    draft = api.post("/plans/drafts", headers=headers, json=plan_draft_body(scenario, profile)).json()
     first = api.post(
         f"/plans/{draft['draft_id']}/confirm", headers=headers | {"Idempotency-Key": "plan-a"}
     )
@@ -314,7 +354,11 @@ def test_other_session_cannot_confirm_and_missing_fees_rejected(tmp_path):
     api = client(tmp_path)
     _, first = session(api)
     _, second = session(api)
-    draft = api.post("/plans/drafts", headers=first, json=purchase()).json()
+    first_profile = api.get("/profile", headers=first).json()
+    scenario = api.post("/tools/simulate-purchase", headers=first, json=purchase()).json()
+    draft = api.post(
+        "/plans/drafts", headers=first, json=plan_draft_body(scenario, first_profile)
+    ).json()
     assert (
         api.post(
             f"/plans/{draft['draft_id']}/confirm", headers=second | {"Idempotency-Key": "cross"}
@@ -746,3 +790,257 @@ def test_compare_options_rejects_mismatched_snapshot(tmp_path):
         },
     )
     assert resp.status_code == 409
+
+
+# --- B07.1: POST /plans/drafts is scenario_id-based (v0.2 hard cutover) ----
+
+
+def test_plan_draft_rejects_scenario_owned_by_another_session(tmp_path):
+    api = client(tmp_path)
+    _, first = session(api)
+    _, second = session(api)
+    their_scenario = api.post("/tools/simulate-purchase", headers=second, json=purchase()).json()
+    my_profile = api.get("/profile", headers=first).json()
+    resp = api.post(
+        "/plans/drafts", headers=first, json=plan_draft_body(their_scenario, my_profile)
+    )
+    assert resp.status_code == 404
+
+
+def test_plan_draft_rejects_scenario_from_a_stale_snapshot(tmp_path):
+    """A scenario simulated before a profile edit must not be usable to build
+    a plan draft once the profile has moved on to a new snapshot -- 409 at
+    creation, not a silently wrong preview."""
+    api = client(tmp_path)
+    _, headers = session(api)
+    old_profile = api.get("/profile", headers=headers).json()
+    scenario = api.post("/tools/simulate-purchase", headers=headers, json=purchase()).json()
+
+    draft = api.post(
+        "/profile/drafts",
+        headers=headers,
+        json=profile_draft_body(old_profile, balance_vnd=50_000_000),
+    ).json()
+    api.post(
+        f"/profile/drafts/{draft['draft_id']}/confirm",
+        headers=headers | {"Idempotency-Key": "move-snapshot"},
+    )
+    new_profile = api.get("/profile", headers=headers).json()
+    assert new_profile["snapshot_id"] != old_profile["snapshot_id"]
+
+    resp = api.post(
+        "/plans/drafts", headers=headers, json=plan_draft_body(scenario, new_profile)
+    )
+    assert resp.status_code == 409
+
+
+def test_plan_draft_rejects_stale_base_version_at_creation(tmp_path):
+    api = client(tmp_path)
+    _, headers = session(api)
+    profile = api.get("/profile", headers=headers).json()
+    scenario = api.post("/tools/simulate-purchase", headers=headers, json=purchase()).json()
+    resp = api.post(
+        "/plans/drafts",
+        headers=headers,
+        json=plan_draft_body(scenario, profile, base_version=profile["version"] + 1),
+    )
+    assert resp.status_code == 409
+
+
+def test_plan_draft_preview_is_rederived_from_the_stored_scenario(tmp_path):
+    """The request only ever carries scenario_id/base_snapshot_id/base_version
+    -- no money field -- so there is nothing for an untrusted caller to
+    tamper with; the preview is derived purely from the stored scenario."""
+    api = client(tmp_path)
+    _, headers = session(api)
+    profile = api.get("/profile", headers=headers).json()
+    scenario = api.post("/tools/simulate-purchase", headers=headers, json=purchase()).json()
+    draft = api.post(
+        "/plans/drafts", headers=headers, json=plan_draft_body(scenario, profile)
+    ).json()
+    assert draft["status"] == "pending"
+    assert draft["preview"]["scenario_id"] == scenario["scenario_id"]
+    assert draft["preview"]["result"] == scenario["result"]
+
+
+# --- B07.3: POST /plans/{plan_id}/restore-drafts ----------------------------
+
+
+def test_restore_drafts_creates_new_pending_draft_and_confirm_appends_new_plan(tmp_path):
+    api = client(tmp_path)
+    _, headers = session(api)
+    profile = api.get("/profile", headers=headers).json()
+    scenario = api.post("/tools/simulate-purchase", headers=headers, json=purchase()).json()
+    draft = api.post(
+        "/plans/drafts", headers=headers, json=plan_draft_body(scenario, profile)
+    ).json()
+    confirm = api.post(
+        f"/plans/{draft['draft_id']}/confirm", headers=headers | {"Idempotency-Key": "orig-plan"}
+    ).json()
+    original_plan_id = confirm["plan_id"]
+    original_plans = api.get("/plans", headers=headers).json()["plans"]
+    assert len(original_plans) == 1
+    assert original_plans[0]["previous_plan_id"] is None
+
+    restore = api.post(f"/plans/{original_plan_id}/restore-drafts", headers=headers)
+    assert restore.status_code == 200
+    restore_body = restore.json()
+    assert restore_body["status"] == "pending"
+
+    # Not yet confirmed -- must not have appended anything, and the
+    # original plan row must be untouched.
+    assert api.get("/plans", headers=headers).json()["plans"] == original_plans
+
+    restored_confirm = api.post(
+        f"/plans/{restore_body['draft_id']}/confirm",
+        headers=headers | {"Idempotency-Key": "restore-confirm-1"},
+    )
+    assert restored_confirm.status_code == 200
+    new_plan_id = restored_confirm.json()["plan_id"]
+    assert new_plan_id != original_plan_id
+
+    plans_after = api.get("/plans", headers=headers).json()["plans"]
+    assert len(plans_after) == 2
+    original_row = next(p for p in plans_after if p["id"] == original_plan_id)
+    new_row = next(p for p in plans_after if p["id"] == new_plan_id)
+    # The old plan row is append-only -- byte-identical to before the restore.
+    assert original_row == original_plans[0]
+    assert new_row["result"] == original_row["result"]
+    assert new_row["previous_plan_id"] == original_plan_id
+
+
+def test_restore_drafts_rejects_plan_from_another_session(tmp_path):
+    api = client(tmp_path)
+    _, first = session(api)
+    _, second = session(api)
+    profile = api.get("/profile", headers=first).json()
+    scenario = api.post("/tools/simulate-purchase", headers=first, json=purchase()).json()
+    draft = api.post(
+        "/plans/drafts", headers=first, json=plan_draft_body(scenario, profile)
+    ).json()
+    confirm = api.post(
+        f"/plans/{draft['draft_id']}/confirm", headers=first | {"Idempotency-Key": "owner-plan"}
+    ).json()
+
+    resp = api.post(f"/plans/{confirm['plan_id']}/restore-drafts", headers=second)
+    assert resp.status_code == 404
+
+
+def test_restore_drafts_rejects_unknown_plan_id(tmp_path):
+    api = client(tmp_path)
+    _, headers = session(api)
+    resp = api.post("/plans/not-a-real-plan-id/restore-drafts", headers=headers)
+    assert resp.status_code == 404
+
+
+# --- B07.4: audit_events -----------------------------------------------------
+
+
+_ALLOWED_AUDIT_METADATA_KEYS = {
+    "draft_id",
+    "scenario_id",
+    "scenario_kind",
+    "plan_id",
+    "previous_plan_id",
+    "reason",
+}
+
+
+def _assert_audit_metadata_is_allowlisted_and_bounded(rows):
+    for row in rows:
+        assert isinstance(row["metadata"], dict)
+        for key, value in row["metadata"].items():
+            assert key in _ALLOWED_AUDIT_METADATA_KEYS
+            assert isinstance(value, str)
+            assert len(value) <= 64
+
+
+def test_audit_events_written_for_draft_confirm_replay_conflict_and_restore(tmp_path):
+    api = client(tmp_path)
+    demo, headers = session(api)
+    profile = api.get("/profile", headers=headers).json()
+    scenario = api.post("/tools/simulate-purchase", headers=headers, json=purchase()).json()
+
+    draft = api.post(
+        "/plans/drafts", headers=headers, json=plan_draft_body(scenario, profile)
+    ).json()
+    confirm_headers = headers | {"Idempotency-Key": "audit-req-1"}
+    first_confirm = api.post(f"/plans/{draft['draft_id']}/confirm", headers=confirm_headers)
+    assert first_confirm.status_code == 200
+    # replay (same key, same draft)
+    replay = api.post(f"/plans/{draft['draft_id']}/confirm", headers=confirm_headers)
+    assert replay.status_code == 200
+
+    # conflict: same key, a *different* draft
+    other_scenario = api.post("/tools/simulate-purchase", headers=headers, json=purchase()).json()
+    other_profile = api.get("/profile", headers=headers).json()
+    other_draft = api.post(
+        "/plans/drafts", headers=headers, json=plan_draft_body(other_scenario, other_profile)
+    ).json()
+    conflict_resp = api.post(f"/plans/{other_draft['draft_id']}/confirm", headers=confirm_headers)
+    assert conflict_resp.status_code == 409
+
+    plan_id = first_confirm.json()["plan_id"]
+    restore = api.post(f"/plans/{plan_id}/restore-drafts", headers=headers)
+    assert restore.status_code == 200
+
+    rows = audit_rows(tmp_path, demo["session_id"])
+    event_types = {row["event_type"] for row in rows}
+    assert "plan.draft_created" in event_types
+    assert "plan.confirmed" in event_types
+    assert "plan.confirm_replayed" in event_types
+    assert "plan.confirm_rejected" in event_types
+    assert "plan.restore_draft_created" in event_types
+    # Never log raw finance input, transcripts, tokens/keys or PII -- only
+    # short ids/reason strings from a fixed allowlist (AGENTS.md).
+    _assert_audit_metadata_is_allowlisted_and_bounded(rows)
+
+
+def test_audit_event_written_for_rejected_plan_draft_creation(tmp_path):
+    api = client(tmp_path)
+    demo, headers = session(api)
+    profile = api.get("/profile", headers=headers).json()
+    scenario = api.post("/tools/simulate-purchase", headers=headers, json=purchase()).json()
+    resp = api.post(
+        "/plans/drafts",
+        headers=headers,
+        json=plan_draft_body(scenario, profile, base_version=profile["version"] + 1),
+    )
+    assert resp.status_code == 409
+    rows = audit_rows(tmp_path, demo["session_id"])
+    assert any(row["event_type"] == "plan.draft_rejected" for row in rows)
+    _assert_audit_metadata_is_allowlisted_and_bounded(rows)
+
+
+def test_audit_event_written_for_rejected_restore(tmp_path):
+    api = client(tmp_path)
+    demo, headers = session(api)
+    resp = api.post("/plans/not-a-real-plan-id/restore-drafts", headers=headers)
+    assert resp.status_code == 404
+    rows = audit_rows(tmp_path, demo["session_id"])
+    assert any(row["event_type"] == "plan.restore_rejected" for row in rows)
+
+
+def test_audit_event_written_for_profile_confirm_conflict(tmp_path):
+    api = client(tmp_path)
+    demo, headers = session(api)
+    profile = api.get("/profile", headers=headers).json()
+    draft_a = api.post(
+        "/profile/drafts", headers=headers, json=profile_draft_body(profile, balance_vnd=1_000_000)
+    ).json()
+    api.post(
+        f"/profile/drafts/{draft_a['draft_id']}/confirm",
+        headers=headers | {"Idempotency-Key": "profile-conflict-key"},
+    )
+    profile2 = api.get("/profile", headers=headers).json()
+    draft_b = api.post(
+        "/profile/drafts", headers=headers, json=profile_draft_body(profile2, balance_vnd=2_000_000)
+    ).json()
+    # Same idempotency key as draft_a's confirm, but a different draft_id.
+    resp = api.post(
+        f"/profile/drafts/{draft_b['draft_id']}/confirm",
+        headers=headers | {"Idempotency-Key": "profile-conflict-key"},
+    )
+    assert resp.status_code == 409
+    rows = audit_rows(tmp_path, demo["session_id"])
+    assert any(row["event_type"] == "profile.confirm_rejected" for row in rows)

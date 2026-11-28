@@ -38,7 +38,7 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import Engine, create_engine, select
 from sqlalchemy.engine import Connection, Row
 
-from .db_schema import cashflow_items, drafts, financial_snapshots, goals, metadata, sessions
+from .db_schema import cashflow_items, drafts, financial_snapshots, goals, metadata, plans, sessions
 from .finance import CashItem, Snapshot, safe_to_spend, simulate_purchase
 from .optimizer import GoalSpec, optimize_goals
 from .repository import (
@@ -51,8 +51,10 @@ from .repository import (
     confirm_plan,
     confirm_profile_draft,
     create_scenario,
+    get_scenario,
     get_scenarios_for_comparison,
     list_plans,
+    write_audit_event,
 )
 from .seed import seed_demo_session
 
@@ -102,8 +104,20 @@ class PurchaseRequest(BaseModel):
     first_due_date: date | None = None
 
 
-class DraftRequest(PurchaseRequest):
+class PlanDraftRequest(BaseModel):
+    """v0.2 contract shape (B07.1): a plan draft is built from an already
+    computed-and-stored `scenario_id` (from `/tools/simulate-purchase` or
+    `/tools/optimize-goals`), never from money fields the client re-sends.
+    This is a deliberate hard cutover from the old flat `PurchaseRequest`+
+    `note` body `POST /plans/drafts` used to accept -- see HANDOFF.md for
+    why (no FE call site depended on the old shape yet; same precedent as
+    B04 removing `PATCH /profile` outright instead of keeping two paths).
+    """
+
+    scenario_id: str = Field(min_length=1, max_length=36)
     note: str = Field(default="", max_length=500)
+    base_snapshot_id: str = Field(min_length=1, max_length=36)
+    base_version: int = Field(ge=1, strict=True)
 
 
 class CashflowItemInput(BaseModel):
@@ -231,6 +245,30 @@ def create_app(database_url: str | None = None) -> FastAPI:
             yield connection
         finally:
             connection.close()
+
+    def _record_audit(
+        event_type: str,
+        session_id: str,
+        *,
+        object_id: str | None = None,
+        metadata: dict[str, object] | None = None,
+    ) -> None:
+        """Write one `audit_events` row in its own, already-committed
+        transaction (B07.4). Used from an `except` block *after* a main
+        transaction (e.g. `confirm_plan`) has already raised and rolled
+        back -- writing the audit row inside that same transaction would
+        undo it along with everything else, so a conflict/not-found
+        rejection is always audited here instead, separately.
+        """
+        with engine.begin() as connection:
+            write_audit_event(
+                connection,
+                session_id=session_id,
+                event_type=event_type,
+                request_id=str(uuid4()),
+                object_id=object_id,
+                metadata=metadata,
+            )
 
     def current_session(authorization: str | None = Header(default=None)) -> Row:
         if not authorization or not authorization.startswith("Bearer "):
@@ -562,22 +600,166 @@ def create_app(database_url: str | None = None) -> FastAPI:
                     request_id=str(uuid4()),
                 )
         except DraftNotFound as exc:
+            _record_audit(
+                "profile.confirm_rejected",
+                session.id,
+                object_id=draft_id,
+                metadata={"reason": "draft_not_found"},
+            )
             raise HTTPException(status_code=404, detail=str(exc)) from exc
-        except (DraftNotPending, StaleSnapshot, IdempotencyKeyConflict) as exc:
+        except DraftNotPending as exc:
+            _record_audit(
+                "profile.confirm_rejected",
+                session.id,
+                object_id=draft_id,
+                metadata={"reason": "draft_not_pending"},
+            )
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except StaleSnapshot as exc:
+            _record_audit(
+                "profile.confirm_rejected",
+                session.id,
+                object_id=draft_id,
+                metadata={"reason": "stale_snapshot"},
+            )
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except IdempotencyKeyConflict as exc:
+            _record_audit(
+                "profile.confirm_rejected",
+                session.id,
+                object_id=draft_id,
+                metadata={"reason": "idempotency_key_conflict"},
+            )
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {
             "draft_id": receipt.draft_id,
             "status": receipt.status,
             "version": receipt.version,
             "profile_snapshot_id": receipt.profile_snapshot_id,
-            "committed_at": datetime.now(UTC).isoformat(),
+            "committed_at": receipt.committed_at,
         }
 
     @app.post("/plans/drafts")
-    def create_draft(request: DraftRequest, session: Annotated[Row, Depends(current_session)]):
+    def create_plan_draft(
+        request: PlanDraftRequest, session: Annotated[Row, Depends(current_session)]
+    ):
+        """B07.1: recompute from the *current* snapshot/scenario, pin
+        `base_version`, store as pending, return a preview. The request
+        never carries a money field -- only `scenario_id` (an already
+        validated/stored `/tools/simulate-purchase` or
+        `/tools/optimize-goals` result) plus `base_snapshot_id`/
+        `base_version` -- so there is nothing here for an untrusted caller
+        to tamper with; the preview is always re-derived server-side from
+        the stored scenario, never from client-resent amounts. This route
+        only ever creates a draft -- confirming one is a separate route
+        that requires an explicit `Idempotency-Key` from an explicit UI
+        confirm tap, never reachable from a model tool call alone.
+        """
         with db() as connection:
             profile = _load_profile(connection, session.id)
-        result = _simulate(_finance_snapshot(profile), request)
+        if (
+            request.base_snapshot_id != profile["snapshot_id"]
+            or request.base_version != profile["version"]
+        ):
+            _record_audit(
+                "plan.draft_rejected", session.id, metadata={"reason": "stale_snapshot"}
+            )
+            raise HTTPException(
+                status_code=409,
+                detail="base snapshot/version is stale; refetch GET /profile and retry",
+            )
+        try:
+            with db() as connection:
+                scenario = get_scenario(
+                    connection, session_id=session.id, scenario_id=request.scenario_id
+                )
+        except ScenarioNotFound as exc:
+            _record_audit(
+                "plan.draft_rejected",
+                session.id,
+                object_id=request.scenario_id,
+                metadata={"reason": "scenario_not_found"},
+            )
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        if scenario.snapshot_id != profile["snapshot_id"]:
+            _record_audit(
+                "plan.draft_rejected",
+                session.id,
+                object_id=scenario.scenario_id,
+                metadata={"reason": "scenario_snapshot_mismatch"},
+            )
+            raise HTTPException(
+                status_code=409,
+                detail="scenario was computed against a different snapshot; recreate it",
+            )
+
+        preview = {
+            "scenario_id": scenario.scenario_id,
+            "scenario_kind": scenario.kind,
+            "assumptions": scenario.assumptions,
+            "result": scenario.result,
+            "note": request.note,
+        }
+        draft_id = str(uuid4())
+        now = datetime.now(UTC)
+        with engine.begin() as connection:
+            connection.execute(
+                drafts.insert().values(
+                    id=draft_id,
+                    session_id=session.id,
+                    base_snapshot_id=request.base_snapshot_id,
+                    base_version=request.base_version,
+                    kind="plan",
+                    result_json=scenario.result,
+                    status="pending",
+                    created_at=now,
+                    expires_at=now + PLAN_DRAFT_TTL,
+                )
+            )
+            write_audit_event(
+                connection,
+                session_id=session.id,
+                event_type="plan.draft_created",
+                request_id=str(uuid4()),
+                object_id=draft_id,
+                metadata={"scenario_id": scenario.scenario_id, "scenario_kind": scenario.kind},
+            )
+        return {
+            "draft_id": draft_id,
+            "status": "pending",
+            "base_snapshot_id": request.base_snapshot_id,
+            "base_version": request.base_version,
+            "preview": preview,
+        }
+
+    @app.post("/plans/{plan_id}/restore-drafts")
+    def restore_plan_draft(plan_id: str, session: Annotated[Row, Depends(current_session)]):
+        """B07.3: create a new *pending* draft from an existing committed
+        plan belonging to the caller's session -- never someone else's
+        (404, not revealing existence). The restored draft is pinned to the
+        *current* snapshot/version (not the old plan's), so it still has to
+        pass the normal stale-snapshot check and an explicit confirm tap
+        (with a fresh Idempotency-Key) to actually become a new plan
+        version. The old plan row is never mutated: `confirm_plan` inserts
+        a brand-new `plans` row with `previous_plan_id` pointing back at it
+        (plans are append-only, per `docs/codemap.md`).
+        """
+        with db() as connection:
+            profile = _load_profile(connection, session.id)
+            plan_row = connection.execute(
+                select(plans.c.id, plans.c.result_json).where(
+                    plans.c.id == plan_id, plans.c.session_id == session.id
+                )
+            ).first()
+        if plan_row is None:
+            _record_audit(
+                "plan.restore_rejected",
+                session.id,
+                object_id=plan_id,
+                metadata={"reason": "plan_not_found"},
+            )
+            raise HTTPException(status_code=404, detail="plan not found")
+
         draft_id = str(uuid4())
         now = datetime.now(UTC)
         with engine.begin() as connection:
@@ -587,18 +769,27 @@ def create_app(database_url: str | None = None) -> FastAPI:
                     session_id=session.id,
                     base_snapshot_id=profile["snapshot_id"],
                     base_version=profile["version"],
-                    kind="plan",
-                    result_json=result,
+                    kind="restore",
+                    result_json={"result": plan_row.result_json, "previous_plan_id": plan_row.id},
                     status="pending",
                     created_at=now,
                     expires_at=now + PLAN_DRAFT_TTL,
                 )
             )
+            write_audit_event(
+                connection,
+                session_id=session.id,
+                event_type="plan.restore_draft_created",
+                request_id=str(uuid4()),
+                object_id=draft_id,
+                metadata={"previous_plan_id": plan_row.id},
+            )
         return {
             "draft_id": draft_id,
-            "base_version": profile["version"],
             "status": "pending",
-            "result": result,
+            "base_snapshot_id": profile["snapshot_id"],
+            "base_version": profile["version"],
+            "preview": plan_row.result_json,
         }
 
     @app.post("/plans/{draft_id}/confirm")
@@ -619,13 +810,43 @@ def create_app(database_url: str | None = None) -> FastAPI:
                     request_id=str(uuid4()),
                 )
         except DraftNotFound as exc:
+            _record_audit(
+                "plan.confirm_rejected",
+                session.id,
+                object_id=draft_id,
+                metadata={"reason": "draft_not_found"},
+            )
             raise HTTPException(status_code=404, detail=str(exc)) from exc
-        except (DraftNotPending, StaleSnapshot, IdempotencyKeyConflict) as exc:
+        except DraftNotPending as exc:
+            _record_audit(
+                "plan.confirm_rejected",
+                session.id,
+                object_id=draft_id,
+                metadata={"reason": "draft_not_pending"},
+            )
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except StaleSnapshot as exc:
+            _record_audit(
+                "plan.confirm_rejected",
+                session.id,
+                object_id=draft_id,
+                metadata={"reason": "stale_snapshot"},
+            )
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except IdempotencyKeyConflict as exc:
+            _record_audit(
+                "plan.confirm_rejected",
+                session.id,
+                object_id=draft_id,
+                metadata={"reason": "idempotency_key_conflict"},
+            )
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {
             "plan_id": receipt.plan_id,
             "draft_id": receipt.draft_id,
             "status": receipt.status,
+            "version": receipt.version,
+            "committed_at": receipt.committed_at,
         }
 
     @app.get("/plans")
