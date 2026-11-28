@@ -1,0 +1,37 @@
+# FinTwin Live -- L3 Financial Semantic Layer metric definitions (IL01).
+#
+# Loaded once by registry.py at import time (not re-read per request), via
+# `yaml.safe_load` -- this is genuine, standard YAML, no restricted subset.
+#
+# NOTE on "category": cashflow_items (db_schema.py) has no normalized
+# category column today -- only free-text `label` and a boolean `essential`
+# (see docs/codemap.md / db_schema.py). The `category` filter on
+# `actual_expense` below is therefore implemented as an exact match against
+# `label`, restricted to the enum in known_categories. This is a deliberate
+# stand-in, not a real category dimension; a future normalized category
+# column would be a db_schema.py change (Backend/data's file), out of this
+# slice's scope -- see registry.py's module docstring and HANDOFF.md.
+
+known_categories: ["pre-salary essentials", "monthly essentials", "salary"]
+
+metrics:
+  net_cashflow:
+    description: "Income minus expense over a period (signed VND; can be negative)."
+    unit: vnd
+    source_table: cashflow_items
+    source_columns: [kind, amount_vnd, due_date, recurrence]
+    filters: []
+
+  actual_expense:
+    description: "Total expense over a period, optionally restricted to one category (exact match against cashflow_items.label; see known_categories above)."
+    unit: vnd
+    source_table: cashflow_items
+    source_columns: [kind, amount_vnd, due_date, recurrence, label]
+    filters: [category]
+
+  savings_rate:
+    description: "1 - (expense / income) over a period, as a ratio clamped to [0, 1]. Reported as 0.0 when income is 0 for the period (no income to save any fraction of)."
+    unit: ratio
+    source_table: cashflow_items
+    source_columns: [kind, amount_vnd, due_date, recurrence]
+    filters: []
