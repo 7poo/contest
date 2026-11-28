@@ -47,6 +47,23 @@ facts handed down by the spec:
 - Reserve is read straight from `finance.safe_to_spend()`'s own
   `reserve_vnd` and never adjusted -- this module only ever *subtracts*
   goal allocations from headroom above that floor, never the floor itself.
+
+IL04 addition (personalization, see `personalization.py` and
+docs/architecture-intelligence-layers.md §6): `optimize_goals()` takes an
+*optional* `priority_hint: dict[str, float] | None = None`. When given, it
+nudges a goal's per-VND objective weight inside `_solve_lp` additively
+(`effective_weight = max(0.0, (6 - priority) + priority_hint.get(goal_id,
+0.0))`), via a lightweight `_HintedGoalView` stand-in built by
+`_apply_priority_hint` -- `_solve_lp` itself has zero lines changed by this
+addition (it still only ever reads `goal_id`/`priority`/`shortfall_vnd`/
+`deadline` by attribute access, never an `isinstance(GoalSpec)` check), and
+when `priority_hint` is `None`/empty the original `GoalSpec` objects flow
+into `_solve_lp` completely unchanged -- not just an equivalent call, the
+literal same objects on the literal same code path every existing caller
+already exercises. The hint can only ever reach the LP objective: it is
+never consulted by `_round_and_reverify`, so the post-solve integer
+re-verification runs exactly as before, unconditionally, whether or not a
+hint was supplied.
 """
 
 import math
@@ -99,6 +116,67 @@ class GoalSpec:
     @property
     def shortfall_vnd(self) -> int:
         return self.target_vnd - self.funded_vnd
+
+
+@dataclass(frozen=True)
+class _HintedGoalView:
+    """IL04: a minimal stand-in fed to `_solve_lp` in place of a `GoalSpec`
+    when a `priority_hint` applies to at least one goal in that call's
+    list. `_solve_lp` only ever reads `goal_id`/`priority`/`shortfall_vnd`/
+    `deadline` by attribute access (no `isinstance(GoalSpec)` check
+    anywhere in this module), so this duck-types into it with zero lines
+    of `_solve_lp` changed.
+
+    `priority` here is deliberately `float`, not `GoalSpec`'s `int` (a 1..5
+    declared tier): it already encodes the *result* of applying the hint,
+    chosen so `_solve_lp`'s own unmodified `_PRIORITY_WEIGHT_CEILING -
+    priority` formula comes out to `max(0.0, base_weight +
+    priority_hint[goal_id])` -- see `_apply_priority_hint`. It is a
+    transient, call-local object (built fresh, consumed by one `_solve_lp`
+    call, then discarded); it is never returned from `optimize_goals` and
+    never stored anywhere.
+    """
+
+    goal_id: str
+    priority: float
+    shortfall_vnd: int
+    deadline: date
+
+
+def _apply_priority_hint(
+    goals: Sequence[GoalSpec], priority_hint: dict[str, float] | None
+) -> Sequence[GoalSpec] | list[_HintedGoalView]:
+    """Returns `goals` itself, unchanged, when there is no hint to apply --
+    the exact same objects `_solve_lp` has always received for every
+    caller that omits `priority_hint` (or passes `None`/`{}`), not merely
+    an equivalent call. Otherwise returns a list of `_HintedGoalView`
+    stand-ins, one per goal, with `priority` set so `_solve_lp`'s own
+    `_PRIORITY_WEIGHT_CEILING - priority` objective-weight line (unchanged)
+    evaluates to `max(0.0, (_PRIORITY_WEIGHT_CEILING - g.priority) +
+    priority_hint.get(g.goal_id, 0.0))` -- i.e. the hint is additive on the
+    LP *weight*, floored at 0.0 so a hint can push a goal down to "no
+    weight" (last in line) but never flip the sign of its contribution to
+    the objective. A `goal_id` in `priority_hint` that does not match any
+    goal in this call's own list (e.g. a stale hint for a goal that no
+    longer exists in the current snapshot) is silently ignored for that
+    id, never an error -- this module never raises over a *personalization*
+    input, only over a malformed request (see `optimize_goals`).
+    """
+    if not priority_hint:
+        return goals
+    return [
+        _HintedGoalView(
+            goal_id=g.goal_id,
+            priority=_PRIORITY_WEIGHT_CEILING
+            - max(
+                0.0,
+                (_PRIORITY_WEIGHT_CEILING - g.priority) + priority_hint.get(g.goal_id, 0.0),
+            ),
+            shortfall_vnd=g.shortfall_vnd,
+            deadline=g.deadline,
+        )
+        for g in goals
+    ]
 
 
 def _balance_at(series: list[dict], day: date) -> int:
@@ -229,11 +307,30 @@ def _round_and_reverify(
     return allocation, unmet
 
 
-def optimize_goals(snapshot: Snapshot, goals: Sequence[GoalSpec], horizon_date: date) -> dict:
+def optimize_goals(
+    snapshot: Snapshot,
+    goals: Sequence[GoalSpec],
+    horizon_date: date,
+    priority_hint: dict[str, float] | None = None,
+) -> dict:
     """B06.1-B06.3. Never raises for an ordinary infeasible-allocation case
     (reported via the return value's `feasible`/`reason`/`unmet_goals`);
     raises `ValueError` only for a malformed request (bad dates), which the
     caller maps to 422, matching `finance.py`'s own convention.
+
+    `priority_hint` (IL04, optional, additive -- see the module docstring's
+    "IL04 addition" paragraph and `personalization.py`): a `goal_id ->
+    float` map that nudges a goal's LP objective weight before either
+    phase's `_solve_lp` call. Omitted, `None`, or `{}` (the default)
+    reproduces the exact pre-IL04 behavior for every existing caller --
+    `_apply_priority_hint` returns the original `goals`/`hard_goals`/
+    `soft_goals` objects unchanged in that case, not merely equal ones.
+    The hint is applied identically in both phases (hard-deadline goals can
+    be personalized too; the two-phase hard-before-soft guarantee itself is
+    untouched since that guarantee comes from solving hard goals in their
+    own phase, never from the weights). It never reaches
+    `_round_and_reverify`: that function's signature and inputs below are
+    exactly what they were before this parameter existed.
     """
     if horizon_date < snapshot.as_of:
         raise ValueError("horizon precedes snapshot")
@@ -289,12 +386,16 @@ def optimize_goals(snapshot: Snapshot, goals: Sequence[GoalSpec], horizon_date: 
     hard_goals = [g for g in fundable if g.hard_deadline]
     soft_goals = [g for g in fundable if not g.hard_deadline]
 
-    hard_continuous = _solve_lp(hard_goals, checkpoints, headroom)
+    hard_continuous = _solve_lp(
+        _apply_priority_hint(hard_goals, priority_hint), checkpoints, headroom
+    )
     remaining_headroom = {
         t: headroom[t] - sum(hard_continuous[g.goal_id] for g in hard_goals if g.deadline <= t)
         for t in checkpoints
     }
-    soft_continuous = _solve_lp(soft_goals, checkpoints, remaining_headroom)
+    soft_continuous = _solve_lp(
+        _apply_priority_hint(soft_goals, priority_hint), checkpoints, remaining_headroom
+    )
     continuous = hard_continuous | soft_continuous
 
     try:
