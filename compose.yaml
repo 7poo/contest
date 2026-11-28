@@ -1,0 +1,36 @@
+name: fintwin
+
+# First integration slice. PostgreSQL and the migration job are added in B03.
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+      target: runtime
+    environment:
+      FINTWIN_DB_PATH: /data/fintwin.db
+    volumes:
+      - fintwin_data:/data
+    ports:
+      - "127.0.0.1:8000:8000"
+
+  api-tests:
+    profiles: [test]
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+      target: test
+    command: ["uv", "run", "--frozen", "--extra", "dev", "python", "-m", "pytest", "-q"]
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8080"
+
+volumes:
+  fintwin_data:

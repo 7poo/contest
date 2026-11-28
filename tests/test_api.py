@@ -71,3 +71,22 @@ def test_other_session_cannot_confirm_and_missing_fees_rejected(tmp_path):
         "first_due_date": "2026-12-01",
     }
     assert api.post("/tools/simulate-purchase", headers=first, json=installment).status_code == 422
+
+
+def test_financial_tool_uses_authenticated_session_snapshot(tmp_path):
+    api = client(tmp_path)
+    first_session, first_headers = session(api)
+    second_session, second_headers = session(api)
+    api.patch("/profile", headers=first_headers, json={"balance_vnd": 10_000_000})
+
+    request = {"horizon_date": "2026-11-30"}
+    first = api.post("/tools/safe-to-spend", headers=first_headers, json=request)
+    second = api.post("/tools/safe-to-spend", headers=second_headers, json=request)
+
+    assert first.status_code == second.status_code == 200
+    assert first.json()["snapshot_id"] != first_session["snapshot_id"]
+    assert first.json()["available_vnd"] == 0
+    assert first.json()["shortfall_vnd"] == 13_000_000
+    assert second.json()["snapshot_id"] == second_session["snapshot_id"]
+    assert second.json()["available_vnd"] == 12_000_000
+    assert second.json()["shortfall_vnd"] == 0

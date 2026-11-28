@@ -1,0 +1,44 @@
+name: fintwin-pgtest
+
+# Isolated integration test for the planned PostgreSQL store. The public API
+# still uses SQLite until its repository layer is migrated.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: fintwin
+      POSTGRES_DB: fintwin
+      POSTGRES_PASSWORD: ${FINTWIN_DEV_DB_PASSWORD:?Set a temporary test password}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fintwin -d fintwin"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+    volumes:
+      - pgtest_data:/var/lib/postgresql/data
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+      target: runtime
+    environment:
+      FINTWIN_POSTGRES_URL: postgresql+psycopg://fintwin:${FINTWIN_DEV_DB_PASSWORD}@db:5432/fintwin
+    command: ["alembic", "-c", "alembic.ini", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api-tests:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+      target: test
+    environment:
+      FINTWIN_POSTGRES_URL: postgresql+psycopg://fintwin:${FINTWIN_DEV_DB_PASSWORD}@db:5432/fintwin
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  pgtest_data:

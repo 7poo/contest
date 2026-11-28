@@ -6,7 +6,13 @@ build-backend = "hatchling.build"
 name = "fintwin-live"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = ["fastapi>=0.115,<1", "uvicorn>=0.30,<1"]
+dependencies = [
+    "alembic>=1,<2",
+    "fastapi>=0.115,<1",
+    "psycopg[binary]>=3,<4",
+    "sqlalchemy>=2,<3",
+    "uvicorn>=0.30,<1",
+]
 
 [project.optional-dependencies]
 dev = ["httpx>=0.27,<1", "pytest>=8,<9", "ruff>=0.9,<1"]
