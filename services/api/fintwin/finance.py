@@ -10,6 +10,7 @@ class CashItem:
     due_date: date
     amount_vnd: int  # Positive income; negative expense.
     label: str
+    recurrence: Literal["none", "monthly"] = "none"
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,45 @@ class CashPoint:
     reserve_gap_vnd: int
 
 
+def _add_months(day: date, months: int) -> date:
+    year = day.year + (day.month - 1 + months) // 12
+    month = (day.month - 1 + months) % 12 + 1
+    first_next = date(year + (month == 12), month % 12 + 1, 1)
+    last = first_next - timedelta(days=1)
+    return date(year, month, min(day.day, last.day))
+
+
+def _occurrences(item: CashItem, as_of: date, through: date) -> list[date]:
+    """Dates `item` actually lands on within `[as_of, through]`.
+
+    `"none"` fires once, on its own `due_date`. `"monthly"` repeats every
+    month from its first `due_date` up to `through` -- the B05.1 fix for the
+    documented gap where a stored monthly salary/expense row only fired once
+    instead of recurring to the query horizon. Each occurrence is computed as
+    `_add_months(item.due_date, k)`, re-anchored to the *original* due_date
+    every time rather than chained from the previous occurrence, so a
+    due_date on the 31st clamps consistently to each month's own last day
+    (handles month-end and leap-day correctly) instead of drifting earlier
+    month over month (Jan 31 -> Feb 28 -> Mar 28 would be the drifting bug).
+    """
+    if item.recurrence == "none":
+        return [item.due_date] if as_of <= item.due_date <= through else []
+    if item.recurrence != "monthly":
+        raise ValueError(f"unsupported recurrence: {item.recurrence!r}")
+    if item.due_date > through:
+        return []
+    occurrences: list[date] = []
+    month = 0
+    while True:
+        occurrence = _add_months(item.due_date, month)
+        if occurrence > through:
+            break
+        if occurrence >= as_of:
+            occurrences.append(occurrence)
+        month += 1
+    return occurrences
+
+
 def cashflow(
     snapshot: Snapshot, through: date, extra: tuple[CashItem, ...] = ()
 ) -> list[CashPoint]:
@@ -35,8 +75,8 @@ def cashflow(
         raise ValueError("horizon precedes snapshot")
     daily_net: dict[date, int] = {}
     for item in snapshot.items + extra:
-        if snapshot.as_of <= item.due_date <= through:
-            daily_net[item.due_date] = daily_net.get(item.due_date, 0) + item.amount_vnd
+        for occurrence in _occurrences(item, snapshot.as_of, through):
+            daily_net[occurrence] = daily_net.get(occurrence, 0) + item.amount_vnd
     points = [
         CashPoint(snapshot.as_of, snapshot.balance_vnd, snapshot.balance_vnd - snapshot.reserve_vnd)
     ]
@@ -59,14 +99,6 @@ def safe_to_spend(snapshot: Snapshot, through: date) -> dict:
         "reserve_vnd": snapshot.reserve_vnd,
         "series": [point.__dict__ | {"date": point.date.isoformat()} for point in points],
     }
-
-
-def _add_months(day: date, months: int) -> date:
-    year = day.year + (day.month - 1 + months) // 12
-    month = (day.month - 1 + months) % 12 + 1
-    first_next = date(year + (month == 12), month % 12 + 1, 1)
-    last = first_next - timedelta(days=1)
-    return date(year, month, min(day.day, last.day))
 
 
 def simulate_purchase(
@@ -123,19 +155,21 @@ def simulate_purchase(
 
 
 def demo_snapshot(snapshot_id: str = "demo-snapshot") -> Snapshot:
-    """Contest fixture: 35m balance, 8m obligations before salary, 15m reserve."""
-    future = tuple(
-        item
-        for month in range(36)
-        for item in (
-            CashItem(_add_months(date(2026, 12, 1), month), 20_000_000, "salary"),
-            CashItem(_add_months(date(2026, 12, 15), month), -12_000_000, "monthly essentials"),
-        )
-    )
+    """Contest fixture: 35m balance, 8m obligations before salary, 15m reserve.
+
+    Mirrors the DB-backed demo fixture in `seed.py` exactly (same amounts,
+    dates, and `recurrence` flags) so both the in-memory finance tests and
+    the live `/demo/session` route exercise the same recurrence-expansion
+    path in `cashflow()`/`_occurrences()` -- no separate manual unrolling.
+    """
     return Snapshot(
         id=snapshot_id,
         as_of=date(2026, 11, 28),
         balance_vnd=35_000_000,
         reserve_vnd=15_000_000,
-        items=(CashItem(date(2026, 11, 29), -8_000_000, "pre-salary essentials"),) + future,
+        items=(
+            CashItem(date(2026, 11, 29), -8_000_000, "pre-salary essentials"),
+            CashItem(date(2026, 12, 1), 20_000_000, "salary", "monthly"),
+            CashItem(date(2026, 12, 15), -12_000_000, "monthly essentials", "monthly"),
+        ),
     )

@@ -446,3 +446,200 @@ def test_untrusted_purchase_input_is_rejected_at_the_boundary(tmp_path):
     # Absurd amount above the bounded ceiling.
     too_big = purchase() | {"amount_vnd": 10**15}
     assert api.post("/tools/simulate-purchase", headers=headers, json=too_big).status_code == 422
+
+
+# --- B05.1: recurrence expansion reaches the live API, not just finance.py -
+
+
+def test_financial_tools_expand_monthly_recurrence_past_first_occurrence(tmp_path):
+    """Same hand-computed numbers as test_finance.py's
+    test_monthly_recurrence_expands_past_the_first_occurrence, but through
+    the DB-backed route (`_finance_snapshot()` reading the seeded
+    `cashflow_items` rows, whose `recurrence='monthly'` columns are exactly
+    the documented B04/B05.1 gap): 35,000,000 start - 8,000,000 one-off +
+    6 salary occurrences (20,000,000 each, 2026-12-01..2027-05-01) -
+    5 essentials occurrences (12,000,000 each, 2026-12-15..2027-04-15) =
+    87,000,000 at horizon 2027-05-01; minimum balance along the way stays
+    27,000,000 (right after the one-off expense), so available_vnd/
+    shortfall_vnd are unchanged from the short-horizon fixture.
+    """
+    api = client(tmp_path)
+    _, headers = session(api)
+    horizon = {"horizon_date": "2027-05-01"}
+
+    safe = api.post("/tools/safe-to-spend", headers=headers, json=horizon).json()
+    assert safe["available_vnd"] == 12_000_000
+    assert safe["shortfall_vnd"] == 0
+    assert safe["minimum_balance_vnd"] == 27_000_000
+    assert safe["series"][-1]["balance_vnd"] == 87_000_000
+    assert len(safe["series"]) == 13  # start + 1 one-off + 6 salary + 5 essentials
+
+
+# --- B05.2: POST /tools/financial-summary -----------------------------------
+
+
+def test_financial_summary_matches_frozen_fixture(tmp_path):
+    api = client(tmp_path)
+    _, headers = session(api)
+    resp = api.post(
+        "/tools/financial-summary", headers=headers, json={"horizon_date": "2026-11-30"}
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["balance_vnd"] == 35_000_000
+    assert body["reserve_vnd"] == 15_000_000
+    assert body["available_vnd"] == 12_000_000
+    assert body["shortfall_vnd"] == 0
+    assert body["minimum_balance_vnd"] == 27_000_000
+    assert body["as_of"] == "2026-11-28"
+    assert isinstance(body["series"], list) and len(body["series"]) > 0
+    assert "snapshot_id" in body
+
+
+def test_financial_summary_expands_recurrence_same_as_safe_to_spend(tmp_path):
+    api = client(tmp_path)
+    _, headers = session(api)
+    horizon = {"horizon_date": "2027-05-01"}
+    summary = api.post("/tools/financial-summary", headers=headers, json=horizon).json()
+    safe = api.post("/tools/safe-to-spend", headers=headers, json=horizon).json()
+    assert summary["available_vnd"] == safe["available_vnd"] == 12_000_000
+    assert summary["shortfall_vnd"] == safe["shortfall_vnd"] == 0
+    assert summary["minimum_balance_vnd"] == safe["minimum_balance_vnd"] == 27_000_000
+
+
+# --- B05.3: POST /tools/simulate-purchase persists a scenario --------------
+
+
+def test_simulate_purchase_returns_scenario_id_and_reserve_shortfall(tmp_path):
+    """The contract's own stated check: a 25,000,000 cash purchase against
+    the frozen fixture must show a 13,000,000 reserve shortfall (35,000,000
+    - 8,000,000 pre-salary - 25,000,000 purchase = 2,000,000 minimum
+    balance; 2,000,000 - 15,000,000 reserve = -13,000,000)."""
+    api = client(tmp_path)
+    _, headers = session(api)
+    resp = api.post("/tools/simulate-purchase", headers=headers, json=purchase())
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["result"]["reserve_shortfall_vnd"] == 13_000_000
+    assert body["result"]["minimum_balance_vnd"] == 2_000_000
+    assert body["assumptions"]["amount_vnd"] == 25_000_000
+    assert body["assumptions"]["horizon_date"] == "2026-11-30"
+    assert body.get("scenario_id")
+    assert body.get("snapshot_id")
+    assert "created_at" in body
+
+
+def test_simulate_purchase_missing_installment_fee_never_stores_a_scenario(tmp_path):
+    api = client(tmp_path)
+    _, headers = session(api)
+    installment = purchase() | {
+        "payment_type": "installment",
+        "term_months": 12,
+        "first_due_date": "2026-12-01",
+        # total_fees_vnd deliberately omitted -- must 422, never guess a fee.
+    }
+    resp = api.post("/tools/simulate-purchase", headers=headers, json=installment)
+    assert resp.status_code == 422
+
+
+# --- B05.4: POST /tools/compare-options -------------------------------------
+
+
+def test_compare_options_happy_path_describes_assumptions(tmp_path):
+    api = client(tmp_path)
+    _, headers = session(api)
+    cash = api.post("/tools/simulate-purchase", headers=headers, json=purchase()).json()
+    installment_body = purchase() | {
+        "payment_type": "installment",
+        "term_months": 12,
+        "first_due_date": "2026-12-01",
+        "total_fees_vnd": 2_000_000,
+        "horizon_date": "2026-11-30",
+    }
+    installment = api.post(
+        "/tools/simulate-purchase", headers=headers, json=installment_body
+    ).json()
+
+    resp = api.post(
+        "/tools/compare-options",
+        headers=headers,
+        json={
+            "scenario_ids": [cash["scenario_id"], installment["scenario_id"]],
+            "horizon_date": "2026-11-30",
+        },
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["snapshot_id"] == cash["snapshot_id"]
+    assert {opt["scenario_id"] for opt in body["options"]} == {
+        cash["scenario_id"],
+        installment["scenario_id"],
+    }
+    assert isinstance(body["assumptions_note"], str) and body["assumptions_note"]
+
+
+def test_compare_options_rejects_other_sessions_scenario(tmp_path):
+    api = client(tmp_path)
+    _, first = session(api)
+    _, second = session(api)
+    mine = api.post("/tools/simulate-purchase", headers=first, json=purchase()).json()
+    theirs = api.post("/tools/simulate-purchase", headers=second, json=purchase()).json()
+    resp = api.post(
+        "/tools/compare-options",
+        headers=first,
+        json={
+            "scenario_ids": [mine["scenario_id"], theirs["scenario_id"]],
+            "horizon_date": "2026-11-30",
+        },
+    )
+    assert resp.status_code == 404
+
+
+def test_compare_options_rejects_mismatched_horizon(tmp_path):
+    api = client(tmp_path)
+    _, headers = session(api)
+    short = api.post("/tools/simulate-purchase", headers=headers, json=purchase()).json()
+    longer_body = purchase() | {"horizon_date": "2027-05-01"}
+    longer = api.post("/tools/simulate-purchase", headers=headers, json=longer_body).json()
+    resp = api.post(
+        "/tools/compare-options",
+        headers=headers,
+        json={
+            "scenario_ids": [short["scenario_id"], longer["scenario_id"]],
+            "horizon_date": "2026-11-30",
+        },
+    )
+    assert resp.status_code == 409
+
+
+def test_compare_options_rejects_mismatched_snapshot(tmp_path):
+    """Confirming a profile edit moves the session to a new snapshot; a
+    scenario simulated against the old snapshot must not be comparable
+    alongside one simulated after the edit, even in the same session."""
+    api = client(tmp_path)
+    _, headers = session(api)
+    before = api.post("/tools/simulate-purchase", headers=headers, json=purchase()).json()
+
+    profile = api.get("/profile", headers=headers).json()
+    draft = api.post(
+        "/profile/drafts",
+        headers=headers,
+        json=profile_draft_body(profile, balance_vnd=50_000_000),
+    ).json()
+    api.post(
+        f"/profile/drafts/{draft['draft_id']}/confirm",
+        headers=headers | {"Idempotency-Key": "compare-snapshot-move"},
+    )
+
+    after = api.post("/tools/simulate-purchase", headers=headers, json=purchase()).json()
+    assert before["snapshot_id"] != after["snapshot_id"]
+
+    resp = api.post(
+        "/tools/compare-options",
+        headers=headers,
+        json={
+            "scenario_ids": [before["scenario_id"], after["scenario_id"]],
+            "horizon_date": "2026-11-30",
+        },
+    )
+    assert resp.status_code == 409

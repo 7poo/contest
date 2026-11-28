@@ -43,9 +43,13 @@ from .repository import (
     DraftNotFound,
     DraftNotPending,
     IdempotencyKeyConflict,
+    ScenarioMismatch,
+    ScenarioNotFound,
     StaleSnapshot,
     confirm_plan,
     confirm_profile_draft,
+    create_scenario,
+    get_scenarios_for_comparison,
     list_plans,
 )
 from .seed import seed_demo_session
@@ -60,6 +64,21 @@ MAX_GOALS = 50
 
 class SafeSpendRequest(BaseModel):
     horizon_date: date
+
+
+class FinancialSummaryRequest(BaseModel):
+    horizon_date: date
+
+
+class CompareOptionsRequest(BaseModel):
+    scenario_ids: list[str] = Field(min_length=2, max_length=5)
+    horizon_date: date
+
+    @model_validator(mode="after")
+    def _distinct_scenarios(self) -> "CompareOptionsRequest":
+        if len(set(self.scenario_ids)) != len(self.scenario_ids):
+            raise ValueError("scenario_ids must be distinct")
+        return self
 
 
 class PurchaseRequest(BaseModel):
@@ -257,11 +276,18 @@ def create_app(database_url: str | None = None) -> FastAPI:
         }
 
     def _finance_snapshot(profile: dict[str, Any]) -> Snapshot:
+        # B05.1 fix: carry `recurrence` through into the engine's CashItem so
+        # a stored "monthly" row actually repeats every month up to whatever
+        # horizon a caller asks for, instead of firing only once on its own
+        # due_date (the documented gap -- see HANDOFF.md's B04 entry and
+        # docs/release-plan-be.md B05.1). Expansion itself happens once, in
+        # `finance.cashflow()`/`_occurrences()`, not duplicated here.
         items = tuple(
             CashItem(
                 date.fromisoformat(it["due_date"]),
                 it["amount_vnd"] if it["kind"] == "income" else -it["amount_vnd"],
                 it["label"],
+                it.get("recurrence", "none"),
             )
             for it in profile["items"]
         )
@@ -312,11 +338,90 @@ def create_app(database_url: str | None = None) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    @app.post("/tools/financial-summary")
+    def financial_summary(
+        request: FinancialSummaryRequest, session: Annotated[Row, Depends(current_session)]
+    ):
+        with db() as connection:
+            profile = _load_profile(connection, session.id)
+        try:
+            result = safe_to_spend(_finance_snapshot(profile), request.horizon_date)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {
+            "snapshot_id": result["snapshot_id"],
+            "as_of": profile["as_of"],
+            "balance_vnd": profile["balance_vnd"],
+            "reserve_vnd": result["reserve_vnd"],
+            "available_vnd": result["available_vnd"],
+            "shortfall_vnd": result["shortfall_vnd"],
+            "minimum_balance_vnd": result["minimum_balance_vnd"],
+            "series": result["series"],
+        }
+
     @app.post("/tools/simulate-purchase")
     def simulate(request: PurchaseRequest, session: Annotated[Row, Depends(current_session)]):
         with db() as connection:
             profile = _load_profile(connection, session.id)
-        return _simulate(_finance_snapshot(profile), request)
+        result = _simulate(_finance_snapshot(profile), request)
+        # B05.3: persist every simulation as a `scenarios` row so a later turn
+        # can reference "that scenario" by id (e.g. via /tools/compare-options)
+        # instead of re-sending every parameter. Only ever reached after
+        # `_simulate` has validated the request -- an invalid request (e.g. a
+        # missing installment fee) 422s above and nothing is stored.
+        assumptions = request.model_dump(mode="json")
+        with engine.begin() as connection:
+            scenario = create_scenario(
+                connection,
+                session_id=session.id,
+                snapshot_id=profile["snapshot_id"],
+                kind="purchase",
+                assumptions=assumptions,
+                result=result,
+            )
+        return {
+            "scenario_id": scenario.scenario_id,
+            "snapshot_id": scenario.snapshot_id,
+            "assumptions": scenario.assumptions,
+            "result": scenario.result,
+            "created_at": scenario.created_at,
+        }
+
+    @app.post("/tools/compare-options")
+    def compare_options(
+        request: CompareOptionsRequest, session: Annotated[Row, Depends(current_session)]
+    ):
+        try:
+            with db() as connection:
+                records = get_scenarios_for_comparison(
+                    connection,
+                    session_id=session.id,
+                    scenario_ids=request.scenario_ids,
+                    horizon_date=request.horizon_date.isoformat(),
+                )
+        except ScenarioNotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ScenarioMismatch as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {
+            "snapshot_id": records[0].snapshot_id,
+            "horizon_date": request.horizon_date.isoformat(),
+            "options": [
+                {
+                    "scenario_id": record.scenario_id,
+                    "assumptions": record.assumptions,
+                    "result": record.result,
+                    "created_at": record.created_at,
+                }
+                for record in records
+            ],
+            "assumptions_note": (
+                "Compares scenarios already simulated and stored for this "
+                "session, snapshot and horizon; no compound interest, "
+                "prepayment, or loan-contract modeling (see "
+                "docs/api-contract.md)."
+            ),
+        }
 
     @app.post("/profile/drafts")
     def create_profile_draft(

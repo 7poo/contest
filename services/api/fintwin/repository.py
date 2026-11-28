@@ -36,6 +36,7 @@ from .db_schema import (
     goals,
     idempotency,
     plans,
+    scenarios,
     sessions,
 )
 
@@ -68,6 +69,16 @@ class IdempotencyKeyConflict(PlanConfirmationError):
     draft_id; never silently overwritten (maps to 409)."""
 
 
+class ScenarioNotFound(PlanConfirmationError):
+    """A requested scenario_id has no row owned by this session (maps to
+    404 -- never reveals whether it exists under another session)."""
+
+
+class ScenarioMismatch(PlanConfirmationError):
+    """Scenarios being compared don't all share the same snapshot and/or
+    horizon (maps to 409, per docs/api-contract.md's error table)."""
+
+
 @dataclass(frozen=True)
 class PlanReceipt:
     plan_id: str
@@ -82,6 +93,17 @@ class ProfileReceipt:
     status: str
     version: int
     profile_snapshot_id: str
+
+
+@dataclass(frozen=True)
+class ScenarioRecord:
+    scenario_id: str
+    session_id: str
+    snapshot_id: str
+    kind: str
+    assumptions: dict
+    result: dict
+    created_at: str  # ISO 8601, already rendered for the JSON response
 
 
 def get_engine(url: str | None = None) -> Engine:
@@ -343,4 +365,102 @@ def list_plans(connection: Connection, *, session_id: str) -> list[dict]:
             "created_at": row.created_at.isoformat(),
         }
         for row in rows
+    ]
+
+
+def create_scenario(
+    connection: Connection,
+    *,
+    session_id: str,
+    snapshot_id: str,
+    kind: str,
+    assumptions: dict,
+    result: dict,
+) -> ScenarioRecord:
+    """Persist one simulation/optimization result (B05.3) so a later turn can
+    reference "that scenario" by id (e.g. via `/tools/compare-options`)
+    instead of re-sending every parameter. Caller owns the transaction
+    boundary, same convention as `confirm_plan`/`confirm_profile_draft`.
+    This never mutates `financial_snapshots`/`sessions.version` -- a
+    scenario is a cached simulation result, not a committed financial
+    change, so it does not go through the draft -> confirm -> receipt path.
+    """
+    scenario_id = str(uuid4())
+    connection.execute(
+        scenarios.insert().values(
+            id=scenario_id,
+            session_id=session_id,
+            snapshot_id=snapshot_id,
+            kind=kind,
+            assumptions_json=assumptions,
+            result_json=result,
+        )
+    )
+    created_at = connection.execute(
+        select(scenarios.c.created_at).where(scenarios.c.id == scenario_id)
+    ).scalar_one()
+    return ScenarioRecord(
+        scenario_id=scenario_id,
+        session_id=session_id,
+        snapshot_id=snapshot_id,
+        kind=kind,
+        assumptions=assumptions,
+        result=result,
+        created_at=created_at.isoformat(),
+    )
+
+
+def get_scenarios_for_comparison(
+    connection: Connection,
+    *,
+    session_id: str,
+    scenario_ids: list[str],
+    horizon_date: str,
+) -> list[ScenarioRecord]:
+    """Fetch scenarios for `/tools/compare-options` (B05.4), enforcing that
+    every scenario belongs to this session, shares the same snapshot as the
+    others, and was simulated with the same `horizon_date` the caller is
+    asking to compare -- otherwise raises rather than silently comparing
+    apples to oranges. Ownership failure (wrong/other session, or id does
+    not exist at all) is `ScenarioNotFound` (-> 404, never reveals which);
+    a same-session scenario that just doesn't match snapshot/horizon is
+    `ScenarioMismatch` (-> 409, per docs/api-contract.md's error table).
+    """
+    rows = connection.execute(
+        select(
+            scenarios.c.id,
+            scenarios.c.snapshot_id,
+            scenarios.c.kind,
+            scenarios.c.assumptions_json,
+            scenarios.c.result_json,
+            scenarios.c.created_at,
+        ).where(scenarios.c.session_id == session_id, scenarios.c.id.in_(scenario_ids))
+    ).all()
+    found = {row.id: row for row in rows}
+    missing = [scenario_id for scenario_id in scenario_ids if scenario_id not in found]
+    if missing:
+        raise ScenarioNotFound(f"scenario not found for this session: {missing[0]}")
+
+    snapshot_ids = {row.snapshot_id for row in found.values()}
+    if len(snapshot_ids) > 1:
+        raise ScenarioMismatch("scenarios belong to different snapshots")
+
+    horizons = {row.assumptions_json.get("horizon_date") for row in found.values()}
+    if horizons != {horizon_date}:
+        raise ScenarioMismatch(
+            "scenarios were simulated with a different horizon than requested, "
+            "or than each other"
+        )
+
+    return [
+        ScenarioRecord(
+            scenario_id=scenario_id,
+            session_id=session_id,
+            snapshot_id=found[scenario_id].snapshot_id,
+            kind=found[scenario_id].kind,
+            assumptions=found[scenario_id].assumptions_json,
+            result=found[scenario_id].result_json,
+            created_at=found[scenario_id].created_at.isoformat(),
+        )
+        for scenario_id in scenario_ids  # preserve the caller's requested order
     ]
