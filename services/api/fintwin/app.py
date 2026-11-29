@@ -40,7 +40,9 @@ from sqlalchemy.engine import Connection, Row
 
 from .db_schema import cashflow_items, drafts, financial_snapshots, goals, metadata, plans, sessions
 from .finance import CashItem, Snapshot, safe_to_spend, simulate_purchase
+from .forecasting import forecast_cashflow
 from .optimizer import GoalSpec, optimize_goals
+from .personalization import compute_priority_hint, fetch_draft_history
 from .repository import (
     DraftNotFound,
     DraftNotPending,
@@ -57,6 +59,7 @@ from .repository import (
     write_audit_event,
 )
 from .seed import seed_demo_session
+from .semantic.registry import SemanticLayerError, query_metric
 
 PROFILE_DRAFT_TTL = timedelta(minutes=30)
 PLAN_DRAFT_TTL = timedelta(minutes=30)
@@ -75,6 +78,25 @@ class FinancialSummaryRequest(BaseModel):
 
 
 class OptimizeGoalsRequest(BaseModel):
+    horizon_date: date
+
+
+class QueryMetricRequest(BaseModel):
+    """v0.3 contract shape (IL01 wiring): forwarded almost verbatim into
+    `semantic.registry.query_metric()`, which owns every domain-specific
+    validation (metric membership, per-metric filter allowlist, category
+    enum, period/compare syntax) -- this model only gates the raw shape,
+    the same division of labor `query_metric()`'s own internal
+    `_MetricRequestShape` already uses.
+    """
+
+    metric: str
+    filters: dict[str, str] = Field(default_factory=dict)
+    period: str
+    compare: str | None = None
+
+
+class ForecastCashflowRequest(BaseModel):
     horizon_date: date
 
 
@@ -492,7 +514,17 @@ def create_app(database_url: str | None = None) -> FastAPI:
     ):
         with db() as connection:
             profile = _load_profile(connection, session.id)
+            # IL04: read-only personalization signal from this session's own
+            # draft history (committed/cancelled profile/plan/restore
+            # drafts) -- reuses the same open connection `_load_profile`
+            # just used, no extra round trip. `compute_priority_hint([])`
+            # is `{}`, which `optimizer._apply_priority_hint` treats
+            # identically to `None` (`not {}` is `True`, same branch), so a
+            # session with no optimize-style draft history yet gets exactly
+            # today's behavior -- see HANDOFF.md/this slice's report.
+            history = fetch_draft_history(connection, session_id=session.id)
         snapshot = _finance_snapshot(profile)
+        priority_hint = compute_priority_hint(history)
         goal_specs = [
             GoalSpec(
                 goal_id=g["id"],
@@ -506,7 +538,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
             for g in profile["goals"]
         ]
         try:
-            result = optimize_goals(snapshot, goal_specs, request.horizon_date)
+            result = optimize_goals(snapshot, goal_specs, request.horizon_date, priority_hint)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         # B06.3: persisted as a `kind='optimization'` scenario (the
@@ -535,6 +567,84 @@ def create_app(database_url: str | None = None) -> FastAPI:
             "assumptions": scenario.assumptions,
             "result": scenario.result,
             "created_at": scenario.created_at,
+        }
+
+    @app.post("/tools/query-metric")
+    def query_metric_route(
+        request: QueryMetricRequest, session: Annotated[Row, Depends(current_session)]
+    ):
+        """IL01 wiring (v0.3). Read-only -- `db()`/`engine.connect()` only,
+        never `engine.begin()`, never a `repository.py` write function.
+        `metric`/`filters`/`period`/`compare` are forwarded as-is to
+        `semantic.registry.query_metric()`, which owns every domain
+        validation (unknown metric, filter not allowed for this metric,
+        unknown category, malformed period/compare) and raises a
+        `SemanticLayerError` (a `ValueError` subclass) for any of them --
+        mapped to 422 here exactly like every other tool route maps a
+        `ValueError` from `finance.py`/`optimizer.py`. `session_id` comes
+        only from the authenticated session, never the request body. This
+        is not a tool-confirm route: the result is display/explanation
+        input only and is never committed anywhere.
+        """
+        try:
+            with db() as connection:
+                result = query_metric(
+                    connection,
+                    session.id,
+                    request.metric,
+                    request.filters,
+                    request.period,
+                    request.compare,
+                )
+        except SemanticLayerError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {
+            "session_id": result.session_id,
+            "snapshot_id": result.snapshot_id,
+            "metric": result.metric,
+            "value": result.value,
+            "unit": result.unit,
+            "period": result.period,
+            "period_start": result.period_start,
+            "period_end": result.period_end,
+            "filters": result.filters,
+            "compare_period": result.compare_period,
+            "compare_value": result.compare_value,
+            "delta": result.delta,
+        }
+
+    @app.post("/tools/forecast-cashflow")
+    def forecast_cashflow_route(
+        request: ForecastCashflowRequest, session: Annotated[Row, Depends(current_session)]
+    ):
+        """IL02 wiring (v0.3). Read-only -- `db()`/`engine.connect()` only,
+        no scenario/plan row written. Unlike `/tools/simulate-purchase`,
+        this result is not persisted for later reference by id: neither
+        IL02's own file list nor the v0.3 contract propose a stored
+        reference for a forecast, so none is added here. `session_id`
+        comes only from the authenticated session. Not a tool-confirm
+        route: display/explanation input only, never committed.
+        """
+        with db() as connection:
+            profile = _load_profile(connection, session.id)
+        try:
+            result = forecast_cashflow(_finance_snapshot(profile), request.horizon_date)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {
+            "snapshot_id": result.snapshot_id,
+            "as_of": result.as_of.isoformat(),
+            "horizon_date": result.horizon_date.isoformat(),
+            "basis": result.basis,
+            "series": [
+                {
+                    "date": point.date.isoformat(),
+                    "median_vnd": point.median_vnd,
+                    "p10_vnd": point.p10_vnd,
+                    "p90_vnd": point.p90_vnd,
+                }
+                for point in result.series
+            ],
         }
 
     @app.post("/profile/drafts")

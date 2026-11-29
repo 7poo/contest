@@ -1,6 +1,6 @@
 # Kế hoạch release — Role Backend, dữ liệu và finance
 
-**Trạng thái:** kế hoạch thực hiện, chưa phải báo cáo hoàn thành. Stack đã chọn: Python 3.12, FastAPI, Pydantic, finance engine Python số nguyên VND, SQLAlchemy 2 Core + psycopg + Alembic, PostgreSQL cho môi trường tích hợp và public, SciPy linprog cho tối ưu mục tiêu. SQLite trong repo hiện là harness cục bộ; chỉ bỏ khi migration và test PostgreSQL đã đạt. AI adapter chạy trong image API, không có service AI độc lập.
+**Trạng thái ngày 29/11:** B03–B07 đã hoàn tất theo evidence ghi dưới đây. B01 còn bước đối chiếu OpenAPI/contract; B02 còn Compose PostgreSQL/migration và README cho stack đó. B08–B10 chưa bắt đầu. Stack đã chọn: Python 3.12, FastAPI, Pydantic, finance engine Python số nguyên VND, SQLAlchemy 2 Core + psycopg + Alembic, PostgreSQL cho môi trường tích hợp và public, SciPy linprog cho tối ưu mục tiêu. SQLite trong repo vẫn là harness local/Docker demo hiện tại; AI adapter dự kiến chạy trong image API.
 
 **Phụ trách:** BE sở hữu API, DB, Dockerfile API và Compose tích hợp. B05/B06 là phần Finance trong cùng kế hoạch này: nếu nhóm có người thứ tư, giao người đó sở hữu finance.py, optimizer.py và fixture; BE review giao diện/DB. FE sở hữu image web; AI sở hữu adapter/tool policy trong cùng image API. BE nhận phần Integration/QA về migration, CI, backup, deploy và gói release. Thay tên role bằng tên người khi phân công nhóm, không đổi chủ sở hữu file âm thầm.
 
@@ -56,6 +56,14 @@ Mọi thay đổi tài chính đi theo **draft → click xác nhận trên UI �
 
 ## B03 — Chuyển persistence sang PostgreSQL có migration
 
+**Tiến độ đã review: HOÀN TẤT.**
+
+- [x] B03.1–B03.2: SQLAlchemy Core schema và Alembic migration.
+- [x] B03.3: repository/transaction layer, idempotent confirm và audit.
+- [x] B03.4: synthetic seed idempotent và chính sách TTL/cleanup được ghi lại.
+
+**Bằng chứng:** `docker compose -f compose.pgtest.yaml run --rm --build api-tests` — 19 passed trên PostgreSQL thật; migration chạy lặp lại an toàn và dữ liệu sống qua restart container (HANDOFF B03).
+
 **Phụ thuộc:** B01/B02. **File dự kiến:** services/api/fintwin/db.py, repository modules, db/migrations, tests/test_db.py.
 
 1. B03.1 Định nghĩa SQLAlchemy Core tables cho sessions, financial_snapshots, cashflow_items, goals, scenarios, drafts, plans, idempotency, audit_events; đặt foreign key, unique, CHECK tiền/priority, index owner/snapshot.
@@ -66,6 +74,12 @@ Mọi thay đổi tài chính đi theo **draft → click xác nhận trên UI �
 **Kiểm tra:** docker compose run --rm migrate; docker compose --profile test run --rm api-tests; docker compose up -d; thử restart db/api và đọc lại plan. **Đạt khi:** migration chạy idempotent, hai phiên cô lập, plan sống qua restart, transaction replay cùng key chỉ ghi một row.
 
 ## B04 — Session, profile và quyền ghi
+
+**Tiến độ đã review: HOÀN TẤT ở route-level.**
+
+- [x] B04.1–B04.4: session TTL/auth/rate limit, profile drafts, confirm có version/idempotency và kiểm tra session/draft/input.
+
+**Bằng chứng:** host pytest — 25 passed (HANDOFF B04). Các slice B04–B07 sau đó kiểm tra route trên SQLite; chưa chạy lại bộ PostgreSQL sau B03. Rate limiter hiện process-local, cần xử lý trước public reverse proxy.
 
 **Phụ thuộc:** B03. **File dự kiến:** app.py, auth/profile schemas, tests/test_api.py.
 
@@ -78,6 +92,12 @@ Mọi thay đổi tài chính đi theo **draft → click xác nhận trên UI �
 
 ## B05 — Cashflow, safe-to-spend và scenario
 
+**Tiến độ đã review: HOÀN TẤT.**
+
+- [x] B05.1–B05.4: recurrence theo tháng, financial summary, các kịch bản mua hàng và compare-options.
+
+**Bằng chứng:** pytest — 35 passed; cashflow sáu tháng được đối chiếu tay khớp 87.000.000 VND (HANDOFF B05).
+
 **Phụ thuộc:** B03/B04. **File dự kiến:** finance.py, scenario service, app.py, tests/test_finance.py.
 
 1. B05.1 Sinh income/expense định kỳ theo ngày đến horizon, xử lý ngày cuối tháng, leap day và ngày nghĩa vụ trước lương. Chỉ chi và tiền chuyển vào mục tiêu làm giảm balance; reserve chỉ dùng làm ngưỡng.
@@ -88,6 +108,12 @@ Mọi thay đổi tài chính đi theo **draft → click xác nhận trên UI �
 **Kiểm tra:** fixture 35 − 8 − 15 = 12 triệu an toàn; mua ngay 25 triệu thiếu sàn 13 triệu; phí thiếu → 422; scenario khác session → 404/403 theo contract. **Đạt khi:** số ở API khớp test fixture, không có phép tính tài chính ở model hoặc FE.
 
 ## B06 — Goal optimizer
+
+**Tiến độ đã review: HOÀN TẤT.**
+
+- [x] B06.1–B06.4: LP hai pha hard/soft deadline, làm tròn VND nguyên rồi kiểm lại ràng buộc, kết quả và fixture lỗi.
+
+**Bằng chứng:** pytest — 49 passed; kết quả optimizer có đối chiếu tay để bắt lỗi scaling trước khi hoàn tất (HANDOFF B06).
 
 **Phụ thuộc:** B05. **File dự kiến:** services/api/fintwin/optimizer.py, tests/test_optimizer.py.
 
@@ -100,6 +126,12 @@ Mọi thay đổi tài chính đi theo **draft → click xác nhận trên UI �
 
 ## B07 — Kế hoạch, khôi phục và audit
 
+**Tiến độ đã review: HOÀN TẤT.**
+
+- [x] B07.1–B07.4: scenario-based plan draft, confirm idempotent, restore thành plan mới và audit metadata allowlist.
+
+**Bằng chứng:** pytest — 60 passed; route-level SQLite, bao gồm stale snapshot, replay receipt, restore và audit (HANDOFF B07). Chưa có lần chạy PostgreSQL mới sau B03.
+
 **Phụ thuộc:** B04–B06. **File dự kiến:** plan service, app.py, tests/test_api.py.
 
 1. B07.1 POST /plans/drafts tính lại từ snapshot/scenario hiện tại, gắn base version, lưu pending và trả preview; model chỉ được tạo draft.
@@ -110,6 +142,8 @@ Mọi thay đổi tài chính đi theo **draft → click xác nhận trên UI �
 **Kiểm tra:** double click/retry cùng key → một plan; key cho draft khác → 409; stale snapshot → 409; session khác → không thấy plan; restore tạo bản mới. **Đạt khi:** G2 có evidence đầy đủ, không có lệnh nói nào tự commit.
 
 ## B08 — Gateway cho AI và text fallback
+
+**Trạng thái: CHƯA BẮT ĐẦU.**
 
 **Phụ thuộc:** B04–B07; ghép AI A03–A06. **File dự kiến:** services/api/fintwin/agent/, app.py, events.py.
 
@@ -122,6 +156,8 @@ Mọi thay đổi tài chính đi theo **draft → click xác nhận trên UI �
 
 ## B09 — CI, bảo mật, vận hành Docker
 
+**Trạng thái: CHƯA HOÀN TẤT.** Backend/frontend skeleton CI đã có; CI PostgreSQL, readiness/operations, backup/restore và rà image/secret theo release gate vẫn còn.
+
 **Phụ thuộc:** B02–B08; ghép FE F08 và AI A07. **File dự kiến:** .github/workflows/ci.yml, scripts/check.ps1, Dockerfiles/Compose.
 
 1. B09.1 CI chạy pytest, Ruff, migration trên PostgreSQL, FE typecheck/build/Playwright và docker compose build --pull api web; không chạy test giả thay Postgres cho transaction.
@@ -132,6 +168,8 @@ Mọi thay đổi tài chính đi theo **draft → click xác nhận trên UI �
 **Kiểm tra:** powershell -ExecutionPolicy Bypass -File scripts/check.ps1; docker compose config --quiet; docker compose build --pull api web; docker compose up -d; docker compose ps; health/readyz và restore smoke. **Đạt khi:** build từ checkout sạch, mọi service healthy, migration chỉ chạy một lần và test CI xanh.
 
 ## B10 — Deploy và bàn giao release
+
+**Trạng thái: CHƯA BẮT ĐẦU.**
 
 **Phụ thuộc:** mọi gate BE/FE/AI; owner Integration/QA trong role BE.
 

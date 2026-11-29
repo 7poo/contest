@@ -1,6 +1,6 @@
 # FinTwin Live
 
-Local-first development setup for the MoMo Tech Contest 2026 proposal: a deterministic finance/API backend that a future voice model will call. It is not yet a completed voice product; the agent orchestration layer, web workspace, realtime provider, goal optimizer, and cloud deployment remain release work tracked in `docs/release-gates.md`.
+Local-first development setup for the MoMo Tech Contest 2026 proposal. The current build includes a deterministic finance API, a React web workspace connected to that API, profile and plan confirmation flows, and a goal optimizer. It is not yet a completed voice product: the realtime provider/agent, live text fallback, and public deployment remain release work tracked in `docs/release-gates.md`.
 
 ## Run locally
 
@@ -21,7 +21,8 @@ powershell -ExecutionPolicy Bypass -File scripts/check.ps1
 
 ## Directory map
 
-- `services/api/fintwin/`: API, integer-VND finance engine, event guard.
+- `services/api/fintwin/`: API, integer-VND finance engine, optimizer, data/forecast extensions, event guard.
+- `services/web/`: React/Vite workspace, typed API client, profile and plan flows.
 - `tests/`: deterministic finance, security and transaction tests.
 - `evals/`: voice test prompts and results template.
 - `docs/`: evidence review, contracts, architecture, release gates, `codemap.md` (behavior → source + shared state).
@@ -40,7 +41,7 @@ Giai đoạn mở rộng (semantic layer, forecasting, personalization, ingestio
 
 ## Docker demo slice
 
-Docker Compose currently builds the FastAPI API and a React web shell. Open `http://127.0.0.1:8080/`; the web container proxies `/api` to the API container. This first slice uses an isolated SQLite database in a named Docker volume. PostgreSQL, migrations, voice, and plan confirmation UI are still release work.
+Docker Compose currently builds the FastAPI API and React web workspace. Open `http://127.0.0.1:8080/`; the web container proxies `/api` to the API container. The local stack uses SQLite in a named Docker volume. PostgreSQL schema and migrations exist, but the main Compose stack is not yet wired to them. Live voice and public deployment remain release work.
 
 ```powershell
 docker compose up --build -d

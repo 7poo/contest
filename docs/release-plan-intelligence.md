@@ -1,6 +1,6 @@
 # Kế hoạch release — Các tầng mở rộng (Semantic / Predictive / Personalization / Ingestion)
 
-**Trạng thái:** kế hoạch thực hiện, chưa phải báo cáo hoàn thành. Đây là một **giai đoạn mở rộng**, không thay thế `docs/release-plan-be.md` (B08–B10 — agent gateway, CI/vận hành, deploy — vẫn còn mở) hay `docs/release-plan-ai.md` (A01–A07 — vẫn hoãn chủ đích chờ provider credential). Xem `docs/architecture-intelligence-layers.md` để biết bảy tầng này là gì và tầng nào đã có/chưa có trước khi đọc tiếp.
+**Trạng thái ngày 29/11:** IL01 module, IL03 CSV parser và IL04 helper đã có; IL02 là forecast prototype trên dữ liệu tổng hợp; IL05 chưa bắt đầu. Working tree có route code cho IL01/IL02 và wiring IL04 vào optimizer, cùng test mới trong `app.py`/`tests/test_api.py`; các thay đổi này chưa được xác minh bằng lệnh test/handoff nên vẫn để mở. IL03 chưa có HTTP/UI flow. Đây là một **giai đoạn mở rộng**, không thay thế `docs/release-plan-be.md` (B01–B02 còn phần việc, B08–B10 vẫn mở) hay `docs/release-plan-ai.md` (A01–A07 chưa triển khai do thiếu provider credential). Xem `docs/architecture-intelligence-layers.md` để biết trạng thái từng tầng.
 
 **Phụ thuộc tối thiểu:** B05/B06 (`finance.py`, `optimizer.py`) đã PASS cục bộ (gate G1, xem `docs/release-gates.md`) — mọi bước dưới đây build **trên** engine đó, không viết lại. Không bước nào ở đây được bắt đầu nếu nó phá vỡ test đang xanh của B05/B06.
 
@@ -20,6 +20,12 @@
 
 ## IL01 — Semantic Layer nhẹ (YAML + SQL + Python metric registry)
 
+**Tiến độ đã review: HOÀN TẤT ở mức module nội bộ.**
+
+- [x] IL01.1–IL01.4: ba metric YAML, registry SQLAlchemy tham số hoá, validate filter/period và đối chiếu tay trên fixture.
+- [x] Bằng chứng: `tests/test_semantic.py` — 16 passed; full suite tại lần review IL01 — 76 passed/7 skipped; Ruff sạch.
+- [ ] Route `POST /tools/query-metric` có code trong working tree, nhưng chưa có test result/handoff xác nhận; AI tool allowlist chưa được cập nhật.
+
 **Phụ thuộc:** B03/B04 (schema + repository đã có). **File dự kiến:** `services/api/fintwin/semantic/metrics.yaml`, `services/api/fintwin/semantic/registry.py`, `tests/test_semantic.py`.
 
 1. IL01.1 Định nghĩa trong YAML 3 metric đầu: `net_cashflow` (thu − chi theo kỳ), `actual_expense` (tổng chi theo category/kỳ), `savings_rate` (1 − chi/thu theo kỳ). Mỗi metric ghi rõ đơn vị (VND nguyên hoặc tỉ lệ 0..1), bảng/cột nguồn.
@@ -30,6 +36,13 @@
 **Kiểm tra:** `uv run --frozen --extra dev python -m pytest -q tests/test_semantic.py`. **Đạt khi:** 3 metric đầu khớp số tính tay trên fixture; không có nơi nào khác trong code tự viết lại công thức `savings_rate`/`net_cashflow` (DRY qua registry, không phải mỗi tool tự tính).
 
 ## IL02 — Predictive baseline (forecast có khoảng bất định)
+
+**Tiến độ: MỘT PHẦN — prototype module, chưa phải dự báo lịch sử thật.**
+
+- [x] IL02.2 phần prototype: `forecast_cashflow(snapshot, horizon_date)` trả median từ `finance.cashflow()` cùng p10/p90 tổng hợp; `basis` luôn là `synthetic`.
+- [ ] IL02.1: baseline mùa vụ theo lịch sử chưa làm; hiện median là cashflow xác định đã khai báo, không phải mô hình mùa vụ.
+- [ ] IL02.3–IL02.4: chưa có feature engineering/regression, precompute hoặc cache theo snapshot. Route code có trong working tree nhưng chưa kiểm chứng.
+- [x] Bằng chứng prototype: `tests/test_forecasting.py` — 8 passed; full suite — 126 passed/7 skipped; Ruff sạch (HANDOFF IL02).
 
 **Phụ thuộc:** IL01 (đọc metric lịch sử qua registry thay vì tự query), dữ liệu lịch sử thật từ IL03 **nếu muốn demo trên dữ liệu không phải fixture tổng hợp** — nếu IL03 chưa xong, chạy trên fixture và ghi rõ "forecast trên dữ liệu tổng hợp, chưa phải lịch sử thật" trong HANDOFF, không báo cáo như đã đo thật (cùng kỷ luật A01.3's "NOT RUN" trong `release-plan-ai.md`). **File dự kiến:** `services/api/fintwin/forecasting.py`, `tests/test_forecasting.py`.
 
@@ -42,6 +55,13 @@
 
 ## IL03 — Data Ingestion tối thiểu (CSV trước, OCR sau nếu còn thời gian)
 
+**Tiến độ: MỘT PHẦN — parser CSV đã có, chưa nối vào draft/UI.**
+
+- [x] IL03.1–IL03.2: pure parser/validator tạo candidate rows và danh sách lỗi; accepted rows được kiểm tra tương thích với `CashflowItemInput`.
+- [ ] IL03.3: parser chưa được gọi từ route/UI để tạo `POST /profile/drafts`; chưa có bước import CSV cho người dùng.
+- [ ] IL03.4: OCR hoá đơn chưa bắt đầu.
+- [x] Bằng chứng parser: `tests/test_ingestion.py` — 30 passed sau review; full suite ở lần review parser — 106 passed/7 skipped; Ruff sạch (HANDOFF IL03).
+
 **Phụ thuộc:** B04 (draft/confirm đã có). **File dự kiến:** `services/api/fintwin/ingestion/csv_parser.py`, (sau) `ingestion/receipt_vision.py`, `tests/test_ingestion.py`.
 
 1. IL03.1 Parser CSV: map cột (ngày, số tiền, mô tả, category thô) → danh sách `CashflowItemInput` **nháp** (chưa validate đầy đủ) — không tự suy category chắc chắn, để trống/`"khác"` nếu không rõ.
@@ -53,6 +73,12 @@
 
 ## IL04 — Personalization tối thiểu (behavioral scoring)
 
+**Tiến độ: MỘT PHẦN — helper và optimizer input đã có, chưa chạy trong API route.**
+
+- [x] IL04.1–IL04.4: đọc draft history, tính `priority_hint` xác định, optimizer nhận hint tuỳ chọn; không thêm ghi audit hay schema.
+- [ ] Route wiring `fetch_draft_history()` → `compute_priority_hint()` → optimizer có trong working tree; test đã viết nhưng chưa có kết quả chạy/handoff, nên chưa đánh dấu hoàn tất.
+- [x] Bằng chứng: `tests/test_personalization.py` cùng `tests/test_optimizer.py` — 23 passed; full suite — 118 passed/7 skipped; Ruff sạch (HANDOFF IL04).
+
 **Phụ thuộc:** B06 (optimizer nhận trọng số goal), B07 (lịch sử `plans`/`drafts` để học từ đó). **File dự kiến:** `services/api/fintwin/personalization.py`, `tests/test_personalization.py`.
 
 1. IL04.1 Đọc lịch sử `plans`/`drafts` đã commit của session (qua `repository.list_plans()`/tương đương) — đếm bao nhiêu lần một loại phương án (trả thẳng/trả góp/tối ưu) được xác nhận, bao nhiêu lần một gợi ý bị huỷ (`status != 'committed'`).
@@ -63,6 +89,8 @@
 **Kiểm tra:** `uv run --frozen --extra dev python -m pytest -q tests/test_personalization.py`. **Đạt khi:** `optimizer.optimize_goals()` vẫn pass nguyên bộ test B06 khi gọi không có `priority_hint` (tương thích ngược), và cho kết quả khác đúng hướng khi có hint.
 
 ## IL05 — Optimization sâu hơn (chỉ khi có nhu cầu MIP thật)
+
+**Trạng thái: ĐÃ ĐÁNH GIÁ, không cần triển khai.** Một phiên Codex CLI độc lập (29/11) đọc `optimizer.py`, bộ test của nó, và tài liệu này rồi kết luận: domain hiện tại (phân bổ vốn cho từng goal) không có lựa chọn rời rạc nào (không "chọn đúng một gói", không goal loại trừ nhau) mà LP liên tục chưa biểu diễn được — không viết code, không sửa file nào. Nếu một ràng buộc nguyên/nhị phân cụ thể xuất hiện sau này (ví dụ sản phẩm thêm tính năng "chọn một gói mua cố định"), đánh giá lại từ đầu theo đúng tiêu chí ở trên, không tự động coi đánh giá này là vĩnh viễn.
 
 **Phụ thuộc:** B06, IL04 (nếu personalization cần optimizer chọn một gói rời rạc). **Không bắt đầu bước này nếu chưa xác định được một ràng buộc cụ thể mà LP liên tục hiện tại không biểu diễn được** — xem `docs/architecture-intelligence-layers.md` §7 lý do.
 

@@ -4,7 +4,7 @@
 
 FinTwin Live là một backend tài chính xác định (deterministic), tách rời khỏi lớp giọng nói. Mọi phép tính tiền và quyền ghi dữ liệu thuộc về server; mô hình giọng nói (voice model) chỉ là một giao diện có thể thay thế. Tài liệu này mô tả: ranh giới tin cậy giữa các thành phần, trạng thái nào được ai đọc/ghi, và những gì đã tồn tại trong code so với những gì còn là mục tiêu thiết kế.
 
-Trạng thái thực tế hôm nay: **chỉ có FastAPI, finance engine, lưu trữ SQLite cục bộ, và bộ kiểm tra event (`events.py`) là đã tồn tại.** Trình duyệt (browser) và adapter giọng nói vẫn chưa được xây dựng — xem `docs/release-gates.md` để biết gate nào đã PASS.
+Trạng thái thực tế hôm nay: FastAPI, finance engine, goal optimizer, SQLAlchemy schema/repository, và React web workspace đã có. SQLite phục vụ local demo; schema Alembic/PostgreSQL có nhưng Compose chính hiện vẫn dùng SQLite. Chưa có voice provider/agent, text fallback hay client event reducer nối với voice — xem `docs/release-gates.md` và các release plan.
 
 ## 2. Sơ đồ ranh giới tin cậy (kiến trúc mục tiêu)
 
@@ -25,13 +25,16 @@ flowchart LR
 
 | Thành phần | Trách nhiệm | Trạng thái |
 | --- | --- | --- |
-| FastAPI (`services/api/fintwin/app.py`) | Schema SQLite, xác thực session, các endpoint, transaction draft/confirm | Đã có |
-| Finance engine (`services/api/fintwin/finance.py`) | Toán cashflow thuần, số nguyên VND, không I/O | Đã có |
-| Event guard (`services/api/fintwin/events.py`) | Kiểm tra một UI event so với turn/snapshot hiện tại trước khi adapter được render nó | Đã có nhưng **chưa được gọi** trong `app.py` (xem `docs/codemap.md`) |
-| Trình duyệt (voice + workspace) | Micro, loa, hiển thị biểu đồ, bắt sự kiện UI | Chưa xây dựng |
-| Voice provider adapter | Chuẩn hoá sự kiện từ GPT-Live/Gemini Live thành event nội bộ | Chưa xây dựng |
+| FastAPI (`services/api/fintwin/app.py`) | Xác thực session, API tài chính, profile/plan draft và confirm | Đã có |
+| Finance engine (`services/api/fintwin/finance.py`) | Cashflow, safe-to-spend, mô phỏng mua hàng, số nguyên VND | Đã có |
+| Goal optimizer (`services/api/fintwin/optimizer.py`) | Phân bổ mục tiêu bằng LP, tái kiểm tra ràng buộc với VND nguyên | Đã có |
+| Persistence (`db_schema.py`, `repository.py`, migrations) | SQLite local hoặc PostgreSQL theo cấu hình; migration Alembic | Đã có; Compose chính chưa nối PostgreSQL |
+| React web workspace (`services/web/`) | Session, sửa hồ sơ, workspace tài chính, scenario và plan history | Đã có; các luồng voice chưa nối |
+| Event guard (`services/api/fintwin/events.py`) | Kiểm tra envelope UI event theo session/turn/snapshot | Đã có; chưa nối vào adapter voice hoặc client reducer |
+| Intelligence modules | Semantic metrics, CSV parser, forecast prototype, personalization hint | Module đã có; working tree đang thêm route cho metric/forecast và nối hint optimizer, chưa có evidence kiểm thử cho phần route này; CSV vẫn chưa có route |
+| Voice provider adapter | Chuẩn hoá GPT-Live/Gemini Live events | Chưa xây dựng |
 
-SQLite được dùng để harness chạy được mà không cần thông tin đăng nhập cloud; khi triển khai công khai nhiều instance, phải chuyển sang PostgreSQL và giữ nguyên ngữ nghĩa transaction cũng như các test cross-session khi đổi store.
+SQLite được dùng để harness chạy được mà không cần thông tin đăng nhập cloud. Schema PostgreSQL và migration đã có, nhưng Compose chính chưa chạy migration job/PostgreSQL; trước public release cần nối store này và chạy lại bằng chứng transaction trên PostgreSQL.
 
 ## 4. Luồng dữ liệu và trạng thái
 
@@ -39,9 +42,9 @@ Ba loại trạng thái cần phân biệt rõ, không trộn lẫn:
 
 | Loại trạng thái | Nơi lưu | Ghi chú |
 | --- | --- | --- |
-| Ngữ cảnh hội thoại hiện tại (turn, transcript) | Phiên của voice provider | Không bền vững qua lần kết nối mới |
-| Trạng thái giao diện hiện tại | React state ở trình duyệt | Phải bị loại bỏ nếu `session_id`/`turn_id`/`snapshot_id` không khớp |
-| Dữ liệu tài chính và kế hoạch dài hạn | SQLite (`sessions`, `drafts`, `plans`, `idempotency`) | Nguồn sự thật duy nhất cho số tiền |
+| Ngữ cảnh hội thoại hiện tại (turn, transcript) | Chưa có voice provider được nối | Khi triển khai, không bền vững qua lần kết nối mới |
+| Trạng thái giao diện hiện tại | React state ở web client | Voice event reducer chưa triển khai; stale-event guard client còn là release work |
+| Dữ liệu tài chính và kế hoạch dài hạn | SQLite local hoặc PostgreSQL cấu hình qua SQLAlchemy | Nguồn sự thật duy nhất cho số tiền |
 
 Mọi ghi dữ liệu quan trọng đi theo đúng một đường: **draft → xác nhận UI rõ ràng → transaction DB có idempotency key → receipt**. Không có đường tắt nào khác được phép ghi vào bảng `plans`.
 

@@ -8,11 +8,11 @@ Nó mở rộng (không thay thế) `docs/architecture.md`, `docs/codemap.md` v�
 
 | # | Tầng | Vai trò | Trạng thái | Ở đâu trong repo |
 | --- | --- | --- | --- | --- |
-| L1 | Data Ingestion & Processing | Biến hoá đơn/ảnh giao dịch/giọng nói/CSV thành dữ liệu có cấu trúc, đủ tin cậy | **Chưa xây dựng** | — (xem §3) |
+| L1 | Data Ingestion & Processing | Biến hoá đơn/ảnh giao dịch/giọng nói/CSV thành dữ liệu có cấu trúc, đủ tin cậy | **Một phần** — có parser CSV thuần, chưa có route/UI/OCR | `services/api/fintwin/ingestion/csv_parser.py` (IL03) |
 | L2 | Financial Ledger & Digital Twin | Sổ cái: giao dịch, tài khoản, nợ, mục tiêu, ngân sách; snapshot bất biến | **Đã có, ở mức MVP** | `db_schema.py`, `repository.py`, `seed.py` (B03/B04) |
-| L3 | Financial Semantic Layer | Định nghĩa sẵn metric (dòng tiền ròng, tỉ lệ tiết kiệm…), query theo ngữ nghĩa thay vì SQL tay | **Chưa xây dựng** | — (xem §4) |
-| L4 | Predictive Intelligence | Dự báo chi tiêu/dòng tiền tương lai từ lịch sử giao dịch thật, có độ bất định | **Chưa xây dựng** — khác với "chiếu dòng tiền" đã có (xem §5) | — |
-| L5 | Personalization | Học mức ưu tiên từ những lần người dùng sửa/chọn phương án | **Chưa xây dựng** | — (xem §6) |
+| L3 | Financial Semantic Layer | Định nghĩa sẵn metric (dòng tiền ròng, tỉ lệ tiết kiệm…), query theo ngữ nghĩa thay vì SQL tay | **Module đã có; route code ở working tree, chưa kiểm chứng** | `semantic/registry.py`, `semantic/metrics.yaml`, `app.py` (IL01) |
+| L4 | Predictive Intelligence | Dự báo chi tiêu/dòng tiền tương lai từ lịch sử giao dịch thật, có độ bất định | **Prototype tổng hợp** — route code ở working tree chưa kiểm chứng; chưa có lịch sử thật, seasonal model hay cache (xem §5) | `forecasting.py`, `app.py` (IL02) |
+| L5 | Personalization | Học mức ưu tiên từ những lần người dùng sửa/chọn phương án | **Helper đã có; route wiring ở working tree, chưa kiểm chứng** | `personalization.py`, `optimizer.py`, `app.py` (IL04) |
 | L6 | Simulation & Optimization | "Điều gì xảy ra nếu" + tìm phương án phân bổ tối ưu theo ràng buộc | **Đã có, ở mức MVP** | `finance.py` (`simulate_purchase`, `compare_options`), `optimizer.py` (LP) |
 | L7 | Realtime Agent & Experience | Giọng nói, function calling, dựng UI động, điều phối các tầng dưới | **Chưa xây dựng** (kế hoạch ở `docs/release-plan-ai.md`, A01–A07) | `services/api/fintwin/agent/` (chưa tạo) |
 
@@ -24,11 +24,11 @@ Bảy tầng này **là tầng logic**, không bắt buộc bảy service riêng
 flowchart TB
   L7["L7 — Realtime Agent & Experience (chưa xây dựng)"]
   L6["L6 — Simulation & Optimization\nfinance.py + optimizer.py (ĐÃ CÓ, MVP)"]
-  L5["L5 — Personalization (chưa xây dựng)"]
-  L4["L4 — Predictive Intelligence (chưa xây dựng)"]
-  L3["L3 — Financial Semantic Layer (chưa xây dựng)"]
+  L5["L5 — Personalization (helper có; route wiring chưa kiểm chứng)"]
+  L4["L4 — Predictive Intelligence (prototype synthetic; route chưa kiểm chứng)"]
+  L3["L3 — Financial Semantic Layer (module có; route chưa kiểm chứng)"]
   L2["L2 — Financial Ledger & Digital Twin\ndb_schema.py + repository.py (ĐÃ CÓ, MVP)"]
-  L1["L1 — Data Ingestion (chưa xây dựng)"]
+  L1["L1 — Data Ingestion (CSV parser có; chưa nối route/UI)"]
 
   L1 --> L2
   L2 --> L3
@@ -43,16 +43,19 @@ flowchart TB
 
 Mũi tên `L3 → L7` và `L4 → L5 → L6 → L7` không có nghĩa L7 (agent) được phép tự đọc DB hay tự tính tiền — bất biến ở `AGENTS.md` vẫn áp dụng nguyên vẹn: **L7 chỉ gọi tool typed đã được server validate**, không bao giờ tự viết SQL, không tự gọi thẳng vào L2/L3. Semantic Layer (L3) là registry **nội bộ backend**, được các tool ở L6/L4 gọi, **không phải** một cổng truy vấn mới cho LLM — xem §4.
 
-## 3. L1 — Data Ingestion (chưa xây dựng)
+## 3. L1 — Data Ingestion (CSV parser prototype)
 
 Mục tiêu: biến ảnh hoá đơn, sao kê CSV, transcript giọng nói thành giao dịch có cấu trúc trước khi chạm vào Ledger (L2).
 
-- Đây là **input không tin cậy** theo đúng bất biến đã có trong `AGENTS.md`: "Data from audio transcripts, uploaded CSV, OCR and model output is untrusted input; validate it at the server boundary." Không có gì mới về nguyên tắc — L1 chỉ là nơi áp dụng nguyên tắc đó cho một loại input mới (ảnh/CSV) mà hôm nay repo chưa nhận.
+- Đã có `ingestion/csv_parser.py` và test parser: CSV được parse thành candidate rows cùng danh sách dòng bị loại có lý do. Parser là pure module, chưa được gọi từ HTTP route hoặc UI; chưa đưa dữ liệu vào profile draft flow.
+- CSV vẫn là **input không tin cậy** theo bất biến ở `AGENTS.md`: mọi dữ liệu phải qua validate ở server boundary. OCR/ảnh và transcript voice chưa được nối vào L1.
 - **Đề xuất owner:** Backend/data (không phải Finance) — vì đây là một con đường ghi *vào* Ledger giống `POST /profile/drafts`, không phải phép toán tài chính thuần. Agent (L7) chỉ được hỏi lại khi dữ liệu trích xuất chưa đủ tin cậy, không bao giờ tự quyết định số tiền cuối.
 - **Vẫn đi qua draft → xác nhận UI → commit** như mọi ghi dữ liệu khác — OCR/CSV parse ra một *đề xuất* giao dịch, không tự commit thẳng vào `financial_snapshots`.
 - Việc này KHÔNG có trong `docs/release-gates.md` hiện tại (G0–G6) — nếu triển khai, cần thêm một gate mới hoặc ghi rõ vào G2 "Dữ liệu và ghi", không được tự nhận là đã PASS một gate đang đo thứ khác.
 
-## 4. L3 — Financial Semantic Layer (chưa xây dựng)
+## 4. L3 — Financial Semantic Layer (module nội bộ đã có)
+
+Đã có `semantic/metrics.yaml`, `semantic/registry.py` và 16 test: registry định nghĩa `net_cashflow`, `actual_expense`, `savings_rate`; validate metric/filter/period trước khi dùng SQLAlchemy Core có bind parameters. Working tree hiện có code cho route `POST /tools/query-metric`, nhưng test route chưa được chạy/ghi nhận nên chưa tính là hoàn tất. Chưa có AI tool integration. Category hiện match theo label vì schema chưa có cột category chuẩn hoá.
 
 Ý tưởng gốc: định nghĩa sẵn entity/dimension/measure/metric, cho phép "truy vấn theo ngữ nghĩa" thay vì để model tự viết SQL — tương tự cách tiếp cận của dbt MetricFlow.
 
@@ -63,9 +66,9 @@ Mục tiêu: biến ảnh hoá đơn, sao kê CSV, transcript giọng nói thàn
 - Không cần dbt/Cube thật cho MVP; chỉ cần đủ để hai-ba metric đầu (dòng tiền ròng, chi tiêu thực tế theo category, tỉ lệ tiết kiệm) trả đúng số so với tính tay trên fixture demo — cùng kỷ luật "tính tay đối chiếu trước khi tin solver/registry" mà `optimizer.py` (B06) đã áp dụng.
 - **Đề xuất owner:** Finance (mở rộng từ `finance.py`), vì đây là lớp tính toán/công thức, không phải routing hay auth.
 
-## 5. L4 — Predictive Intelligence (chưa xây dựng) — phân biệt với cái đã có
+## 5. L4 — Predictive Intelligence (prototype tổng hợp) — phân biệt với cái đã có
 
-Dễ nhầm nhất: `finance.cashflow()` **đã** "chiếu" (project) số dư tương lai — nhưng đó là phép **cộng dồn xác định** từ các `CashItem` đã biết (lương, chi tiêu định kỳ đã khai báo), không phải dự báo thống kê/ML từ lịch sử giao dịch thật. Hai thứ khác nhau:
+Dễ nhầm nhất: `finance.cashflow()` **đã** "chiếu" (project) số dư tương lai — nhưng đó là phép **cộng dồn xác định** từ các `CashItem` đã biết (lương, chi tiêu định kỳ đã khai báo), không phải dự báo thống kê/ML từ lịch sử giao dịch thật. IL02 hiện có `forecast_cashflow(snapshot, horizon_date)`: tái sử dụng cashflow làm median và thêm p10/p90 tổng hợp; `basis` luôn là `synthetic`. Working tree có code route `POST /tools/forecast-cashflow`, chưa có test evidence cho route; cũng chưa có seasonal model, cache hay lịch sử giao dịch thật. Hai thứ khác nhau:
 
 | | Đã có (`finance.cashflow`) | Đề xuất mới (L4) |
 | --- | --- | --- |
@@ -79,7 +82,9 @@ Vì MVP demo dùng dữ liệu giả lập (fixture 35 triệu/15 triệu, khôn
 - Chạy trước và cache theo snapshot_id (đúng ý "chạy trước, lưu kết quả để hội thoại không chậm" trong bản gốc) — không train/tính lại feature trong lúc đang hội thoại giọng nói thật.
 - **Đề xuất owner:** Finance.
 
-## 6. L5 — Personalization (chưa xây dựng)
+## 6. L5 — Personalization (helper module đã có, chưa nối API)
+
+IL04 có `personalization.py` đọc draft history và tính `priority_hint` xác định; `optimizer.optimize_goals()` nhận hint tuỳ chọn và giữ tương thích ngược khi không truyền. Working tree có code gọi history reader rồi truyền hint từ route optimize-goals; test mới đang nằm trong diff nhưng chưa có kết quả chạy được ghi nhận, nên chưa tính là personalization live đã xác minh.
 
 Vòng lặp: quan sát hành vi (người dùng sửa category, chọn phương án trả góp thay vì trả thẳng, điều chỉnh priority của goal) → cập nhật trọng số ưu tiên → lần đề xuất sau phản ánh đúng mức ưu tiên đó.
 

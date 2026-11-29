@@ -8,11 +8,13 @@ transaction semantics; that proof is `tests/test_db.py` and
 `HANDOFF.md`'s B04 entry for why this split is deliberate.
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi.testclient import TestClient
 from fintwin.app import create_app
 from fintwin.db_schema import sessions as sessions_table
+from fintwin.finance import CashItem, Snapshot
+from fintwin.optimizer import GoalSpec, optimize_goals
 from fintwin.repository import list_audit_events
 from sqlalchemy import create_engine
 
@@ -1044,3 +1046,272 @@ def test_audit_event_written_for_profile_confirm_conflict(tmp_path):
     assert resp.status_code == 409
     rows = audit_rows(tmp_path, demo["session_id"])
     assert any(row["event_type"] == "profile.confirm_rejected" for row in rows)
+
+
+# --- IL01/v0.3: POST /tools/query-metric ------------------------------------
+
+
+def test_query_metric_matches_hand_verified_fixture(tmp_path):
+    """Same hand-computed numbers as tests/test_semantic.py's
+    test_actual_expense_total_and_category_filter_match_hand_computation and
+    test_compare_period_reports_both_values_and_an_integer_delta, proven
+    here through the HTTP route (session/bearer-derived) instead of calling
+    query_metric() directly."""
+    api = client(tmp_path)
+    _, headers = session(api)
+
+    net = api.post(
+        "/tools/query-metric",
+        headers=headers,
+        json={"metric": "net_cashflow", "period": "2026-11-01:2026-12-31"},
+    )
+    assert net.status_code == 200
+    net_body = net.json()
+    assert net_body["value"] == 0
+    assert net_body["unit"] == "vnd"
+    assert net_body["period_start"] == "2026-11-01"
+    assert net_body["period_end"] == "2026-12-31"
+    assert net_body["filters"] == {}
+    assert net_body["compare_period"] is None
+    assert "snapshot_id" in net_body
+
+    category = api.post(
+        "/tools/query-metric",
+        headers=headers,
+        json={
+            "metric": "actual_expense",
+            "filters": {"category": "pre-salary essentials"},
+            "period": "2026-11-01:2026-12-31",
+        },
+    ).json()
+    assert category["value"] == 8_000_000
+
+    compared = api.post(
+        "/tools/query-metric",
+        headers=headers,
+        json={
+            "metric": "net_cashflow",
+            "period": "2026-12-01:2026-12-31",
+            "compare": "current_month",
+        },
+    ).json()
+    assert compared["value"] == 8_000_000
+    assert compared["compare_period"] == "current_month"
+    assert compared["compare_value"] == -8_000_000
+    assert compared["delta"] == 16_000_000
+
+
+def test_query_metric_rejects_unknown_metric_category_and_malformed_period(tmp_path):
+    api = client(tmp_path)
+    _, headers = session(api)
+
+    unknown_metric = api.post(
+        "/tools/query-metric",
+        headers=headers,
+        json={"metric": "not_a_real_metric", "period": "2026-11-01:2026-12-31"},
+    )
+    assert unknown_metric.status_code == 422
+
+    unknown_category = api.post(
+        "/tools/query-metric",
+        headers=headers,
+        json={
+            "metric": "actual_expense",
+            "filters": {"category": "free text injection"},
+            "period": "2026-11-01:2026-12-31",
+        },
+    )
+    assert unknown_category.status_code == 422
+
+    disallowed_filter = api.post(
+        "/tools/query-metric",
+        headers=headers,
+        json={"metric": "net_cashflow", "filters": {"category": "salary"}, "period": "current_month"},
+    )
+    assert disallowed_filter.status_code == 422
+
+    malformed_period = api.post(
+        "/tools/query-metric",
+        headers=headers,
+        json={"metric": "net_cashflow", "period": "not_a_period"},
+    )
+    assert malformed_period.status_code == 422
+
+    # None of the rejected calls should ever reach a 500 or return a value.
+    for resp in (unknown_metric, unknown_category, disallowed_filter, malformed_period):
+        assert resp.status_code == 422
+        assert "detail" in resp.json()
+
+
+def test_query_metric_requires_bearer(tmp_path):
+    api = client(tmp_path)
+    body = {"metric": "net_cashflow", "period": "current_month"}
+    assert api.post("/tools/query-metric", json=body).status_code == 401
+    bad_headers = {"Authorization": "Bearer not-a-real-token"}
+    assert api.post("/tools/query-metric", headers=bad_headers, json=body).status_code == 401
+
+
+# --- IL02/v0.3: POST /tools/forecast-cashflow -------------------------------
+
+
+def test_forecast_cashflow_series_band_contains_median_and_rejects_past_horizon(tmp_path):
+    api = client(tmp_path)
+    _, headers = session(api)
+    resp = api.post(
+        "/tools/forecast-cashflow", headers=headers, json={"horizon_date": "2027-05-01"}
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["basis"] == "synthetic"
+    assert body["as_of"] == "2026-11-28"
+    assert body["horizon_date"] == "2027-05-01"
+    assert "snapshot_id" in body
+    assert len(body["series"]) > 1
+    for point in body["series"]:
+        assert point["p10_vnd"] <= point["median_vnd"] <= point["p90_vnd"]
+    # First point is as_of itself -- zero time elapsed, zero band width.
+    assert body["series"][0]["p10_vnd"] == body["series"][0]["median_vnd"] == body["series"][0]["p90_vnd"]
+
+    past = api.post(
+        "/tools/forecast-cashflow", headers=headers, json={"horizon_date": "2000-01-01"}
+    )
+    assert past.status_code == 422
+
+
+def test_forecast_cashflow_requires_bearer(tmp_path):
+    api = client(tmp_path)
+    body = {"horizon_date": "2026-11-30"}
+    assert api.post("/tools/forecast-cashflow", json=body).status_code == 401
+    bad_headers = {"Authorization": "Bearer not-a-real-token"}
+    assert api.post("/tools/forecast-cashflow", headers=bad_headers, json=body).status_code == 401
+
+
+# --- IL01/IL02 session isolation --------------------------------------------
+
+
+def test_query_metric_and_forecast_cashflow_are_session_isolated(tmp_path):
+    """Neither route accepts a session_id in its body -- both derive it only
+    from the bearer (current_session()). Proven by editing only session 1's
+    cashflow items (removing them entirely) and checking session 2's own
+    query-metric/forecast-cashflow results still reflect its own, untouched
+    snapshot -- never session 1's edit."""
+    api = client(tmp_path)
+    _, first = session(api)
+    _, second = session(api)
+
+    profile = api.get("/profile", headers=first).json()
+    draft = api.post(
+        "/profile/drafts", headers=first, json=profile_draft_body(profile, items=[])
+    ).json()
+    api.post(
+        f"/profile/drafts/{draft['draft_id']}/confirm",
+        headers=first | {"Idempotency-Key": "metric-forecast-iso"},
+    )
+
+    metric_body = {"metric": "net_cashflow", "period": "current_month"}
+    first_metric = api.post("/tools/query-metric", headers=first, json=metric_body).json()
+    second_metric = api.post("/tools/query-metric", headers=second, json=metric_body).json()
+    assert first_metric["snapshot_id"] != second_metric["snapshot_id"]
+    assert first_metric["value"] == 0  # session 1's items were removed
+    assert second_metric["value"] == -8_000_000  # untouched demo fixture (test_semantic.py)
+
+    forecast_body = {"horizon_date": "2026-11-30"}
+    first_forecast = api.post("/tools/forecast-cashflow", headers=first, json=forecast_body).json()
+    second_forecast = api.post("/tools/forecast-cashflow", headers=second, json=forecast_body).json()
+    assert first_forecast["snapshot_id"] != second_forecast["snapshot_id"]
+    # No declared items left for session 1 -> zero synthetic uncertainty
+    # band at every point (forecasting.py's _daily_shock_vnd is 0.0 when
+    # snapshot.items is empty) -- p10 == median == p90 everywhere.
+    assert first_forecast["series"][-1]["p10_vnd"] == first_forecast["series"][-1]["median_vnd"]
+    # Session 2's own items are untouched, so by the same horizon its band
+    # has already widened past zero.
+    assert second_forecast["series"][-1]["p10_vnd"] < second_forecast["series"][-1]["median_vnd"]
+
+
+# --- IL04/v0.3: priority_hint wired into POST /tools/optimize-goals ---------
+
+
+def test_optimize_goals_route_matches_direct_call_with_no_hint_for_fresh_session(tmp_path):
+    """IL04 wiring: the route now calls fetch_draft_history()/
+    compute_priority_hint() internally, but a session with no optimize-style
+    draft history yet must produce byte-identical output to calling
+    optimizer.optimize_goals() directly with no hint at all -- empty
+    priority_hint ({}) takes the same `not priority_hint` branch as None in
+    optimizer._apply_priority_hint, so this is not merely an equivalent
+    result, it is the same code path. This session has created zero drafts
+    of any kind, so fetch_draft_history() returns [] and
+    compute_priority_hint([]) returns {}."""
+    api = client(tmp_path)
+    _, headers = session(api)
+    profile = api.get("/profile", headers=headers).json()
+    horizon = "2027-11-28"  # the demo fixture goal's own deadline (seed.py)
+
+    route_result = api.post(
+        "/tools/optimize-goals", headers=headers, json={"horizon_date": horizon}
+    ).json()["result"]
+
+    # Independently rebuild the same Snapshot/GoalSpec objects
+    # `_finance_snapshot()`/the route build internally, from the same
+    # profile data, and call the pure function directly with no hint.
+    items = tuple(
+        CashItem(
+            date.fromisoformat(it["due_date"]),
+            it["amount_vnd"] if it["kind"] == "income" else -it["amount_vnd"],
+            it["label"],
+            it.get("recurrence", "none"),
+        )
+        for it in profile["items"]
+    )
+    snapshot = Snapshot(
+        profile["snapshot_id"],
+        date.fromisoformat(profile["as_of"]),
+        profile["balance_vnd"],
+        profile["reserve_vnd"],
+        items,
+    )
+    goal_specs = [
+        GoalSpec(
+            goal_id=g["id"],
+            name=g["name"],
+            target_vnd=g["target_vnd"],
+            funded_vnd=g["funded_vnd"],
+            deadline=date.fromisoformat(g["deadline"]),
+            priority=g["priority"],
+            hard_deadline=g["hard_deadline"],
+        )
+        for g in profile["goals"]
+    ]
+    direct_result = optimize_goals(snapshot, goal_specs, date.fromisoformat(horizon))
+
+    assert route_result == direct_result
+
+
+def test_optimize_goals_unaffected_by_unrelated_profile_draft_history(tmp_path):
+    """A regression check at the fixture already hand-verified in
+    test_optimize_goals_returns_scenario_and_matches_hand_verified_allocation:
+    that test's own session has one kind='profile' draft (the setup draft
+    establishing the custom goal) in its history by construction, which
+    compute_priority_hint() must still score as {} (a 'profile'-kind draft
+    carries no payment_type/allocation shape, see
+    personalization._classify()) -- so the allocation must match exactly
+    the same hand-verified number as before this slice's change."""
+    api = client(tmp_path)
+    _, headers = session(api)
+    profile = api.get("/profile", headers=headers).json()
+    draft = api.post(
+        "/profile/drafts", headers=headers, json=_single_goal_profile_draft(profile)
+    ).json()
+    api.post(
+        f"/profile/drafts/{draft['draft_id']}/confirm",
+        headers=headers | {"Idempotency-Key": "optimize-goals-il04-setup"},
+    )
+    goal_id = api.get("/profile", headers=headers).json()["goals"][0]["id"]
+
+    resp = api.post(
+        "/tools/optimize-goals", headers=headers, json={"horizon_date": "2027-01-01"}
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["result"]["feasible"] is True
+    assert body["result"]["allocation"] == {goal_id: 30_000_000}
+    assert body["result"]["unmet_goals"] == []

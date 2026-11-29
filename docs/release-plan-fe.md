@@ -1,6 +1,6 @@
 # Kế hoạch release — Role Frontend và Live Workspace
 
-**Trạng thái:** kế hoạch thực hiện; services/web chưa tồn tại. Stack đã chọn: Vite + React + TypeScript, CSS tokens, Recharts, Playwright; web build thành Docker image nhiều stage và chạy static server. Browser WebRTC phục vụ audio, nhưng provider API key và tool có quyền ghi ở server. FE không tính kết quả tiền.
+**Trạng thái ngày 29/11:** F01–F04 và F06 đã hoàn tất theo evidence bên dưới; F05 (event reducer/ngắt lời) chưa bắt đầu; F07 voice/text chưa bắt đầu; F08 mới có Docker demo local; F09 chưa đạt E2E/release. Web đã tồn tại dưới dạng React/Vite. Phone-frame chỉ là mockup để trình diễn trên desktop, chưa phải app native. Stack đã chọn: Vite + React + TypeScript, CSS tokens, Recharts; FE không tự tính kết quả tiền.
 
 **Phụ trách:** FE sở hữu services/web, Dockerfile.web, UI event reducer, browser E2E và kiểm tra thiết bị thật. BE sở hữu API/DB/Compose, AI sở hữu provider adapter và tool policy. Điểm giao diện giữa các role là [API contract](api-contract.md); đề xuất sửa contract trước khi hai bên code khác shape.
 
@@ -21,9 +21,9 @@
 
 - [x] F01.1 Vite React TypeScript, package-lock, scripts test/typecheck/build; `npm ci`, `npm test`, `npm run typecheck`, `npm run build` đều pass.
 - [x] Shell demo tạo session, đọc profile và gọi safe-to-spend từ API thật qua `/api` proxy; smoke Compose trả 12.000.000 VND.
-- [ ] F01.2 Cấu trúc đầy đủ `src/api`, `src/components`, `src/state`, `src/voice`, `src/styles`, `e2e`.
-- [ ] F01.3 API client typed cho toàn bộ contract và xử lý chi tiết 409/422/429/5xx; hiện mới có các route v0.1 dùng trong shell.
-- [ ] F01.4 FE job trong CI.
+- [x] F01.2 Cấu trúc đầy đủ `src/api`, `src/components`, `src/state`, `src/voice`, `src/styles`, `e2e`.
+- [x] F01.3 Typed API client cho các route v0.1/v0.2, bearer/timeout và mã lỗi 401/404/409/422/429/5xx.
+- [x] F01.4 FE job skeleton trong CI: install, typecheck, unit tests, build; chưa gồm E2E/Docker.
 
 **Phụ thuộc:** BE B01 khóa API shape. **File dự kiến:** services/web/package.json, package-lock.json, tsconfig, vite.config.ts, src/.
 
@@ -36,6 +36,12 @@
 
 ## F02 — Design tokens và khung màn hình
 
+**Tiến độ đã review: HOÀN TẤT phần khung web/mobile-first.**
+
+- [x] F02.1–F02.4: tokens, component shell, demo input/mic permission state, mobile layout, keyboard/accessibility và tap targets.
+- [x] F02.5 (bổ sung): phone-frame trang trí cho desktop demo; Chrome screenshot ở desktop 1280×900 và viewport điện thoại 390×844 xác nhận frame chỉ hiện trên desktop.
+- [ ] Chạy lại `cd services/web && npx vitest run` sau CSS fix cuối cùng. Bằng chứng 26 passed hiện có được ghi trước thay đổi CSS chỉ sửa `display`; xem HANDOFF phone-frame.
+
 **Phụ thuộc:** F01. **File dự kiến:** src/styles/tokens.css, App shell, components.
 
 1. F02.1 Đo màu, bo góc, spacing từ ảnh docs/design-ref; ghi số đo vào tokens.css. Không bê tên/thương hiệu MoMo vào app như thể là sản phẩm chính thức.
@@ -46,6 +52,11 @@
 **Kiểm tra:** mở 375×812 và desktop trong Playwright/DevTools; tab/Enter/Space dùng được. **Đạt khi:** không tràn ngang, không che nút confirm, trạng thái thao tác dễ hiểu trên điện thoại.
 
 ## F03 — Session và nhập/sửa hồ sơ bằng draft
+
+**Tiến độ đã review: HOÀN TẤT.**
+
+- [x] F03.1–F03.4: tạo/khôi phục session, profile form, preview, xác nhận tường minh, idempotency và refetch.
+- [x] Đã kiểm tra hai tab độc lập bằng Playwright; chưa thay thế cho E2E toàn bộ luồng F09.
 
 **Phụ thuộc:** BE B03/B04; F01. **File dự kiến:** src/api/session.ts, src/state/session.ts, ProfileForm/ProfilePreview.
 
@@ -58,6 +69,11 @@
 
 ## F04 — Workspace từ kết quả server
 
+**Tiến độ đã review: HOÀN TẤT theo phạm vi workspace UI.**
+
+- [x] F04.1–F04.4: closed registry, summary card, cashflow chart, comparison table và optimizer wiring.
+- [x] Số liệu được đối chiếu với API thật; click-through browser E2E cho scenario/optimizer vẫn thuộc F09.
+
 **Phụ thuộc:** BE B05/B06; F03. **File dự kiến:** src/components/workspace/, registry.ts, chart/table.
 
 1. F04.1 Registry đóng cho ui.cashflow, ui.comparison, ui.draft, plan.committed, tool.failed; không render HTML/JS từ model hoặc type lạ.
@@ -68,6 +84,8 @@
 **Kiểm tra:** fixture demo từ API hiển thị 35.000.000 đ balance, 15.000.000 đ reserve, 12.000.000 đ available; trả ngay 25 triệu hiện thiếu sàn 13 triệu. **Đạt khi:** card, chart và bảng cùng số và cùng snapshot ID; không có số mock trong build release.
 
 ## F05 — Reducer sự kiện và ngắt lời
+
+**Trạng thái: CHƯA BẮT ĐẦU.** Chưa có client event reducer nối với turn/voice; phụ thuộc B08 và AI A02/A05.
 
 **Phụ thuộc:** AI A02/A05; BE B08; F04. **File dự kiến:** src/state/eventReducer.ts, src/voice/adapter.ts.
 
@@ -80,6 +98,11 @@
 
 ## F06 — Xác nhận plan và lịch sử
 
+**Tiến độ đã review: HOÀN TẤT theo unit test và API smoke.**
+
+- [x] F06.1–F06.4: plan draft card, idempotency key ổn định, confirm/history, restore qua draft và stale-snapshot handling.
+- [x] Hook/unit tests và request/response shapes được đối chiếu với backend thật; browser click-through vẫn cần hoàn tất trong F09.
+
 **Phụ thuộc:** BE B07; F04/F05. **File dự kiến:** DraftCard, ConfirmAction, PlanHistory.
 
 1. F06.1 DraftCard hiện phương án, phí, ngày, reserve impact, mục tiêu ảnh hưởng và base version; nút hủy và nút xác nhận tách rõ.
@@ -90,6 +113,8 @@
 **Kiểm tra:** double click, refresh giữa request, mất mạng rồi retry cùng key → một plan/receipt; model nói “lưu” không tạo request confirm. **Đạt khi:** mọi write có hành động UI rõ và plan history đọc từ DB.
 
 ## F07 — Giọng nói WebRTC và fallback text
+
+**Trạng thái: CHƯA BẮT ĐẦU.**
 
 **Phụ thuộc:** AI A02–A06, BE B08; F01/F05. **File dự kiến:** src/voice/webrtc.ts, VoiceInputBar, transcript view.
 
@@ -121,6 +146,8 @@
 
 ## F09 — E2E, mobile và deploy
 
+**Trạng thái: CHƯA HOÀN TẤT.** Có layout smoke script và test hai tab cho F03; chưa có E2E đầy đủ cho scenario/plan/stale-event, kiểm thử điện thoại thứ hai qua HTTPS hay public deploy. Phone-frame không được tính là app native hoặc thiết bị thật.
+
 **Phụ thuộc:** F01–F08; BE B09/B10; AI A07. **File dự kiến:** services/web/e2e/, CI config.
 
 1. F09.1 Playwright E2E cho session A/B, summary fixture, scenario, 409 stale, double confirm, reload cùng tab, reject stale event và text fallback.
@@ -136,7 +163,8 @@
 | --- | --- | --- |
 | F01/F02 | BE/AI | URL local, npm ci/typecheck/build xanh, ảnh 375×812 |
 | F03/F04 | BE | Contract response thật, fixture số tiền và snapshot đúng |
-| F05/F06 | AI/BE | Test stale race, double confirm/retry và receipt |
+| F05 (còn mở) | AI/BE | Reducer stale event, race/interruption test |
+| F06 | AI/BE | Test double confirm/retry và receipt |
 | F07 | AI | Mic thật, transcript, text fallback, lỗi permission |
 | F08/F09 | Integration/QA | Docker image build, E2E, URL HTTPS máy thứ hai |
 
