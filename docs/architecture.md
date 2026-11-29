@@ -1,78 +1,142 @@
-# Kiến trúc và ranh giới tin cậy
+# FinTwin Live — Kiến trúc sản phẩm và luồng demo
 
-## 1. Tổng quan
+## 1. Trải nghiệm cần chứng minh
 
-FinTwin Live là một backend tài chính xác định (deterministic), tách rời khỏi lớp giọng nói. Mọi phép tính tiền và quyền ghi dữ liệu thuộc về server; mô hình giọng nói (voice model) chỉ là một giao diện có thể thay thế. Tài liệu này mô tả: ranh giới tin cậy giữa các thành phần, trạng thái nào được ai đọc/ghi, và những gì đã tồn tại trong code so với những gì còn là mục tiêu thiết kế.
+**Luồng demo chính: người dùng nói một mục tiêu tài chính, cùng trợ lý làm rõ điều kiện, so phương án và lưu kế hoạch đã chọn.** Ví dụ: “Tôi muốn mua nhà trong hai năm, vẫn đi du lịch mỗi năm và giữ nguyên quỹ dự phòng.” Agent đọc hồ sơ trong DB, hỏi những dữ kiện còn thiếu và gọi tool để tính. Workspace hiển thị phương án và tác động lên mục tiêu. Người dùng đổi một điều kiện, xem kết quả mới và nhấn xác nhận. Sau khi tải lại trang, kế hoạch vẫn còn.
 
-Trạng thái thực tế hôm nay: FastAPI, finance engine, goal optimizer, SQLAlchemy schema/repository, và React web workspace đã có. SQLite phục vụ local demo; schema Alembic/PostgreSQL có nhưng Compose chính hiện vẫn dùng SQLite. Chưa có voice provider/agent, text fallback hay client event reducer nối với voice — xem `docs/release-gates.md` và các release plan.
+Hồ sơ tài chính được xây dựng dần từ lịch sử giao dịch và thông tin người dùng xác nhận trong hội thoại. Chia hóa đơn là luồng demo thứ hai để chứng minh khả năng đi từ dữ liệu nhập vào đến ghi nhận phải thu. Trên màn hình chính, người dùng thấy câu hỏi, kết quả liên quan và bản nháp cần duyệt. Hồ sơ và ledger chi tiết ở backend. Workspace hiển thị **Hồ sơ mẫu** xuyên suốt phiên demo. Metadata vẫn giữ nguồn synthetic và giới hạn của dự báo.
 
-## 2. Sơ đồ ranh giới tin cậy (kiến trúc mục tiêu)
+Các sơ đồ và workflow dưới đây mô tả kiến trúc mục tiêu. Phần 7 đối chiếu các khả năng với repo hiện tại.
+
+## 2. Cấu trúc hệ thống mục tiêu
+
+Dùng React/Vite cho workspace và FastAPI dạng modular monolith cho backend. Bảy tầng là nhóm trách nhiệm. Workflow gọi trực tiếp các capability cần thiết theo từng bước. PostgreSQL lưu nghiệp vụ và cung cấp mô hình phân tích bằng SQL views. Chọn SQLAlchemy và SQL để bắt đầu, sau đó đánh giá nhu cầu dbt khi khối lượng transformation tăng.
 
 ```mermaid
 flowchart LR
-  B[Trình duyệt: giọng nói + workspace] -->|HTTPS, bearer session| A[FastAPI]
-  B <-->|kênh truyền của provider| V[Voice provider]
-  V -->|yêu cầu delegation/tool| A
-  A --> E[Finance engine xác định]
-  A --> D[(DB session và plan)]
-  A -->|UI event có version| B
-  B -->|xác nhận rõ ràng + idempotency key| A
+  U["Người dùng · text, mic, ảnh"] --> W["Workspace · hội thoại, kết quả, preview"]
+  W -->|"Yêu cầu theo phiên"| L7["L7 · Điều phối workflow"]
+  W -->|"Xác nhận bản nháp"| L6["L6 · Dịch vụ nghiệp vụ và quyết định"]
+  L7 -->|"Nhập ảnh hóa đơn"| L1["L1 · Tiếp nhận và chuẩn hóa"]
+  L7 -->|"Câu hỏi tài chính"| L3["L3 · Truy vấn metric"]
+  L7 -->|"Hỏi bổ sung thông tin"| L5["L5 · Hồ sơ và ưu tiên"]
+  L7 -->|"Mô phỏng, tối ưu, tạo draft"| L6
+  Seed["Job chuẩn bị dữ liệu demo"] --> Ops[("L2 · PostgreSQL operational")]
+  L1 -->|"Dữ liệu staging"| Ops
+  L6 -->|"Snapshot, draft, commit sau xác nhận"| Ops
+  Ops -->|"Giao dịch đã ghi nhận"| Mart[("L2 · PostgreSQL analytics")]
+  Mart --> L3
+  Mart --> L4["L4 · Baseline và forecast có phiên bản"]
+  L3 --> L5
+  L5 -->|"Hồ sơ và ưu tiên đã xác nhận"| L6
+  L4 -->|"Dòng tiền dự kiến và giả định"| L6
+  L6 -->|"Phương án, trade-off, receipt"| W
 ```
 
-Đây là sơ đồ kiến trúc **mục tiêu**, chưa phải hiện trạng. Mũi tên `V -> A` thể hiện quyết định "client delegation": voice provider gửi yêu cầu gọi tool thẳng vào backend, không phải để frontend tự điều phối (xem mục 6).
+### L1–L7 và đầu ra cần dùng
 
-## 3. Các thành phần
-
-| Thành phần | Trách nhiệm | Trạng thái |
+| Tầng | Trách nhiệm | Đầu ra |
 | --- | --- | --- |
-| FastAPI (`services/api/fintwin/app.py`) | Xác thực session, API tài chính, profile/plan draft và confirm | Đã có |
-| Finance engine (`services/api/fintwin/finance.py`) | Cashflow, safe-to-spend, mô phỏng mua hàng, số nguyên VND | Đã có |
-| Goal optimizer (`services/api/fintwin/optimizer.py`) | Phân bổ mục tiêu bằng LP, tái kiểm tra ràng buộc với VND nguyên | Đã có |
-| Persistence (`db_schema.py`, `repository.py`, migrations) | SQLite local hoặc PostgreSQL theo cấu hình; migration Alembic | Đã có; Compose chính chưa nối PostgreSQL |
-| React web workspace (`services/web/`) | Session, sửa hồ sơ, workspace tài chính, scenario và plan history | Đã có; các luồng voice chưa nối |
-| Event guard (`services/api/fintwin/events.py`) | Kiểm tra envelope UI event theo session/turn/snapshot | Đã có; chưa nối vào adapter voice hoặc client reducer |
-| Intelligence modules | Semantic metrics, CSV parser, forecast prototype, personalization hint | Module đã có; working tree đang thêm route cho metric/forecast và nối hint optimizer, chưa có evidence kiểm thử cho phần route này; CSV vẫn chưa có route |
-| Voice provider adapter | Chuẩn hoá GPT-Live/Gemini Live events | Chưa xây dựng |
+| **L1 · Data Ingestion & Integration** | Chuẩn hóa dữ liệu có cấu trúc, ý khai báo hoặc kết quả đọc hóa đơn. Kiểm tra trường, ngày, số tiền, nguồn và trùng lặp. | Bản staging có lineage cho nghiệp vụ xác thực và đưa vào draft. |
+| **L2 · Financial Data Platform** | Quản lý ledger, số dư, tài khoản, phải thu, goals, snapshot, workflows, drafts và plans. Cung cấp star schema phục vụ truy vấn. | Trạng thái nghiệp vụ theo phiên, facts/dimensions có grain và đối soát rõ ràng. |
+| **L3 · Financial Semantic Layer** | Định nghĩa metric, bộ lọc, nhóm, kỳ và phạm vi truy cập. | Số tổng hợp, nhóm chi tiêu, so sánh và dữ liệu có schema cho workspace. |
+| **L4 · Forecast & Evaluation** | Đọc lịch sử theo cutoff, đánh giá baseline và tạo dữ liệu dòng tiền cho kế hoạch. | Forecast theo kỳ, nguồn, phiên bản, giả định và bằng chứng kiểm định. |
+| **L5 · Financial Profile & Preferences** | Kết hợp dữ liệu quan sát, thông tin khai báo đã xác nhận và lịch sử lựa chọn. Xác định dữ kiện còn thiếu. | Hồ sơ có phiên bản, provenance theo trường, mục tiêu và giới hạn người dùng đặt. |
+| **L6 · Business & Decision Services** | Chia và đối soát hóa đơn, lập mục tiêu, mô phỏng, tối ưu và kiểm tra rủi ro. | Phương án, lý do khả thi hoặc thiếu hụt, preview đã đối soát để xác nhận. |
+| **L7 · Agent & Workflow Orchestration** | Giữ trạng thái từng nhiệm vụ, hỏi phần còn thiếu, chọn tool typed và hiển thị kết quả. | Hội thoại nhiều lượt, bản nháp, event workspace và thông báo kết quả ghi. |
 
-SQLite được dùng để harness chạy được mà không cần thông tin đăng nhập cloud. Schema PostgreSQL và migration đã có, nhưng Compose chính chưa chạy migration job/PostgreSQL; trước public release cần nối store này và chạy lại bằng chứng transaction trên PostgreSQL.
+## 3. Dữ liệu demo, mô hình phân tích và hồ sơ
 
-## 4. Luồng dữ liệu và trạng thái
+### Dữ liệu chuẩn bị trước, trạng thái riêng theo phiên
 
-Ba loại trạng thái cần phân biệt rõ, không trộn lẫn:
+Tạo bộ dữ liệu demo **một lần cho mỗi seed version** khi chuẩn bị môi trường. Tái sử dụng bốn hồ sơ và lịch sử giao dịch đã có trong repo. Khi mở phiên, backend gắn phiên với template lịch sử bất biến. Backend tạo snapshot, mục tiêu, workflow và không gian ghi nghiệp vụ riêng cho phiên. Giao dịch mới của phiên nằm trong phần dữ liệu riêng. Truy vấn hiệu lực chỉ kết hợp template đã gắn với dữ liệu riêng của phiên đã xác thực. Hai phiên có thể dùng chung template và có kết quả khác nhau sau khi xác nhận các thay đổi riêng.
 
-| Loại trạng thái | Nơi lưu | Ghi chú |
+L1 xử lý dữ liệu giao dịch có cấu trúc và dữ kiện thu từ text. Mở adapter ảnh hóa đơn khi làm luồng bill. Hỗ trợ dữ liệu nguồn mới theo hợp đồng ingestion riêng. CSV/Excel, ảnh lịch sử ngân hàng và đồng bộ ngân hàng là các khả năng mở rộng. Bản demo giữ quyết định dùng dữ liệu mẫu, với provenance rõ cho cả dữ liệu ban đầu và dữ liệu người dùng sửa trong phiên.
+
+### PostgreSQL operational và analytics
+
+Operational giữ dữ liệu chuẩn để ghi và đối soát. Analytics là mô hình đọc phát sinh từ giao dịch đã xác nhận. Chọn SQL views cho lát đầu để câu hỏi ngay sau commit thấy số mới. Bảng tổng hợp hoặc artifact chạy nền phải mang phiên bản đầu vào. Nếu chưa theo kịp phiên bản vừa ghi, backend trả trạng thái cần cập nhật hoặc đọc nguồn nhất quán trước khi báo số.
+
+| Fact mục tiêu | Grain | Vai trò |
 | --- | --- | --- |
-| Ngữ cảnh hội thoại hiện tại (turn, transcript) | Chưa có voice provider được nối | Khi triển khai, không bền vững qua lần kết nối mới |
-| Trạng thái giao diện hiện tại | React state ở web client | Voice event reducer chưa triển khai; stale-event guard client còn là release work |
-| Dữ liệu tài chính và kế hoạch dài hạn | SQLite local hoặc PostgreSQL cấu hình qua SQLAlchemy | Nguồn sự thật duy nhất cho số tiền |
+| `fact_transactions` | Một chuyển động tiền mặt đã ghi nhận trong tài khoản | Dùng ngày, tài khoản, chủ sở hữu, danh mục, loại nghiệp vụ và mã nguồn để truy vết. |
+| `fact_daily_cashflow` | Một phiên/chủ sở hữu mỗi ngày trong phạm vi hợp nhất | Thu nhập thực, chi tiêu ròng và dòng tiền ròng được đo riêng. Chuyển nội bộ triệt tiêu ở cấp hợp nhất. |
+| `fact_goal_snapshot` | Một mục tiêu tại một phiên bản snapshot | Tiến độ và số tiền cần đạt. Lấy snapshot hiệu lực để truy vấn số dư tại một thời điểm. |
+| `fact_budget_actual` | Một phiên/chủ sở hữu, danh mục và tháng ngân sách | So budget và actual theo kỳ. Triển khai khi có workflow lưu budget. |
 
-Mọi ghi dữ liệu quan trọng đi theo đúng một đường: **draft → xác nhận UI rõ ràng → transaction DB có idempotency key → receipt**. Không có đường tắt nào khác được phép ghi vào bảng `plans`.
+Dùng `dim_date`, `dim_category`, `dim_account` và dimension chủ sở hữu. `dim_merchant` chỉ cần khi nguồn có thông tin merchant tin cậy. Giữ khóa giao dịch nguồn và snapshot để đối soát. Mọi phép join phải giữ grain, tránh nhân bản và đối soát tổng VND với ledger. Backend xác định owner từ phiên và bind điều kiện scope lên cả dữ liệu operational và analytics. Chi tiết mapping và kiểm chứng nằm trong [kiến trúc bảy tầng](architecture-intelligence-layers.md).
 
-## 5. Bất biến bảo mật (an ninh) áp dụng vào kiến trúc này
+### Hồ sơ xây dựng trong hội thoại
 
-- Số tiền luôn là VND nguyên; ngày luôn theo lịch Asia/Ho_Chi_Minh.
-- Danh tính (`session_id`) chỉ được suy ra từ bearer token ở server, không bao giờ lấy từ nội dung request hay từ model.
-- API key của provider không bao giờ vào trình duyệt hoặc vào repo; chỉ có credential ngắn hạn được cấp phía server **sau khi** đã xác thực session của app.
-- Một event UI có `(session_id, turn_id, snapshot_id)` cũ phải bị từ chối render.
-- Chỉ render các component UI nằm trong allowlist (`ui.cashflow`, `ui.comparison`, `ui.draft`, `plan.committed`, `tool.failed` — xem `docs/api-contract.md`).
-- Không log audio thô, bearer token, API key, hoặc dữ liệu tài chính cá nhân.
-- Transcript giọng nói, CSV tải lên, kết quả OCR và output của model đều là input không tin cậy — phải validate ở biên server (Pydantic), không tin tưởng frontend.
+Hồ sơ gồm thu nhập, chi tiêu, tài sản, nghĩa vụ, quỹ dự phòng, ưu tiên và mục tiêu. L5 giữ nguồn và độ phủ theo trường. Một khoản chuyển đều 3 triệu có thể là thuê nhà, trả nợ hoặc chuyển nội bộ. Hệ thống ghi đây là dữ kiện quan sát và hỏi người dùng xác nhận ý nghĩa. Nghĩa vụ ở nơi khác vẫn là **chưa biết** nếu chưa có dữ liệu. Một lựa chọn chưa xác nhận chỉ thuộc workflow hiện tại.
 
-## 6. Bản ghi quyết định về giọng nói (2026-11-27)
+Thông tin khai báo chỉ trở thành hồ sơ hiệu lực sau preview và xác nhận. Hồ sơ đã xác nhận tạo snapshot mới. Plan hoặc kết quả dự báo bám theo snapshot và phiên bản dữ liệu của nó. Workflow đang mở trên phiên bản cũ phải tính lại trước khi đưa preview mới.
 
-Chạy spike 10 case tiếng Việt cho GPT-Live với **client delegation** và cho Gemini Live. Client delegation cho app này quyền kiểm soát ngữ cảnh tác vụ, kết quả đã được xác minh, và quyền ghi dữ liệu. GPT-Live hỗ trợ hội thoại full-duplex với một backend độc lập; Gemini Live hỗ trợ ngắt lời và gọi hàm bất đồng bộ. Cả hai đều cần đo đạc thực tế trên thiết bị trước khi chọn. Cần ghi lại: model ID, khu vực (region), mạng, thiết bị, lỗi ngôn ngữ/số liệu, thời điểm có audio hữu ích đầu tiên, thời gian dừng khi bị ngắt lời (barge-in), tỉ lệ hoàn thành tác vụ và chi phí.
+## 4. Luồng demo chính — Hoạch định tài chính nhiều lượt
 
-Tham khảo: [hướng dẫn GPT-Live](https://developers.openai.com/api/docs/guides/live), [hướng dẫn delegation](https://developers.openai.com/api/docs/guides/live-delegation), [tài liệu Gemini Live](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/models/live-api).
+```mermaid
+sequenceDiagram
+  actor U as Người dùng
+  participant A as L7 Workflow
+  participant P as L5 Hồ sơ
+  participant M as L3 Metrics
+  participant F as L4 Forecast
+  participant O as L6 Planning
+  participant D as L2 Database
+  U->>A: Muốn mua nhà trong 24 tháng, vẫn đi du lịch
+  A->>P: Lấy hồ sơ và mục cần hỏi
+  P->>D: Đọc snapshot và ưu tiên đã xác nhận
+  A->>M: Đọc thu, chi và độ phủ lịch sử
+  M->>D: Truy vấn analytical model theo scope
+  A-->>U: Hỏi số tiền mục tiêu, quỹ hiện có, ngân sách và reserve
+  U->>A: Bổ sung hoặc sửa điều kiện
+  A->>F: Lấy forecast theo kỳ và phiên bản dữ liệu
+  A->>O: Gửi snapshot, forecast, mục tiêu và ràng buộc
+  O-->>A: Hai phương án, tiến độ, thiếu hụt và giả định
+  A-->>U: Hiển thị so sánh trong workspace
+  U->>A: Thử đổi ngân sách chi linh hoạt
+  A->>O: Tính lại với ràng buộc mới
+  O->>D: Lưu scenario và draft của phương án được chọn
+  A-->>U: Hiển thị preview
+  U->>O: Nhấn xác nhận trên UI
+  O->>D: Kiểm phiên bản và commit idempotent
+  O-->>U: Receipt và kế hoạch đã lưu
+```
 
-**Lưu ý quan trọng:** quyết định này chọn kiến trúc "voice provider gọi thẳng vào backend" (client delegation), khác với mô hình "frontend đóng vai trung gian, tự gọi `/api/tools/execute` rồi gửi `function_call_output` ngược lại qua data channel" từng được đề xuất trong tài liệu đề xuất cuộc thi. Nếu nhóm Voice/frontend chọn đi theo mô hình frontend-relay để tiết kiệm thời gian code, phải cập nhật lại mục này và `docs/api-contract.md` trước khi triển khai song song, để tránh hai vai trò xây hai kiến trúc khác nhau.
+**Ví dụ đối soát demo.** Giả sử mục tiêu nhà là 200 triệu, đã có 50 triệu, thặng dư trước du lịch là 7 triệu/tháng và cần giữ 1 triệu/tháng cho du lịch. Theo mô hình số học đơn giản, phương án đang để dành 6 triệu/tháng và cần 25 tháng. Để đạt trong 24 tháng cần 6,25 triệu/tháng, tức thêm 250.000 VND/tháng. Đây là fixture minh họa để đối chiếu kết quả, với dòng tiền cố định và các ràng buộc nêu trên. Demo thực tế phải lấy số từ backend và hiển thị các giả định đã dùng.
 
-## 7. Hợp đồng adapter dự kiến (chưa triển khai)
+Forecast trong kiến trúc mục tiêu đi vào quyết định **trước khi** tính phương án. L6 dùng số dư ban đầu, dự báo theo kỳ, chi phí dự kiến đã biết và các giới hạn cứng để lập khả năng phân bổ. Nghĩa vụ khai báo thay thế thành phần forecast tương ứng để tránh tính hai lần. Hai phương án phải cùng tham chiếu snapshot, nguồn và kỳ. Sau khi chọn phương án, backend kiểm tra lại từng kỳ sau làm tròn VND và kiểm tra stress trước draft. Khi forecast thiếu độ phủ, workspace có thể cho xem phương án planned với giả định đã nêu. Draft tối ưu vẫn phải qua điều kiện kiểm tra được quy định trong API contract.
 
-- **Đầu vào:** app session đã xác thực, provider session ID, các đoạn transcript, provider event ID.
-- **Đầu ra:** các event đã chuẩn hoá `turn.started`, `turn.interrupted`, `tool.requested`, `tool.completed`, transcript và event phát âm thanh.
-- Khi có ý định mới của người dùng, tăng `turn_id`; vẫn giữ kết quả tool tài chính để audit, nhưng chặn việc hiển thị UI đã cũ (stale).
-- Gắn mỗi lời gọi tool với một snapshot. Nếu một cập nhật profile làm đổi snapshot, trả về conflict và tính lại.
-- Voice provider chỉ được công bố kết quả sau khi tool đã trả về kết quả đã xác minh; chỉ được công bố "đã lưu" sau khi có receipt từ bước commit.
-- Fallback bằng văn bản (text) phải gọi đúng cùng bộ tool backend và cùng đường xác thực.
+Workflow lưu session, loại nhiệm vụ, trạng thái, dữ kiện, phần còn thiếu, snapshot và revision. Một lượt đổi điều kiện tăng revision, đánh dấu kết quả và draft của đầu vào cũ không còn hiệu lực. Backend chỉ cho phép chuyển trạng thái theo nghiệp vụ. Agent chọn câu hỏi và cách diễn giải dựa vào trạng thái đó. Nghiệm thu qua chuỗi **hỏi bổ sung → tính → sửa điều kiện → tính lại → UI confirm → reload còn plan**.
 
-Trình duyệt sau này **phải** triển khai đúng ngữ nghĩa `accept_event` của `services/api/fintwin/events.py`. Hàm Python đó là bản tham chiếu có thể chạy được, không phải thứ thay thế cho một reducer thực sự ở client.
+## 5. Luồng demo thứ hai — Chia hóa đơn và theo dõi phải thu
+
+1. Người dùng mở nhiệm vụ chia hóa đơn. L1 đưa ảnh qua adapter trích xuất hoặc nhận hóa đơn mẫu có cấu trúc. Các món, số lượng, thuế/phí và tổng tiền ở trạng thái staging để người dùng kiểm tra.
+2. Agent hỏi người đã trả tiền, người tham gia và quy tắc theo món. Ví dụ phần đồ ăn 900.000 VND chia bốn người, đồ uống 300.000 VND chia ba người.
+3. L6 đối soát tổng và chia theo VND nguyên. Phần của người trả là **225.000 VND**, mỗi người còn lại **325.000 VND**, cộng đủ **1.200.000 VND**. Preview hiển thị **975.000 VND** cần thu lại.
+4. Người dùng nhấn xác nhận. Nếu người dùng đã trả cả hóa đơn và muốn ghi vào sổ, nghiệp vụ ghi nhận tiền ra 1.200.000 VND, chi tiêu cá nhân 225.000 VND và phải thu 975.000 VND trong cùng transaction. Nếu khoản chi tiền đã tồn tại, liên kết và phân bổ trên giao dịch gốc để tránh ghi tiền ra lần hai.
+5. Khi thu tiền, nghiệp vụ liên kết mỗi lần thu với khoản phải thu. Tiền vào có trên ledger và số phải thu giảm. Workspace có thể đề xuất chia sẻ nội dung yêu cầu hoàn trả. Gửi qua kênh ngoài cần tích hợp kênh, xác thực người nhận và hành động gửi được cho phép.
+
+Gate demo xác minh tổng bill, sửa người tham gia, replay confirm và cập nhật ngay câu hỏi chi tiêu sau commit. Workflow đi qua các trạng thái thu thập hóa đơn → thu thập người tham gia → phân bổ → preview → xác nhận. Khi ảnh chưa hỗ trợ hoặc tổng trích xuất chưa khớp, người dùng có thể kiểm tra dữ liệu mẫu/nhập có cấu trúc rồi tiếp tục.
+
+## 6. Ranh giới tin cậy và quyền ghi
+
+- Backend xác định session từ bearer, scope từng tool và kiểm snapshot/revision. Tool args dùng schema cố định. Chỉ compiler nội bộ tạo truy vấn SQL có tham số.
+- L6 tính tiền bằng VND nguyên và ngày nghiệp vụ Asia/Ho_Chi_Minh. Sàn dự phòng là ràng buộc về số dư. LLM không tính hay sửa số tiền cuối.
+- Bất kỳ thay đổi hồ sơ, ledger hoặc plan nào đều đi qua preview/draft, xác nhận UI và transaction có idempotency key. Thay đổi session, snapshot hoặc revision làm preview cũ hết hiệu lực.
+- Workspace chỉ render event có session/turn/snapshot hiện hành và payload được allowlist. Provider key nằm ở backend. Voice realtime dùng media qua browser và tool do backend thực thi. Test voice/provider và HTTPS là gate riêng.
+- Lịch sử giao dịch synthetic chỉ là nguồn demo và đánh giá pipeline. Provenance giữ profile, seed version, cutoff và phiên bản kết quả. Hệ thống không log token, dữ liệu tài chính chi tiết, ảnh hóa đơn hay transcript thô.
+
+## 7. Nền đang chạy và cách ghép demo
+
+| Năng lực | Bằng chứng repo hiện tại | Bước cần ghép cho bản demo mới |
+| --- | --- | --- |
+| **Seed và lưu trữ** | FastAPI seed classic/expanded theo phiên. SQLite chạy local. Migrations tới `0005_ledger_links` và API expanded đã thử trên PostgreSQL. | Chuẩn bị template seed trước, gắn phiên với template read-only và chuyển write nghiệp vụ sang scope riêng. |
+| **Analytics và hồ sơ** | Mart CTE fact/date/category/profile, metric typed và nhóm chi tiêu. Có snapshot và profile draft/confirm API. | Ghép analytics views cho luồng chính. Tạo hồ sơ có nguồn theo trường và hỏi bổ sung ngay trong hội thoại. |
+| **Forecast và quyết định** | Rolling median có backtest. Optimizer dùng planned. Stress tháng điển hình synthetic được kiểm lại tại draft tối ưu. | Tạo artifact dùng được trong planning, chốt seam nhận forecast ở optimizer và so phương án cùng kỳ. |
+| **Agent và UX** | Text gateway với intent định trước, session/snapshot guard, UI event và mic → text fallback đã thử qua Chromium. | Thêm workflow planning nhiều lượt theo text trước. Voice/WebRTC chuyển cùng luồng qua adapter khi có provider đã kiểm thử. |
+| **Bill** | Ledger expanded có cặp chuyển, hoàn tiền, chi hộ và thu hồi mock, cùng đối soát. | Ghép tính bill, draft/confirm và trạng thái phải thu. Dùng hóa đơn có cấu trúc ở lát đầu, tiếp theo đọc ảnh. |
+
+**Thứ tự triển khai.** Chốt một transcript demo và fixture số đối soát. Nối một luồng planning qua text từ hồ sơ → hỏi mục tiêu → tính → sửa → xác nhận. Dùng template đã chuẩn bị và SQL analytics có scope cho luồng đó. Sau khi dữ liệu, draft và reload đã khớp, nối voice và làm lát bill có cấu trúc. Đọc ảnh và mô hình dự báo nâng cao được nghiệm thu bằng các kịch bản riêng.
+
+Các test và số liệu đã đo xem [HANDOFF](../HANDOFF.md). Hợp đồng route hiện tại xem [API contract](api-contract.md). Mốc code hiện tại xem [checklist Intelligence](release-plan-intelligence.md) và [release gates](release-gates.md).

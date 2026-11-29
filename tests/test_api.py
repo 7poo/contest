@@ -9,14 +9,22 @@ transaction semantics; that proof is `tests/test_db.py` and
 """
 
 from datetime import UTC, date, datetime, timedelta
+from uuid import uuid4
 
+import fintwin.app as app_module
 from fastapi.testclient import TestClient
 from fintwin.app import create_app
+from fintwin.db_schema import (
+    demo_datasets,
+    drafts,
+    ledger_transactions,
+    scenarios,
+)
 from fintwin.db_schema import sessions as sessions_table
 from fintwin.finance import CashItem, Snapshot
 from fintwin.optimizer import GoalSpec, optimize_goals
 from fintwin.repository import list_audit_events
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, delete, insert, select, update
 
 
 def _db_url(tmp_path, name="test.db"):
@@ -68,12 +76,89 @@ def plan_draft_body(scenario, profile, **overrides):
     return body
 
 
+def _month_offset(month_start, offset):
+    month_index = month_start.year * 12 + month_start.month - 1 + offset
+    return month_start.replace(year=month_index // 12, month=month_index % 12 + 1, day=1)
+
+
+def _set_ledger_monthly_totals(tmp_path, session_id, incomes, expenses, name="test.db"):
+    """Overwrite every complete ledger month's income/expense totals with one
+    fixed pair each, the same direct-DB fixture pattern
+    `tests/test_ledger_forecast.py::_replace_monthly_totals` uses -- needed
+    because `forecast_ledger()`'s median-of-last-3-months baseline has no
+    request parameter a route caller could use to pick a baseline value;
+    the only way to make its output deterministic for a route-level test is
+    to control the ledger rows it reads directly."""
+    assert len(incomes) == len(expenses)
+    engine = create_engine(_db_url(tmp_path, name))
+    with engine.begin() as connection:
+        dataset = connection.execute(
+            select(demo_datasets).where(demo_datasets.c.session_id == session_id)
+        ).mappings().one()
+        connection.execute(
+            delete(ledger_transactions).where(
+                ledger_transactions.c.session_id == session_id,
+                ledger_transactions.c.dataset_id == dataset["id"],
+            )
+        )
+        for index, (income, expense) in enumerate(zip(incomes, expenses, strict=True)):
+            month = _month_offset(dataset["history_start"], index)
+            for direction, amount, category in (
+                ("income", income, "salary"),
+                ("expense", expense, "housing"),
+            ):
+                if amount == 0:
+                    continue
+                connection.execute(
+                    insert(ledger_transactions).values(
+                        id=str(uuid4()),
+                        session_id=session_id,
+                        dataset_id=dataset["id"],
+                        row_key=f"fixture-{index}-{direction}",
+                        transaction_date=month,
+                        direction=direction,
+                        amount_vnd=amount,
+                        category=category,
+                        label=f"fixture {direction}",
+                    )
+                )
+    engine.dispose()
+
+
+def _shrink_ledger_history(tmp_path, session_id, history_start, name="test.db"):
+    """Force InsufficientLedgerHistoryError (same pattern as
+    `tests/test_ledger_forecast.py::test_missing_manifest_and_short_history_
+    have_typed_errors`): moving `history_start` forward leaves fewer than
+    the four complete months `forecast_ledger()` requires."""
+    engine = create_engine(_db_url(tmp_path, name))
+    with engine.begin() as connection:
+        connection.execute(
+            update(demo_datasets)
+            .where(demo_datasets.c.session_id == session_id)
+            .values(history_start=history_start)
+        )
+    engine.dispose()
+
+
 def audit_rows(tmp_path, session_id, name="test.db"):
     engine = create_engine(_db_url(tmp_path, name))
     with engine.connect() as connection:
         rows = list_audit_events(connection, session_id=session_id, limit=200)
     engine.dispose()
     return rows
+
+
+def plan_draft_count(tmp_path, session_id, name="test.db"):
+    engine = create_engine(_db_url(tmp_path, name))
+    with engine.connect() as connection:
+        rows = connection.execute(
+            select(drafts.c.id).where(
+                drafts.c.session_id == session_id,
+                drafts.c.kind == "plan",
+            )
+        ).all()
+    engine.dispose()
+    return len(rows)
 
 
 # --- B04.1: session identity, isolation, TTL -------------------------------
@@ -129,6 +214,55 @@ def test_demo_session_creation_is_rate_limited(tmp_path, monkeypatch):
     statuses = [api.post("/demo/session").status_code for _ in range(4)]
     assert statuses[:3] == [200, 200, 200]
     assert statuses[3] == 429
+
+
+def test_rate_limit_ignores_x_forwarded_for_by_default(tmp_path, monkeypatch):
+    """With FINTWIN_TRUST_PROXY_HEADERS unset (the default), a client cannot
+    bypass the per-IP limit by sending a fresh X-Forwarded-For on every
+    request -- TestClient's raw socket IP is used regardless, exactly as
+    before this header was ever inspected."""
+    monkeypatch.setenv("FINTWIN_DEMO_SESSION_RATE_LIMIT", "3")
+    monkeypatch.setenv("FINTWIN_DEMO_SESSION_RATE_WINDOW_S", "60")
+    monkeypatch.delenv("FINTWIN_TRUST_PROXY_HEADERS", raising=False)
+    api = client(tmp_path)
+    statuses = [
+        api.post("/demo/session", headers={"X-Forwarded-For": f"1.2.3.{i}"}).status_code
+        for i in range(4)
+    ]
+    assert statuses[:3] == [200, 200, 200]
+    assert statuses[3] == 429
+
+
+def test_rate_limit_trusts_x_forwarded_for_when_enabled(tmp_path, monkeypatch):
+    """With the trust flag explicitly on (only correct behind a real reverse
+    proxy that itself sets this header), the limiter keys off the first
+    X-Forwarded-For entry instead of the raw socket IP -- which in a real
+    deployment would be the proxy's own IP, shared across every real
+    client, and would otherwise rate-limit everyone together."""
+    monkeypatch.setenv("FINTWIN_DEMO_SESSION_RATE_LIMIT", "3")
+    monkeypatch.setenv("FINTWIN_DEMO_SESSION_RATE_WINDOW_S", "60")
+    monkeypatch.setenv("FINTWIN_TRUST_PROXY_HEADERS", "1")
+    api = client(tmp_path)
+
+    # Three requests from the same forwarded client (simulating a proxy that
+    # itself set this header) exhaust that client's bucket...
+    same_client = [
+        api.post(
+            "/demo/session",
+            headers={"X-Forwarded-For": "203.0.113.9, 10.0.0.1"},
+        ).status_code
+        for _ in range(4)
+    ]
+    assert same_client[:3] == [200, 200, 200]
+    assert same_client[3] == 429
+
+    # ...while a different forwarded client (still behind the same raw
+    # socket IP, as all TestClient requests are) is not blocked, proving the
+    # limiter is keying on the forwarded value, not the raw socket IP.
+    other_client = api.post(
+        "/demo/session", headers={"X-Forwarded-For": "203.0.113.42"}
+    )
+    assert other_client.status_code == 200
 
 
 # --- old direct-write route is gone (B04.3) --------------------------------
@@ -865,6 +999,240 @@ def test_plan_draft_preview_is_rederived_from_the_stored_scenario(tmp_path):
     assert draft["preview"]["result"] == scenario["result"]
 
 
+def _single_goal_optimization_scenario(
+    api,
+    headers,
+    *,
+    horizon="2027-01-01",
+    balance_vnd=50_000_000,
+    reserve_vnd=10_000_000,
+    goal_overrides=None,
+):
+    profile = api.get("/profile", headers=headers).json()
+    goal = {
+        "name": "plan draft forecast gate fixture",
+        "target_vnd": 30_000_000,
+        "funded_vnd": 0,
+        "deadline": horizon,
+        "priority": 1,
+        "hard_deadline": False,
+    }
+    goal.update(goal_overrides or {})
+    setup = api.post(
+        "/profile/drafts",
+        headers=headers,
+        json=profile_draft_body(
+            profile,
+            balance_vnd=balance_vnd,
+            reserve_vnd=reserve_vnd,
+            items=[],
+            goals=[goal],
+        ),
+    )
+    assert setup.status_code == 200
+    api.post(
+        f"/profile/drafts/{setup.json()['draft_id']}/confirm",
+        headers=headers | {"Idempotency-Key": f"forecast-gate-setup-{horizon}"},
+    )
+    profile = api.get("/profile", headers=headers).json()
+    optimization = api.post(
+        "/tools/optimize-goals", headers=headers, json={"horizon_date": horizon}
+    )
+    assert optimization.status_code == 200
+    return profile, optimization.json()
+
+
+def test_plan_draft_risk_checks_optimization_without_optional_forecast_month(tmp_path):
+    """The actual draft path must calculate forecast risk even when the
+    optimization tool caller omitted its optional forecast month."""
+    api = client(tmp_path)
+    data, headers = session(api)
+    _set_ledger_monthly_totals(
+        tmp_path, data["session_id"], [20_000_000] * 12, [5_000_000] * 12
+    )
+    profile, optimization = _single_goal_optimization_scenario(api, headers)
+    assert "forecast_risk_checked" not in optimization["result"]
+    assert "forecast_month_start" not in optimization["assumptions"]
+
+    draft = api.post(
+        "/plans/drafts",
+        headers=headers,
+        json=plan_draft_body(optimization, profile),
+    )
+    assert draft.status_code == 200
+    checked_result = draft.json()["preview"]["result"]
+    assert checked_result["forecast_risk_checked"] is True
+    assert checked_result["forecast_stress_breach"] is False
+    assert checked_result["forecast_month_start"] == "2026-12-01"
+    assert checked_result["allocation"] == optimization["result"]["allocation"]
+    assert plan_draft_count(tmp_path, data["session_id"]) == 1
+
+
+def test_plan_draft_does_not_insert_if_profile_version_moves_during_forecast_check(
+    tmp_path, monkeypatch
+):
+    api = client(tmp_path)
+    data, headers = session(api)
+    profile, optimization = _single_goal_optimization_scenario(api, headers)
+    original_builder = app_module._build_monthly_forecast
+
+    def move_profile_version(connection, session_id, snapshot):
+        result = original_builder(connection, session_id, snapshot)
+        connection.execute(
+            update(sessions_table)
+            .where(sessions_table.c.id == session_id)
+            .values(version=sessions_table.c.version + 1)
+        )
+        connection.commit()
+        return result
+
+    monkeypatch.setattr(app_module, "_build_monthly_forecast", move_profile_version)
+    draft = api.post(
+        "/plans/drafts",
+        headers=headers,
+        json=plan_draft_body(optimization, profile),
+    )
+    assert draft.status_code == 409
+    assert "changed during draft validation" in draft.json()["detail"]
+    assert plan_draft_count(tmp_path, data["session_id"]) == 0
+
+
+def test_plan_draft_rejects_optimization_scenario_when_forecast_stress_breaches(tmp_path):
+    api = client(tmp_path)
+    data, headers = session(api)
+    incomes = [20_000_000] * 12
+    expenses = [18_000_000] * 9 + [500_000_000] * 3
+    _set_ledger_monthly_totals(tmp_path, data["session_id"], incomes, expenses)
+    profile = api.get("/profile", headers=headers).json()
+    optimization = api.post(
+        "/tools/optimize-goals", headers=headers, json={"horizon_date": "2027-11-28"}
+    ).json()
+    assert optimization["result"]["feasible"] is True
+    assert "forecast_risk_checked" not in optimization["result"]
+
+    draft = api.post(
+        "/plans/drafts",
+        headers=headers,
+        json=plan_draft_body(optimization, profile),
+    )
+    assert draft.status_code == 409
+    assert "forecast reserve stress" in draft.json()["detail"]
+    assert plan_draft_count(tmp_path, data["session_id"]) == 0
+
+
+def test_plan_draft_rechecks_integer_goal_allocation_on_forecast_stress_path(tmp_path):
+    """The stress month itself passes the reserve floor, but applying the
+    stored integer goal allocation at its later deadline would breach it."""
+    api = client(tmp_path)
+    data, headers = session(api)
+    _set_ledger_monthly_totals(
+        tmp_path, data["session_id"], [20_000_000] * 12, [58_000_000] * 12
+    )
+    profile, optimization = _single_goal_optimization_scenario(
+        api, headers, balance_vnd=70_000_000
+    )
+    assert optimization["result"]["allocation"] == {
+        profile["goals"][0]["id"]: 30_000_000
+    }
+
+    draft = api.post(
+        "/plans/drafts",
+        headers=headers,
+        json=plan_draft_body(optimization, profile),
+    )
+    assert draft.status_code == 409
+    assert "allocation would breach the reserve floor" in draft.json()["detail"]
+    assert plan_draft_count(tmp_path, data["session_id"]) == 0
+
+
+def test_plan_draft_rejects_optimization_horizon_that_ends_before_forecast_month(tmp_path):
+    api = client(tmp_path)
+    data, headers = session(api)
+    profile, optimization = _single_goal_optimization_scenario(
+        api,
+        headers,
+        horizon="2026-12-30",
+        balance_vnd=70_000_000,
+        goal_overrides={"target_vnd": 1_000_000},
+    )
+
+    draft = api.post(
+        "/plans/drafts",
+        headers=headers,
+        json=plan_draft_body(optimization, profile),
+    )
+    assert draft.status_code == 422
+    assert "full eligible month" in draft.json()["detail"]
+    assert plan_draft_count(tmp_path, data["session_id"]) == 0
+
+
+def test_plan_draft_fails_closed_when_optimization_forecast_is_unavailable(tmp_path):
+    api = client(tmp_path)
+    data, headers = session(api)
+    _shrink_ledger_history(tmp_path, data["session_id"], date(2026, 8, 1))
+    profile, optimization = _single_goal_optimization_scenario(api, headers)
+
+    draft = api.post(
+        "/plans/drafts",
+        headers=headers,
+        json=plan_draft_body(optimization, profile),
+    )
+    assert draft.status_code == 422
+    assert "forecast risk check is unavailable" in draft.json()["detail"]
+    assert plan_draft_count(tmp_path, data["session_id"]) == 0
+
+
+def test_plan_draft_rejects_mismatched_or_malformed_optimization_allocation(tmp_path):
+    api = client(tmp_path)
+    data, headers = session(api)
+    profile, optimization = _single_goal_optimization_scenario(api, headers)
+    engine = create_engine(_db_url(tmp_path))
+    result = optimization["result"]
+    goal_id = profile["goals"][0]["id"]
+    for invalid_allocation in (
+        None,
+        {},
+        {"unexpected-goal-id": 30_000_000},
+        {goal_id: 30_000_000.5},
+    ):
+        stored_result = dict(result)
+        stored_result["allocation"] = invalid_allocation
+        with engine.begin() as connection:
+            connection.execute(
+                update(scenarios)
+                .where(scenarios.c.id == optimization["scenario_id"])
+                .values(result_json=stored_result)
+            )
+        draft = api.post(
+            "/plans/drafts",
+            headers=headers,
+            json=plan_draft_body(optimization, profile),
+        )
+        assert draft.status_code == 409
+        assert plan_draft_count(tmp_path, data["session_id"]) == 0
+
+    mismatched_assumptions = dict(optimization["assumptions"])
+    mismatched_assumptions["forecast_month_start"] = "2026-11-01"
+    with engine.begin() as connection:
+        connection.execute(
+            update(scenarios)
+            .where(scenarios.c.id == optimization["scenario_id"])
+            .values(
+                assumptions_json=mismatched_assumptions,
+                result_json=result,
+            )
+        )
+    draft = api.post(
+        "/plans/drafts",
+        headers=headers,
+        json=plan_draft_body(optimization, profile),
+    )
+    assert draft.status_code == 409
+    assert "forecast month does not match" in draft.json()["detail"]
+    assert plan_draft_count(tmp_path, data["session_id"]) == 0
+    engine.dispose()
+
+
 # --- B07.3: POST /plans/{plan_id}/restore-drafts ----------------------------
 
 
@@ -1315,3 +1683,180 @@ def test_optimize_goals_unaffected_by_unrelated_profile_draft_history(tmp_path):
     assert body["result"]["feasible"] is True
     assert body["result"]["allocation"] == {goal_id: 30_000_000}
     assert body["result"]["unmet_goals"] == []
+
+
+# --- L6.1b: `forecast_month_start` wiring into `/tools/optimize-goals` -----
+
+
+def test_optimize_goals_route_without_forecast_month_start_matches_pre_l61b_behavior(tmp_path):
+    """L6.1b additive field proof: omitting `forecast_month_start` (the
+    default) and explicitly sending it as `null` must both reproduce the
+    exact route output from before this field existed -- the same
+    `optimizer.optimize_goals()` call with `forecast_risk=None`, same
+    discipline as
+    `test_optimize_goals_route_matches_direct_call_with_no_hint_for_fresh_session`'s
+    own direct-call comparison, applied to this specific new field."""
+    api = client(tmp_path)
+    _, headers = session(api)
+    horizon = "2027-11-28"  # the demo fixture goal's own deadline (seed.py)
+
+    omitted = api.post(
+        "/tools/optimize-goals", headers=headers, json={"horizon_date": horizon}
+    ).json()
+    explicit_null = api.post(
+        "/tools/optimize-goals",
+        headers=headers,
+        json={"horizon_date": horizon, "forecast_month_start": None},
+    ).json()
+
+    assert omitted["result"] == explicit_null["result"]
+    assert "forecast_risk_checked" not in omitted["result"]
+    assert "forecast_month_start" not in omitted["assumptions"]
+    assert "forecast_month_start" not in explicit_null["assumptions"]
+
+
+def test_optimize_goals_forecast_gate_fires_through_route_on_stress_breach(tmp_path):
+    """The gate must actually fire end to end through the HTTP route, not
+    just in `optimizer.py`'s own unit tests: a baseline (declared-cashflow)
+    allocation that is feasible gets forced to `feasible: False` once the
+    ledger-derived forecast for the nearest eligible future month shows a
+    reserve-floor breach, with the pre-gate value preserved under
+    `baseline_feasible` and the transparency fields documented in
+    docs/api-contract.md's L6.1b section all present.
+
+    Round 3 resolution: `forecast_month_start` must now equal the first
+    full calendar month strictly after the session's `as_of` (here,
+    "2026-12-01" for a session created "today", 2026-11-29) -- not
+    `forecast_ledger()`'s own `forecast_month` (round 2's requirement,
+    which deadlocked against `compare_monthly_forecast_risk()`'s own
+    future-month rule; see docs/api-contract.md's L6.1b section). The
+    ledger's median-of-last-3-complete-months figures are applied to that
+    eligible month as a typical-month magnitude, not a month-specific
+    prediction."""
+    api = client(tmp_path)
+    data, headers = session(api)
+    # Deterministically force forecast_ledger()'s median-of-last-3-months
+    # baseline to predict a catastrophic expense -- the planned/declared
+    # cashflow (what the baseline check above uses) is untouched.
+    incomes = [20_000_000] * 12
+    expenses = [18_000_000] * 9 + [500_000_000] * 3
+    _set_ledger_monthly_totals(tmp_path, data["session_id"], incomes, expenses)
+
+    resp = api.post(
+        "/tools/optimize-goals",
+        headers=headers,
+        json={"horizon_date": "2027-11-28", "forecast_month_start": "2026-12-01"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    result = body["result"]
+    assert result["baseline_feasible"] is True
+    assert result["feasible"] is False
+    assert result["forecast_risk_checked"] is True
+    assert result["forecast_stress_breach"] is True
+    assert result["forecast_basis_calibrated"] is False
+    assert result["forecast_risk_source"] == "synthetic_ledger"
+    assert result["forecast_risk_basis"] == "synthetic"
+    assert result["forecast_risk_seed_version"] == "demo-ledger-v2"
+    assert result["forecast_month_start"] == "2026-12-01"
+    assert body["assumptions"]["forecast_month_start"] == "2026-12-01"
+
+
+def test_optimize_goals_forecast_gate_does_not_fire_without_stress_breach(tmp_path):
+    """Same wiring, but the ledger-derived forecast for the eligible month
+    does not breach the reserve floor: `forecast_risk_checked` is still
+    reported (the gate ran), but `feasible` is left exactly as the baseline
+    computed it -- no downgrade when there is nothing to downgrade for."""
+    api = client(tmp_path)
+    data, headers = session(api)
+    incomes = [20_000_000] * 12
+    expenses = [5_000_000] * 12
+    _set_ledger_monthly_totals(tmp_path, data["session_id"], incomes, expenses)
+
+    resp = api.post(
+        "/tools/optimize-goals",
+        headers=headers,
+        json={"horizon_date": "2027-11-28", "forecast_month_start": "2026-12-01"},
+    )
+    assert resp.status_code == 200
+    result = resp.json()["result"]
+    assert result["forecast_risk_checked"] is True
+    assert result["forecast_stress_breach"] is False
+    assert result["baseline_feasible"] is True
+    assert result["feasible"] is True
+
+
+def test_optimize_goals_forecast_month_start_with_insufficient_ledger_history_returns_422(
+    tmp_path,
+):
+    """Backend/data UX decision for `ledger_forecast.InsufficientLedgerHistoryError`
+    (recorded in docs/api-contract.md's L6.1b section): the route returns 422
+    rather than silently skipping the gate, because `forecast_month_start` is
+    an explicit request to risk-check a month and a result that cannot
+    actually be risk-checked must never be reported as `feasible` anyway."""
+    api = client(tmp_path)
+    data, headers = session(api)
+    _shrink_ledger_history(tmp_path, data["session_id"], date(2026, 8, 1))
+
+    resp = api.post(
+        "/tools/optimize-goals",
+        headers=headers,
+        json={"horizon_date": "2027-11-28", "forecast_month_start": "2026-12-01"},
+    )
+    assert resp.status_code == 422
+
+
+def test_optimize_goals_forecast_month_start_mismatch_returns_422(tmp_path):
+    """Round 3 resolution: the route now requires `forecast_month_start` to
+    equal the nearest eligible future month (the first full calendar month
+    strictly after the session's `as_of` -- "2026-12-01" for a session
+    created "today", 2026-11-29), not `forecast_ledger()`'s own
+    `forecast_month` (round 2's requirement, which deadlocked -- see
+    docs/api-contract.md's L6.1b section). A caller naming any other month,
+    including the old round-2 "predicted month" framing ("2026-11-01"),
+    must get a distinct 422 naming the correct eligible month, not a
+    silently relabeled result that claims a risk check for a month whose
+    numbers were never actually computed for it (AGENTS.md: never let a
+    result claim more than was verified)."""
+    api = client(tmp_path)
+    data, headers = session(api)
+    incomes = [20_000_000] * 12
+    expenses = [5_000_000] * 12
+    _set_ledger_monthly_totals(tmp_path, data["session_id"], incomes, expenses)
+
+    resp = api.post(
+        "/tools/optimize-goals",
+        headers=headers,
+        json={"horizon_date": "2027-11-28", "forecast_month_start": "2026-11-01"},
+    )
+    assert resp.status_code == 422
+    detail = resp.json()["detail"]
+    assert "2026-12" in detail
+    assert "insufficient" not in detail.lower()
+
+
+def test_optimize_goals_forecast_gate_is_session_isolated(tmp_path):
+    """A stress-forcing ledger mutation on one session must never affect a
+    second session's own optimize-goals result, whether or not the second
+    call even opts into the forecast gate."""
+    api = client(tmp_path)
+    stressed, stressed_headers = session(api)
+    _safe, safe_headers = session(api)
+
+    incomes = [20_000_000] * 12
+    expenses = [18_000_000] * 9 + [500_000_000] * 3
+    _set_ledger_monthly_totals(tmp_path, stressed["session_id"], incomes, expenses)
+
+    stressed_resp = api.post(
+        "/tools/optimize-goals",
+        headers=stressed_headers,
+        json={"horizon_date": "2027-11-28", "forecast_month_start": "2026-12-01"},
+    ).json()
+    safe_resp = api.post(
+        "/tools/optimize-goals", headers=safe_headers, json={"horizon_date": "2027-11-28"}
+    ).json()
+
+    assert stressed_resp["result"]["feasible"] is False
+    assert stressed_resp["result"]["forecast_stress_breach"] is True
+    assert "forecast_risk_checked" not in safe_resp["result"]
+    assert safe_resp["result"]["feasible"] is True

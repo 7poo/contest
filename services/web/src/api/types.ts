@@ -28,6 +28,58 @@ export interface Session {
   version: number;
   /** Bearer token, returned once by POST /demo/session. Never logged. */
   token: string;
+  /** Synthetic fixture selected at session creation. Optional for older stored sessions. */
+  profile_id?: string;
+  basis?: "synthetic";
+  history_start?: IsoDate | null;
+  history_end?: IsoDate | null;
+  transaction_count?: number;
+}
+
+export interface DemoProfileOption {
+  profile_id: string;
+  label: string;
+  description: string;
+  basis: "synthetic";
+}
+
+export interface DemoProfilesResponse {
+  profiles: DemoProfileOption[];
+  basis: "synthetic";
+}
+
+export interface DemoLedgerTransaction {
+  transaction_date: IsoDate;
+  direction: "income" | "expense";
+  amount_vnd: number;
+  category: string;
+  label: string;
+}
+
+export interface DemoLedgerMonth {
+  month: string;
+  income_vnd: number;
+  expense_vnd: number;
+  net_cashflow_vnd: number;
+  closing_balance_vnd: number;
+}
+
+export interface DemoLedgerHistory {
+  dataset: {
+    profile_id: string;
+    basis: "synthetic";
+    seed_version: string;
+    history_start: IsoDate;
+    history_end: IsoDate;
+    as_of: IsoDate;
+    opening_balance_vnd: number;
+    seed_snapshot_id: string;
+    seed_snapshot_balance_vnd: number;
+    transaction_count: number;
+    reconciles_to_seed_snapshot: boolean;
+  };
+  monthly: DemoLedgerMonth[];
+  transactions: DemoLedgerTransaction[];
 }
 
 // ---------------------------------------------------------------------------
@@ -354,6 +406,7 @@ export interface RealtimeSessionResponse {
 
 export interface AgentTurnRequest {
   input_text: string;
+  snapshot_id: string;
 }
 
 export interface UiEventEnvelope {
@@ -367,7 +420,10 @@ export interface UiEventEnvelope {
 }
 
 export interface AgentTurnResponse {
+  schema_version: 1;
+  session_id: string;
   turn_id: number;
+  snapshot_id: string;
   assistant_text: string;
   events: UiEventEnvelope[];
 }

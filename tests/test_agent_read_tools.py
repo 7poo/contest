@@ -1,0 +1,210 @@
+"""Provider-neutral, read-only adapter tools backed by authenticated context."""
+
+from datetime import UTC, date, datetime
+
+import pytest
+from fintwin.agent.read_tools import (
+    InvalidReadToolArguments,
+    ReadToolRegistry,
+    StaleReadSnapshot,
+    UnknownReadToolError,
+    bind_authenticated_read_context,
+)
+from fintwin.db_schema import financial_snapshots, metadata, sessions
+from fintwin.seed import SEED_VERSION, seed_demo_session
+from sqlalchemy import create_engine, update
+
+
+def _seeded_engine(tmp_path, *profiles):
+    engine = create_engine(f"sqlite+pysqlite:///{tmp_path / 'read-tools.db'}")
+    metadata.create_all(engine)
+    snapshots = {}
+    with engine.begin() as connection:
+        for profile in profiles:
+            session_id = f"read-tools-{profile}"
+            snapshot_id = f"snapshot-{profile}"
+            seeded = seed_demo_session(
+                connection,
+                session_id=session_id,
+                snapshot_id=snapshot_id,
+                profile_id=profile,
+            )
+            snapshots[session_id] = seeded.snapshot_id
+    return engine, snapshots
+
+
+def _registry(connection, session_id, snapshot_id):
+    context = bind_authenticated_read_context(
+        connection,
+        authenticated_session_id=session_id,
+        expected_snapshot_id=snapshot_id,
+    )
+    return ReadToolRegistry(context)
+
+
+def test_profile_tool_returns_only_minimal_snapshot_fields_and_optional_goals(tmp_path):
+    engine, snapshots = _seeded_engine(tmp_path, "standard")
+    session_id = "read-tools-standard"
+    with engine.connect() as connection:
+        registry = _registry(connection, session_id, snapshots[session_id])
+        profile = registry.execute(ReadToolRegistry.PROFILE, {})
+
+    assert profile.snapshot_id == snapshots[session_id]
+    assert profile.as_of == date(2026, 11, 28)
+    assert profile.balance_vnd == 35_000_000
+    assert profile.reserve_vnd == 15_000_000
+    assert not hasattr(profile, "items")
+    assert not hasattr(profile, "session_id")
+    assert not hasattr(profile, "goals")
+
+
+def test_metric_tool_requires_explicit_source_and_returns_aggregate_provenance(tmp_path):
+    engine, snapshots = _seeded_engine(tmp_path, "standard")
+    session_id = "read-tools-standard"
+    period = "2026-10-01:2026-10-31"
+    with engine.connect() as connection:
+        registry = _registry(connection, session_id, snapshots[session_id])
+        result = registry.execute(
+            ReadToolRegistry.METRIC,
+            {
+                "metric": "actual_expense",
+                "source": "ledger",
+                "period": period,
+            },
+        )
+        with pytest.raises(InvalidReadToolArguments):
+            registry.execute(
+                ReadToolRegistry.METRIC,
+                {"metric": "actual_expense", "period": period},
+            )
+
+    assert result.snapshot_id == snapshots[session_id]
+    assert result.metric == "actual_expense"
+    assert result.value == 18_000_000
+    assert type(result.value) is int
+    assert result.source == "ledger"
+    assert result.basis == "synthetic"
+    assert result.seed_version == SEED_VERSION
+    assert not hasattr(result, "session_id")
+    assert not hasattr(result, "transactions")
+
+
+def test_metric_session_is_bound_and_ledger_results_do_not_mix_sessions(tmp_path):
+    engine, snapshots = _seeded_engine(tmp_path, "standard", "tight_budget")
+    standard_session = "read-tools-standard"
+    tight_session = "read-tools-tight_budget"
+    period = "2026-10-01:2026-10-31"
+    with engine.connect() as connection:
+        registry = _registry(connection, standard_session, snapshots[standard_session])
+        standard = registry.execute(
+            ReadToolRegistry.METRIC,
+            {"metric": "actual_expense", "source": "ledger", "period": period},
+        )
+        with pytest.raises(InvalidReadToolArguments):
+            registry.execute(
+                ReadToolRegistry.METRIC,
+                {
+                    "metric": "actual_expense",
+                    "source": "ledger",
+                    "period": period,
+                    "session_id": tight_session,
+                },
+            )
+
+        tight = _registry(connection, tight_session, snapshots[tight_session]).execute(
+            ReadToolRegistry.METRIC,
+            {"metric": "actual_expense", "source": "ledger", "period": period},
+        )
+
+    assert standard.value == 18_000_000
+    assert tight.value == 11_000_000
+    assert standard.value != tight.value
+
+
+def test_monthly_forecast_is_compact_and_carries_synthetic_provenance(tmp_path):
+    engine, snapshots = _seeded_engine(tmp_path, "standard")
+    session_id = "read-tools-standard"
+    with engine.connect() as connection:
+        registry = _registry(connection, session_id, snapshots[session_id])
+        forecast = registry.execute(ReadToolRegistry.MONTHLY_FORECAST, {})
+
+    assert forecast.snapshot_id == snapshots[session_id]
+    assert forecast.forecast_month == "2026-11"
+    assert forecast.predicted_net_vnd == (
+        forecast.predicted_income_vnd - forecast.predicted_expense_vnd
+    )
+    assert all(
+        type(amount) is int
+        for amount in (
+            forecast.predicted_income_vnd,
+            forecast.predicted_expense_vnd,
+            forecast.predicted_net_vnd,
+        )
+    )
+    assert forecast.provenance.source == "ledger"
+    assert forecast.provenance.basis == "synthetic"
+    assert forecast.provenance.seed_version == SEED_VERSION
+    assert forecast.provenance.ledger_snapshot_id == snapshots[session_id]
+    assert forecast.provenance.method == "median_last_3_complete_months"
+    assert forecast.provenance.training_months == ("2026-08", "2026-09", "2026-10")
+    assert forecast.provenance.history_cutoff_date == date(2026, 10, 31)
+    assert not hasattr(forecast, "backtest")
+    assert not hasattr(forecast, "transactions")
+
+
+def test_tool_schemas_reject_ids_extra_fields_and_write_tools(tmp_path):
+    engine, snapshots = _seeded_engine(tmp_path, "standard")
+    session_id = "read-tools-standard"
+    with engine.connect() as connection:
+        registry = _registry(connection, session_id, snapshots[session_id])
+        assert registry.tool_names == (
+            ReadToolRegistry.PROFILE,
+            ReadToolRegistry.METRIC,
+            ReadToolRegistry.MONTHLY_FORECAST,
+        )
+        with pytest.raises(InvalidReadToolArguments):
+            registry.execute(
+                ReadToolRegistry.PROFILE,
+                {"snapshot_id": snapshots[session_id]},
+            )
+        with pytest.raises(InvalidReadToolArguments):
+            registry.execute(ReadToolRegistry.PROFILE, {"include_goals": True})
+        with pytest.raises(InvalidReadToolArguments):
+            registry.execute(ReadToolRegistry.MONTHLY_FORECAST, {"period": "current_month"})
+        with pytest.raises(UnknownReadToolError):
+            registry.execute("plan.confirm", {})
+        with pytest.raises(UnknownReadToolError):
+            registry.execute("ledger.read_raw", {})
+
+
+def test_stale_context_is_rejected_at_bind_and_again_at_execution(tmp_path):
+    engine, snapshots = _seeded_engine(tmp_path, "standard")
+    session_id = "read-tools-standard"
+    with engine.begin() as connection:
+        with pytest.raises(StaleReadSnapshot):
+            bind_authenticated_read_context(
+                connection,
+                authenticated_session_id=session_id,
+                expected_snapshot_id="client-supplied-stale-snapshot",
+            )
+
+        registry = _registry(connection, session_id, snapshots[session_id])
+        now = datetime.now(UTC)
+        connection.execute(
+            financial_snapshots.insert().values(
+                id="new-current-snapshot",
+                session_id=session_id,
+                version=2,
+                as_of_date=date(2026, 11, 29),
+                balance_vnd=1_000_000,
+                reserve_vnd=0,
+                created_at=now,
+            )
+        )
+        connection.execute(
+            update(sessions)
+            .where(sessions.c.id == session_id)
+            .values(current_snapshot_id="new-current-snapshot", version=2)
+        )
+        with pytest.raises(StaleReadSnapshot):
+            registry.execute(ReadToolRegistry.PROFILE, {})

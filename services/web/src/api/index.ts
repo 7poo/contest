@@ -28,6 +28,8 @@ import * as realtime from "./realtime";
 
 export const api = {
   createSession: session.createDemoSession,
+  getDemoProfiles: session.getDemoProfiles,
+  getDemoLedgerHistory: session.getDemoLedgerHistory,
   getHealth: session.getHealth,
   getReadyz: session.getReadyz,
 

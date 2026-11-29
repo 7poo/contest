@@ -30,8 +30,17 @@ export default function CashflowPanel({ payload }: CashflowPanelProps) {
   }
   return (
     <div className="workspace-cashflow-panel">
-      {payload.summary && <FinancialSummaryCard snapshotId={payload.snapshot_id} reserveVnd={payload.reserve_vnd} summary={payload.summary} />}
-      {payload.scenario && <ScenarioSummaryCard snapshotId={payload.snapshot_id} scenario={payload.scenario} />}
+      {payload.source === "financial_summary" && (
+        <FinancialSummaryCard
+          snapshotId={payload.snapshot_id}
+          reserveVnd={payload.reserve_vnd}
+          horizonDate={payload.horizon_date}
+          summary={payload.summary}
+        />
+      )}
+      {payload.source === "simulate_purchase" && (
+        <ScenarioSummaryCard snapshotId={payload.snapshot_id} scenario={payload.scenario} />
+      )}
       <CashflowChart snapshotId={payload.snapshot_id} reserveVnd={payload.reserve_vnd} series={payload.series} />
     </div>
   );

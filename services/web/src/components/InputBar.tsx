@@ -6,6 +6,16 @@ interface InputBarProps {
   busy: boolean;
   disabled: boolean;
   onSubmitText: (text: string) => void;
+  /**
+   * Mic-button path (F07 wiring): called with whatever is currently typed
+   * (may be empty) and the real mic-permission outcome from
+   * `voice.tapMic()`. The caller (state/chat.ts's `askViaMic`) runs it
+   * through `selectVoiceAdapter()` — today that always falls back to text,
+   * honestly reported via `voiceFallbackNotice`.
+   */
+  onSubmitViaMic: (text: string, micPermission: Awaited<ReturnType<MicDemoController["tapMic"]>>) => void;
+  /** Honest "voice fell back to text" status line; null when there is nothing to report. */
+  voiceFallbackNotice: string | null;
 }
 
 const STATE_LABEL: Record<string, string> = {
@@ -16,20 +26,37 @@ const STATE_LABEL: Record<string, string> = {
 };
 
 /**
- * Fixed text/mic input bar (F02.3). Mic recognition itself is not wired yet
- * (F07); the "Dữ liệu demo" label makes that explicit so it isn't mistaken
- * for a finished voice pipeline. Mic and send buttons meet the >=44x44px tap
- * target floor (F02.4).
+ * Fixed text/mic input bar (F02.3). There is still no speech-to-text in this
+ * repo (F07.1/F07.2 remain open — see docs/release-plan-fe.md and
+ * src/voice/providerAdapter.ts): pressing mic requests the real browser mic
+ * permission, then always routes through `selectVoiceAdapter()`'s text
+ * fallback (`onSubmitViaMic`), honestly reported via `voiceFallbackNotice`
+ * rather than pretending voice was understood. The "Dữ liệu demo" label
+ * keeps that explicit. Mic and send buttons meet the >=44x44px tap target
+ * floor (F02.4).
  */
-export default function InputBar({ voice, busy, disabled, onSubmitText }: InputBarProps) {
+export default function InputBar({
+  voice,
+  busy,
+  disabled,
+  onSubmitText,
+  onSubmitViaMic,
+  voiceFallbackNotice,
+}: InputBarProps) {
   const [text, setText] = useState("");
   const inputId = useId();
   const statusId = useId();
 
   function submit() {
-    if (!text.trim() || disabled || busy) return;
+    if (!text.trim() || disabled) return;
     onSubmitText(text);
     setText("");
+  }
+
+  function handleMicPress() {
+    const typed = text;
+    void voice.tapMic().then((micPermission) => onSubmitViaMic(typed, micPermission));
+    if (typed.trim()) setText("");
   }
 
   const micLabel =
@@ -52,6 +79,7 @@ export default function InputBar({ voice, busy, disabled, onSubmitText }: InputB
           placeholder={disabled ? "Đang kết nối…" : "Hỏi về tài chính của bạn…"}
           value={text}
           disabled={disabled}
+          maxLength={2000}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter") submit();
@@ -72,18 +100,19 @@ export default function InputBar({ voice, busy, disabled, onSubmitText }: InputB
           className={"icon-button mic-button mic-button--" + voice.voiceState}
           aria-label={micLabel}
           disabled={disabled || voice.muted}
-          onClick={() => void voice.tapMic()}
+          onClick={handleMicPress}
         >
           🎙️
         </button>
-        <button type="button" disabled={disabled || busy || !text.trim()} aria-busy={busy} onClick={submit}>
-          Gửi
+        <button type="button" disabled={disabled || !text.trim()} aria-busy={busy} onClick={submit}>
+          {busy ? "Ngắt và gửi" : "Gửi"}
         </button>
       </div>
       <p id={statusId} className="voice-status" role="status">
         {STATE_LABEL[voice.voiceState]}
-        {voice.permission === "denied" && " · Trình duyệt từ chối quyền dùng mic — hãy dùng ô nhập văn bản."}
-        {voice.permission === "unavailable" && " · Thiết bị này không hỗ trợ mic — hãy dùng ô nhập văn bản."}
+        {voice.permission === "denied" && !voiceFallbackNotice && " · Trình duyệt từ chối quyền dùng mic — hãy dùng ô nhập văn bản."}
+        {voice.permission === "unavailable" && !voiceFallbackNotice && " · Thiết bị này không hỗ trợ mic — hãy dùng ô nhập văn bản."}
+        {voiceFallbackNotice && ` · ${voiceFallbackNotice}`}
       </p>
     </div>
   );

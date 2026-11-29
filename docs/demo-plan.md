@@ -1,5 +1,7 @@
 # Kế hoạch demo "wow" — FinTwin Live (chia track song song, chi tiết đến mức code)
 
+Các bước trong tài liệu này là kịch bản QA/API và acceptance cho agent tương lai, không phải danh sách nút cần đưa lên màn sản phẩm. UI không hiển thị profile, ledger hay manual F04 test controls. Agent/provider chưa được nối nên chưa thể coi kịch bản hội thoại là E2E đã chạy.
+
 > Bản này là kịch bản demo tham khảo được viết trước khi chốt kế hoạch release. Danh sách việc từ Step 1 đến release, stack, DB và điều kiện nghiệm thu mới nằm ở [`release-plan-be.md`](release-plan-be.md), [`release-plan-fe.md`](release-plan-fe.md), [`release-plan-ai.md`](release-plan-ai.md); giao diện dự kiến ở [`api-contract.md`](api-contract.md). Khi có xung đột, dùng contract và ba kế hoạch mới. Đặc biệt **không tự điền phí trả góp chưa được người dùng xác nhận**, và không dùng `PATCH /profile` để bypass draft/confirm khi phát hành.
 
 Hôm nay 28/11/2026, hạn nộp 23:59:59 ngày 03/12/2026. Mỗi việc dưới đây có 3 phần cố định: **Làm gì / File** (chính xác sửa gì, ở đâu), và **DoD** (Definition of Done — một lệnh hoặc hành động cụ thể, và kết quả cụ thể coi là đạt). Không có mục nào chỉ ghi "làm cho giống MoMo" hay "nối API" chung chung nữa.
@@ -164,7 +166,9 @@ fetch(`${API}/plans/${draftId}/confirm`, {
 **Làm gì:** Dựng kết nối WebRTC/realtime tối thiểu bằng key tạm (sandbox/dev key cá nhân, chưa cần B2), chạy VAD mặc định của provider.
 **DoD:** nói "xin chào" bằng tiếng Việt, nhận được phản hồi thoại tiếng Việt; ghi lại số giây từ lúc dứt câu đến lúc có audio đầu tiên (không cần đạt mốc, chỉ cần đo và ghi số thật vào `evals/voice-results.csv`).
 
-### A2 — Khai báo tool cho model (đúng 3 tool, không hơn)
+### A2 — Tool schema minh họa (allowlist hiện hành nằm ở release-plan-ai)
+
+JSON dưới đây là bản phác thảo cũ và chưa đủ bộ tool hiện tại. Khi làm agent, dùng allowlist 6 tool trong `docs/release-plan-ai.md` A03, gồm `get_financial_profile` không có tham số; backend tự suy session từ bearer, không cho model truyền profile/session ID.
 ```json
 [
   {

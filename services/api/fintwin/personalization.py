@@ -1,7 +1,7 @@
 """Personalization (IL04 -- see docs/release-plan-intelligence.md's "IL04 --
 Personalization tối thiểu" and docs/architecture-intelligence-layers.md §6,
-L5). Turns a session's own committed/cancelled plan-draft history into an
-optional `priority_hint` for `optimizer.optimize_goals()`.
+L5). Turns a session's own confirmed plan history into an optional
+`priority_hint` for `optimizer.optimize_goals()`.
 
 Hard boundary, identical to every other layer in AGENTS.md's invariants and
 spelled out again specifically for L5 in architecture-intelligence-layers.md
@@ -20,9 +20,11 @@ Behavioral signal used, and why (a judgment call -- the task spec
 deliberately leaves the exact signal definition open; flagged again in this
 slice's HANDOFF.md entry):
 
-- The only committed/cancelled history available without a schema change is
-  the `drafts` table (`kind IN ('profile', 'plan', 'restore')`, `status IN
-  ('pending', 'committed', 'expired')`). A `kind='plan'` draft's
+- The v1.1 signal is a committed plan/restore draft that has its existing
+  plan row and idempotency receipt. `confirm_plan()` creates these together
+  and flips the draft to `committed` in the same transaction. Pending or
+  expired drafts, and rows without that committed lifecycle, are not
+  preference evidence. A `kind='plan'` draft's
   `result_json` is a *verbatim copy* of the originating scenario's own
   `result` at draft-creation time (see `app.py`'s `POST /plans/drafts` and
   `docs/codemap.md`'s note on this) -- `drafts` has no `scenario_id` column,
@@ -63,18 +65,12 @@ slice's HANDOFF.md entry):
   architecture-intelligence-layers.md §6's own example framing almost
   verbatim ("một session hay chọn an toàn quỹ dự phòng" vs. "một session
   hay chọn trải nghiệm/mua ngay").
-- Per docs/release-plan-intelligence.md's IL04.1 ("đếm bao nhiêu lần ...
-  được xác nhận, bao nhiêu lần ... bị huỷ (status != 'committed')"),
-  confirmed (`status == 'committed'`) and not-confirmed (`status !=
-  'committed'`, i.e. still `'pending'` or already `'expired'` at read time)
-  both count, in opposite directions for the same style: confirming a
-  style is full evidence *for* its polarity; not confirming it is treated
-  as weaker (half-weight) evidence *against* that polarity -- declining a
-  `cash`-purchase draft is itself a mild safety-leaning signal, not a
-  neutral non-event. A currently-`pending` draft is a snapshot-in-time read
-  (deterministic given the DB state at query time, per this module's own
-  determinism requirement -- it does not wait to see what the draft
-  eventually becomes).
+- A cold-start session has no learned goal hints (`{}`), which preserves
+  the optimizer's original priority weights exactly. Only `committed`
+  decisions contribute; pending/expired drafts are neutral. Entries carry
+  the existing `draft_id` and `plan_id`; repeated receipt/draft rows with
+  either same ID are counted once, so a confirm replay cannot amplify a
+  preference.
 """
 
 from __future__ import annotations
@@ -83,27 +79,16 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from sqlalchemy import Connection, Engine, select
+from sqlalchemy import Connection, Engine, and_, select
 
-from .db_schema import drafts
+from .db_schema import drafts, plans
 
 # --- tunable constants (documented, not magic) ------------------------------
 
-# A committed decision counts as full (+/-1.0) evidence for its own
-# style's polarity. A decision that was *not* committed (still pending, or
-# expired without ever being committed) counts as weaker evidence in the
-# OPPOSITE direction -- the user was offered that style and did not take
-# it -- at half the weight of an actual confirmation, since not confirming
-# is a noisier signal (could be unrelated -- ran out of time, snapshot went
-# stale -- not necessarily "I didn't want this style").
-_CANCELLED_WEIGHT = 0.5
-
-# Bounds the final per-goal hint value. Chosen relative to the optimizer's
-# own base weight range (`6 - priority` spans 1..5 for priority 1..5, see
-# optimizer.py): +/-3.0 is large enough to visibly re-order two goals that
-# were close in priority (the exact scenario tests/test_personalization.py
-# hand-verifies), without one session's history being able to swamp every
-# declared priority tier outright regardless of how long that history gets.
+# Bounds the final per-goal hint value. +/-3.0 is large enough to visibly
+# re-order soft goals that were close in priority without letting one
+# session's history swamp every declared tier. The optimizer does not apply
+# hints to its hard-deadline phase.
 _HINT_CLAMP = 3.0
 
 _SAFETY_STYLES = frozenset({"defer", "optimize"})
@@ -117,39 +102,67 @@ _PurchaseStyle = Literal["cash", "installment", "defer"]
 @dataclass(frozen=True)
 class DraftHistoryEntry:
     """One `drafts` row, already fetched -- the only shape
-    `compute_priority_hint` consumes. Deliberately tiny (three fields, not
-    the full ORM row) so a test can build one by hand with no database at
-    all, the same way `optimizer.py`'s own tests build a `GoalSpec` by hand
-    rather than going through a DB fixture."""
+    `compute_priority_hint` consumes. Deliberately tiny so tests can build
+    entries without a database. `draft_id`/`plan_id` are the existing
+    lifecycle IDs used to collapse duplicate receipt or draft rows; they
+    are optional only for small pure-function fixtures."""
 
     kind: DraftKind
     status: DraftStatus
     result: dict  # drafts.result_json, verbatim (not yet unwrapped for 'restore').
+    draft_id: str | None = None
+    plan_id: str | None = None
 
 
 def fetch_draft_history(
     engine_or_connection: Engine | Connection, *, session_id: str
 ) -> list[DraftHistoryEntry]:
-    """Read-only: every `drafts` row this session has ever created (any
-    kind/status), oldest first. No write, no new table, no new repository
-    function -- queries the same `drafts` table `app.py`/`repository.py`
-    already own, the same way `semantic/registry.py` (IL01) reads
-    `cashflow_items` directly via a bound `Engine | Connection` parameter
-    rather than adding a repository function for a read only that module
-    needs (same `isinstance(Connection)` dispatch, see `semantic/
-    registry.py`'s `query_metric`). Does not touch `plans`, `scenarios`, or
-    `audit_events` -- everything this module needs (kind, status,
-    result_json) already lives on `drafts` alone (see this module's
-    docstring and docs/codemap.md's `app.py`/`repository.py` sections)."""
+    """Read confirmed plan/restore drafts with their persisted plan rows,
+    oldest commit first. The join follows the existing atomic lifecycle:
+    `confirm_plan()` writes the plan, marks the draft committed, and stores
+    an idempotency receipt in one transaction. A replay returns the stored
+    receipt and does not create another plan; `draft_id`/`plan_id` therefore
+    identify a confirmation without querying receipt payloads. This is
+    read-only and uses no new table or repository API. Both joined tables
+    are filtered to the requested session."""
 
     def _run(connection: Connection) -> list[DraftHistoryEntry]:
         rows = connection.execute(
-            select(drafts.c.kind, drafts.c.status, drafts.c.result_json)
-            .where(drafts.c.session_id == session_id)
-            .order_by(drafts.c.created_at)
+            select(
+                drafts.c.id.label("draft_id"),
+                drafts.c.kind,
+                drafts.c.status,
+                drafts.c.result_json,
+                plans.c.id.label("plan_id"),
+            )
+            .select_from(
+                drafts.join(
+                    plans,
+                    and_(
+                        plans.c.session_id == drafts.c.session_id,
+                        plans.c.draft_id == drafts.c.id,
+                    ),
+                )
+            )
+            .where(
+                drafts.c.session_id == session_id,
+                plans.c.session_id == session_id,
+                drafts.c.kind.in_(("plan", "restore")),
+                drafts.c.status == "committed",
+            )
+            .order_by(plans.c.created_at, plans.c.id)
         ).all()
+        # `plans.draft_id` is unique, so the join yields at most one row for
+        # each confirmation. In-memory replay records are deduplicated by
+        # these IDs in `compute_priority_hint()`.
         return [
-            DraftHistoryEntry(kind=row.kind, status=row.status, result=row.result_json)
+            DraftHistoryEntry(
+                draft_id=row.draft_id,
+                plan_id=row.plan_id,
+                kind=row.kind,
+                status=row.status,
+                result=row.result_json,
+            )
             for row in rows
         ]
 
@@ -166,7 +179,6 @@ class _Decision:
     callers)."""
 
     style: Literal["cash", "installment", "defer", "optimize"]
-    committed: bool
     funded_goal_ids: tuple[str, ...] = ()
     unmet_goal_ids: tuple[str, ...] = ()
 
@@ -176,7 +188,10 @@ def _classify(entry: DraftHistoryEntry) -> _Decision | None:
     this module knows how to read (a `kind='profile'` draft, or any future
     scenario-result shape this module predates). Never guesses: an
     unrecognized shape is excluded from scoring, not mis-classified."""
-    if entry.kind == "profile":
+    if entry.kind == "profile" or entry.status != "committed":
+        return None
+
+    if not isinstance(entry.result, dict):
         return None
 
     result = entry.result
@@ -185,15 +200,18 @@ def _classify(entry: DraftHistoryEntry) -> _Decision | None:
         # {"result": ..., "previous_plan_id": ...} -- see
         # repository.confirm_plan's docstring.
         result = result.get("result", {})
-
-    committed = entry.status == "committed"
+        if not isinstance(result, dict):
+            return None
 
     payment_type = result.get("payment_type")
     if payment_type in ("cash", "installment", "defer"):
-        return _Decision(style=payment_type, committed=committed)
+        return _Decision(style=payment_type)
 
     allocation = result.get("allocation")
-    if isinstance(allocation, dict):
+    if isinstance(allocation, dict) and all(
+        isinstance(goal_id, str) and isinstance(amount, (int, float))
+        for goal_id, amount in allocation.items()
+    ):
         funded = tuple(
             sorted(goal_id for goal_id, amount in allocation.items() if amount > 0)
         )
@@ -205,7 +223,7 @@ def _classify(entry: DraftHistoryEntry) -> _Decision | None:
             )
         )
         return _Decision(
-            style="optimize", committed=committed, funded_goal_ids=funded, unmet_goal_ids=unmet
+            style="optimize", funded_goal_ids=funded, unmet_goal_ids=unmet
         )
 
     return None
@@ -216,15 +234,17 @@ def compute_priority_hint(history: Sequence[DraftHistoryEntry]) -> dict[str, flo
     `history` sequence always produces the same `dict` (no randomness, no
     clock) -- see this module's docstring for the behavioral signal.
 
+    Only confirmed (`status == 'committed'`) decisions are considered.
+    Repeated records with the same `draft_id` or `plan_id` are one event;
+    callers without IDs remain useful for isolated, one-event fixtures.
+
     Two passes over the classified decisions:
 
     1. A single session-wide `tilt` scalar: safety-leaning styles
-       (`defer`, a *committed* `optimize`) contribute +1 per confirmation
-       (-0.5 per non-confirmation, i.e. evidence pointing the other way);
-       spend-leaning styles (`cash`, `installment`) contribute -1 per
-       confirmation (+0.5 per non-confirmation). This is the part of the
-       signal purchase-style history (which carries no `goal_id`) can
-       still contribute.
+       (`defer`, `optimize`) contribute +1 per confirmation; spend-leaning
+       styles (`cash`, `installment`) contribute -1 per confirmation. This
+       is the part of purchase-style history (which carries no `goal_id`)
+       that can still contribute.
     2. A per-goal refinement, `goal_net`, built *only* from committed
        `optimize`-style decisions (the only decisions this module trusts
        enough to attribute to one specific goal): +1 for each decision
@@ -232,10 +252,9 @@ def compute_priority_hint(history: Sequence[DraftHistoryEntry]) -> dict[str, flo
        it was left in `unmet_goals` despite the user confirming that plan.
 
     The returned dict has one entry per goal_id that has appeared (funded
-    or unmet) in *any* optimize-style draft in the history (committed or
-    not -- even a cancelled optimization draft means the session has at
-    least expressed interest in exploring funding for that goal), each
-    equal to `clamp(tilt + goal_net.get(goal_id, 0.0), -3.0, 3.0)`.
+    or unmet) in a confirmed optimize-style draft, each equal to
+    `clamp(tilt + goal_net.get(goal_id, 0.0), -3.0, 3.0)`. Pending and
+    expired events do not create goal entries or affect the tilt.
 
     A session whose history is purchase-only (no optimize-style draft at
     all) has no goal_id to attach a hint to and gets `{}` back -- not a
@@ -248,24 +267,35 @@ def compute_priority_hint(history: Sequence[DraftHistoryEntry]) -> dict[str, flo
     tilt = 0.0
     goal_net: dict[str, float] = {}
     observed_goal_ids: set[str] = set()
+    seen_draft_ids: set[str] = set()
+    seen_plan_ids: set[str] = set()
 
     for entry in history:
+        if entry.status != "committed":
+            continue
+        if entry.draft_id is not None and entry.draft_id in seen_draft_ids:
+            continue
+        if entry.plan_id is not None and entry.plan_id in seen_plan_ids:
+            continue
+        if entry.draft_id is not None:
+            seen_draft_ids.add(entry.draft_id)
+        if entry.plan_id is not None:
+            seen_plan_ids.add(entry.plan_id)
+
         decision = _classify(entry)
         if decision is None:
             continue
 
         polarity = 1.0 if decision.style in _SAFETY_STYLES else -1.0
-        evidence_weight = 1.0 if decision.committed else -_CANCELLED_WEIGHT
-        tilt += polarity * evidence_weight
+        tilt += polarity
 
         if decision.style == "optimize":
             observed_goal_ids.update(decision.funded_goal_ids)
             observed_goal_ids.update(decision.unmet_goal_ids)
-            if decision.committed:
-                for goal_id in decision.funded_goal_ids:
-                    goal_net[goal_id] = goal_net.get(goal_id, 0.0) + 1.0
-                for goal_id in decision.unmet_goal_ids:
-                    goal_net[goal_id] = goal_net.get(goal_id, 0.0) - 1.0
+            for goal_id in decision.funded_goal_ids:
+                goal_net[goal_id] = goal_net.get(goal_id, 0.0) + 1.0
+            for goal_id in decision.unmet_goal_ids:
+                goal_net[goal_id] = goal_net.get(goal_id, 0.0) - 1.0
 
     return {
         goal_id: max(-_HINT_CLAMP, min(_HINT_CLAMP, tilt + goal_net.get(goal_id, 0.0)))

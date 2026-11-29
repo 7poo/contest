@@ -19,8 +19,14 @@ export interface MicDemoController {
   permission: MicPermissionState;
   muted: boolean;
   toggleMute: () => void;
-  /** Opens the mic (real permission prompt), holds briefly, then releases it. */
-  tapMic: () => Promise<void>;
+  /**
+   * Opens the mic (real permission prompt), holds briefly, then releases it.
+   * Resolves with the permission outcome so a caller (InputBar's mic button,
+   * wired in F07) can decide what to do next — e.g. hand it to
+   * `selectVoiceAdapter()` — without reading `permission` off a stale
+   * closure from the render that triggered the tap.
+   */
+  tapMic: () => Promise<MicPermissionState>;
   setProcessing: (value: boolean) => void;
   setSpeaking: (value: boolean) => void;
 }
@@ -40,11 +46,11 @@ export function useMicDemo(): MicDemoController {
 
   const toggleMute = useCallback(() => setMuted((value) => !value), []);
 
-  const tapMic = useCallback(async () => {
-    if (muted || voiceState !== "idle") return;
+  const tapMic = useCallback(async (): Promise<MicPermissionState> => {
+    if (muted || voiceState !== "idle") return permission;
     if (!navigator.mediaDevices?.getUserMedia) {
       setPermission("unavailable");
-      return;
+      return "unavailable";
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -52,14 +58,16 @@ export function useMicDemo(): MicDemoController {
       setPermission("granted");
       setVoiceState("listening");
       await new Promise((resolve) => setTimeout(resolve, 900));
+      return "granted";
     } catch {
       setPermission("denied");
+      return "denied";
     } finally {
       streamRef.current?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
       setVoiceState((current) => (current === "listening" ? "idle" : current));
     }
-  }, [muted, voiceState]);
+  }, [muted, voiceState, permission]);
 
   const setProcessing = useCallback((value: boolean) => {
     setVoiceState((current) => {

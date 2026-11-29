@@ -1,6 +1,6 @@
 # Kế hoạch release — Role Frontend và Live Workspace
 
-**Trạng thái ngày 29/11:** F01–F04 và F06 đã hoàn tất theo evidence bên dưới; F05 (event reducer/ngắt lời) chưa bắt đầu; F07 voice/text chưa bắt đầu; F08 mới có Docker demo local; F09 chưa đạt E2E/release. Web đã tồn tại dưới dạng React/Vite. Phone-frame chỉ là mockup để trình diễn trên desktop, chưa phải app native. Stack đã chọn: Vite + React + TypeScript, CSS tokens, Recharts; FE không tự tính kết quả tiền.
+**Trạng thái ngày 29/11:** F01–F04 và F06 có code theo evidence bên dưới. F05 reducer, lọc event stale và thay thế request text cũ đã có code/test; ngắt audio chưa có. F07 có đường text-only qua gateway deterministic local, chưa có provider voice. F08 mới có Docker demo local. Browser E2E trên Docker local/HTTP đã pass; F09 tổng thể vẫn mở vì chưa có HTTPS, thiết bị thật thứ hai hoặc public deploy. G4 vẫn PARTIAL, G5 đạt fallback local trên Chromium; các kết quả FE này không chứng minh voice/provider hoặc release. Theo quyết định sản phẩm mới, profile editor, bộ chọn profile, bảng ledger và các nút F04 gọi API thủ công đã được gỡ khỏi màn người dùng; mock dataset vẫn được seed và giữ trong DB. Web đã tồn tại dưới dạng React/Vite. Phone-frame chỉ là mockup để trình diễn trên desktop, chưa phải app native. Stack đã chọn: Vite + React + TypeScript, CSS tokens, Recharts; FE không tự tính kết quả tiền.
 
 **Phụ trách:** FE sở hữu services/web, Dockerfile.web, UI event reducer, browser E2E và kiểm tra thiết bị thật. BE sở hữu API/DB/Compose, AI sở hữu provider adapter và tool policy. Điểm giao diện giữa các role là [API contract](api-contract.md); đề xuất sửa contract trước khi hai bên code khác shape.
 
@@ -11,9 +11,10 @@
 | State tại browser | Nguồn và vòng đời | Cách kiểm tra |
 | --- | --- | --- |
 | App session bearer, session ID | POST /demo/session; giữ trong sessionStorage của tab để reload cùng tab, xóa khi 401/hết hạn. Không đưa vào URL, localStorage, log hoặc ảnh chụp. | Tab A/B độc lập; reload cùng tab còn đọc plan; token không lộ qua console. |
-| Snapshot ID, version, profile, plans | GET /profile và GET /plans từ backend; refresh sau receipt. | UI trùng DB, không lấy con số từ model để ghi đè. |
-| Active turn, tool call ID, transcript, audio state | Reducer của FE, event từ adapter AI. Transcript chỉ hiển thị tạm, không lưu mặc định. | Event sai session/turn/snapshot bị bỏ. |
-| Draft, idempotency key | Response draft từ server; key tạo một lần cho draft và giữ qua retry/reload cùng tab. | Double click/retry không tạo plan thứ hai. |
+| Snapshot ID, version, profile, plans | GET /profile và GET /plans từ backend; profile là state nội bộ, không có profile panel. Text gateway nhận `snapshot_id` hiện tại; các số tài chính chỉ đến từ tool server. | UI không render profile thô; reducer loại response/event gắn session hoặc snapshot cũ. |
+| Danh mục profile mock, lịch sử giả lập | Backend seed/API harness: POST /demo/session mặc định `standard`, GET /demo/profiles và GET /ledger/history. Màn sản phẩm không gọi catalog hoặc ledger history. | QA kiểm tra bốn fixture, 12 tháng và đối soát manifest/snapshot qua API; không chọn/xem dữ liệu này trong UI. |
+| Active turn, tool call ID, transcript, audio state | FE reducer nhận response `/agent/turns`; transcript chỉ hiển thị tạm, không lưu mặc định. Audio state vẫn là mic permission demo, chưa nối provider event. | Event sai schema/session/turn/snapshot/type/payload bị bỏ; request text mới loại kết quả đến muộn. |
+| Draft, idempotency key | `ui.draft` đã validate; key tạo một lần và giữ qua retry/reload cùng tab. Draft gắn với session, snapshot và version. | Draft cũ bị ẩn/xóa sau khi context tải; confirm chỉ qua click UI và dùng lại cùng key. |
 
 ## F01 — Khởi tạo dự án và chất lượng build
 
@@ -45,34 +46,35 @@
 **Phụ thuộc:** F01. **File dự kiến:** src/styles/tokens.css, App shell, components.
 
 1. F02.1 Đo màu, bo góc, spacing từ ảnh docs/design-ref; ghi số đo vào tokens.css. Không bê tên/thương hiệu MoMo vào app như thể là sản phẩm chính thức.
-2. F02.2 Tạo header, mascot, greeting, chat bubbles, transcript, workspace và action panel. Splash/loading phản ánh việc tạo session/kết nối thật, không hẹn giờ giả.
-3. F02.3 Tạo thanh text/mic cố định; nút mute, trạng thái nghe/đang xử lý/đang nói và nhãn “Dữ liệu demo”.
+2. F02.2 Tạo header, mascot, greeting, chat bubbles, transcript và workspace. Splash/loading phản ánh việc tạo session/kết nối thật, không hẹn giờ giả.
+3. F02.3 Tạo thanh text/mic cố định; nút mute, trạng thái nghe/đang xử lý/đang nói và nhãn trình diễn ngắn gọn.
 4. F02.4 Mobile một cột; hỗ trợ focus, bàn phím, aria-label, text cảnh báo ngoài màu sắc; target mic/confirm tối thiểu 44×44 px.
 
 **Kiểm tra:** mở 375×812 và desktop trong Playwright/DevTools; tab/Enter/Space dùng được. **Đạt khi:** không tràn ngang, không che nút confirm, trạng thái thao tác dễ hiểu trên điện thoại.
 
-## F03 — Session và nhập/sửa hồ sơ bằng draft
+## F03 — Session và profile context
 
-**Tiến độ đã review: HOÀN TẤT.**
+**Tiến độ:** session và việc đọc profile/plans vẫn chạy nội bộ. Theo quyết định sản phẩm, profile form/draft UI không còn được mount; profile tiếp tục được lưu trong DB. Tool agent đọc profile được lên kế hoạch ở A03 nhưng agent chưa được nối.
 
-- [x] F03.1–F03.4: tạo/khôi phục session, profile form, preview, xác nhận tường minh, idempotency và refetch.
-- [x] Đã kiểm tra hai tab độc lập bằng Playwright; chưa thay thế cho E2E toàn bộ luồng F09.
+- [x] F03.1: tạo/khôi phục session, GET /profile + GET /plans, bearer giữ trong sessionStorage.
+- [x] Code profile form/draft/confirm và idempotency vẫn còn trong repo; hiện không nằm trong luồng sản phẩm.
+- [x] Bằng chứng cũ cho hai tab độc lập áp dụng cho session/state trước khi gỡ profile UI; chưa thay thế E2E toàn bộ luồng F09.
 
-**Phụ thuộc:** BE B03/B04; F01. **File dự kiến:** src/api/session.ts, src/state/session.ts, ProfileForm/ProfilePreview.
+**Phụ thuộc:** BE B03/B04; F01. **File dự kiến:** src/api/session.ts, src/state/session.ts; profile editing không nằm trong UI hiện tại.
 
-1. F03.1 Khi mở app, đọc sessionStorage; nếu chưa có app bearer thì gọi POST /demo/session. Sau đó GET /profile và GET /plans; token hết hạn thì xóa và thông báo rõ trước khi tạo session mới.
-2. F03.2 Form nhập balance, reserve, khoản thu/chi theo ngày/định kỳ và mục tiêu; tiền lưu integer VND, ngày là YYYY-MM-DD theo Asia/Ho_Chi_Minh. FE validate để hướng dẫn nhưng backend vẫn là biên tin cậy.
-3. F03.3 Gửi POST /profile/drafts, hiển thị preview và thay đổi dự kiến; chỉ nút click “Xác nhận” mới gọi confirm với Idempotency-Key. Hủy thì không ghi.
-4. F03.4 Khi nhận receipt, refetch profile/plans, cập nhật snapshot/version và xóa card cũ gắn snapshot cũ.
+1. Session hiện tại tạo từ `POST /demo/session` và lưu bearer trong `sessionStorage`; khi có session, frontend đọc `/profile` nội bộ và `/plans`, không render hồ sơ.
+2. `ProfileEditor`/preview và `POST /profile/drafts` confirm UI là implementation cũ còn trong repo nhưng đã tháo khỏi app entrypoint. Không đưa form hoặc bảng hồ sơ trở lại màn chat.
+3. Sửa hồ sơ qua hội thoại chưa thuộc phạm vi hiện tại. Nếu mở lại, agent chỉ được tạo profile draft typed; FE phải hiển thị preview và yêu cầu chạm xác nhận trước transaction idempotent/receipt.
 
-**Kiểm tra:** hai tab tạo hai session khác nhau; sửa reserve nhưng chưa click thì GET /profile không đổi; sau click tăng version một lần; reload tab thấy profile/plan đã lưu. **Đạt khi:** không tồn tại luồng FE dùng PATCH /profile ghi thẳng.
+**Bằng chứng lịch sử:** luồng cũ đã có test hai tab và draft/confirm; bằng chứng đó không có nghĩa editor còn được cung cấp trong UI sản phẩm. Không tồn tại route `PATCH /profile` để ghi thẳng.
 
 ## F04 — Workspace từ kết quả server
 
-**Tiến độ đã review: HOÀN TẤT theo phạm vi workspace UI.**
+**Tiến độ:** component registry/card/chart/comparison đã có code; text gateway nối financial-summary, purchase-simulation và draft vào hội thoại. Compare/optimizer chưa có hội thoại; các nút tạm gọi API trực tiếp đã được gỡ khỏi UI theo quyết định sản phẩm.
 
 - [x] F04.1–F04.4: closed registry, summary card, cashflow chart, comparison table và optimizer wiring.
-- [x] Số liệu được đối chiếu với API thật; click-through browser E2E cho scenario/optimizer vẫn thuộc F09.
+- [x] Nút manual test không còn được mount trong màn sản phẩm; giữ API/tool để agent và QA dùng.
+- [x] Text gateway nối summary/purchase/draft; [ ] compare/optimizer qua hội thoại và click-through browser còn mở ở F09.
 
 **Phụ thuộc:** BE B05/B06; F03. **File dự kiến:** src/components/workspace/, registry.ts, chart/table.
 
@@ -85,23 +87,21 @@
 
 ## F05 — Reducer sự kiện và ngắt lời
 
-**Trạng thái: CHƯA BẮT ĐẦU.** Chưa có client event reducer nối với turn/voice; phụ thuộc B08 và AI A02/A05.
+**Tiến độ: reducer và text-turn stale filtering đã có code/test; ngắt audio qua provider còn mở.** F05 không có nghĩa là voice adapter đã triển khai.
 
-**Phụ thuộc:** AI A02/A05; BE B08; F04. **File dự kiến:** src/state/eventReducer.ts, src/voice/adapter.ts.
+- [x] F05.1 Chặn response/event sai `schema_version`, type ngoài allowlist, session, turn, snapshot hoặc payload sai shape; không render HTML tùy ý.
+- [x] F05.2 Mỗi text submit bắt đầu một request generation mới; abort request trước đó và bỏ response cũ kể cả khi nó trả về muộn.
+- [x] F05.4 Khi session/snapshot đổi, xóa workspace event cũ; 409 được hiện thành lỗi có thể thử lại. Agent draft được kiểm session/snapshot/version trước khi hiển thị hoặc xác nhận.
+- [ ] F05.3 Voice barge-in còn mở: chưa có provider audio để dừng, VAD hoặc event adapter; text input mới chỉ hủy/supersede request text.
 
-1. F05.1 Port điều kiện accept_event từ events.py: schema_version = 1, type allowlist, session ID, active turn, snapshot ID và payload object.
-2. F05.2 Tăng active turn khi người dùng bắt đầu nói/gửi text mới; đánh dấu tool call cũ không còn quyền cập nhật workspace.
-3. F05.3 Khi user ngắt lời, dừng audio đang phát, hủy request có thể hủy và tiếp tục hiển thị transcript turn mới. Nếu tool cũ đã commit, không giả vờ hoàn tác; refetch receipt/plan.
-4. F05.4 Khi profile đổi snapshot, loại event và card cũ; khi 409 yêu cầu tạo lại draft/scenario.
-
-**Kiểm tra:** test reducer với event sai type/session/turn/snapshot; E2E ép 40 triệu chậm, sửa thành 30 triệu nhanh. **Đạt khi:** màn cuối chỉ có kết quả 30 triệu; audio cũ dừng khi ngắt lời.
+**Kiểm tra FE:** `cd services/web && npm test` (8 files, 38 passed), bao gồm stale turn/session/snapshot/type/payload, response race, snapshot horizon, draft confirm và reload/idempotency. Browser flow local bổ sung stale/unsupported-event và draft checks; evidence chính xác ở F09. **Giới hạn:** chưa có bằng chứng audio cũ dừng khi người dùng ngắt lời.
 
 ## F06 — Xác nhận plan và lịch sử
 
 **Tiến độ đã review: HOÀN TẤT theo unit test và API smoke.**
 
 - [x] F06.1–F06.4: plan draft card, idempotency key ổn định, confirm/history, restore qua draft và stale-snapshot handling.
-- [x] Hook/unit tests và request/response shapes được đối chiếu với backend thật; browser click-through vẫn cần hoàn tất trong F09.
+- [x] Hook/unit tests, request/response shapes được đối chiếu với backend thật và browser click-through local draft → confirm → receipt đã pass (evidence ở F09). Double-click, refresh giữa request và network retry cùng key chưa được chứng minh.
 
 **Phụ thuộc:** BE B07; F04/F05. **File dự kiến:** DraftCard, ConfirmAction, PlanHistory.
 
@@ -114,16 +114,15 @@
 
 ## F07 — Giọng nói WebRTC và fallback text
 
-**Trạng thái: CHƯA BẮT ĐẦU.**
+**Tiến độ: text-only partial; provider voice chưa bắt đầu.** `POST /agent/turns` v0.6 dùng bearer + snapshot và gateway deterministic local. Assistant text và event đã qua reducer; financial summary, purchase simulation và draft đi theo response server. Đây chưa phải provider-backed agent hoặc voice path.
 
-**Phụ thuộc:** AI A02–A06, BE B08; F01/F05. **File dự kiến:** src/voice/webrtc.ts, VoiceInputBar, transcript view.
+- [ ] F07.1 WebRTC chưa tích hợp: browser không gọi `/realtime/session`, không mở provider data channel và không nhận audio.
+- [ ] F07.2 Provider adapter/transcript partial-final/audio state/mute/end còn mở. Mic hiện chỉ xin quyền rồi đóng media track; không nhận lời nói.
+- [x] F07.3 Text input và gợi ý gọi `POST /agent/turns`; horizon gợi ý được gửi thành ngày ISO tường minh, assistant text/event chỉ render sau validation reducer. `ui.draft` mở preview, confirm cần click và dùng idempotency key.
+- [x] F07.4 HTTP 401/409/422/429/5xx và network/timeout được chuyển thành thông báo text; provider/mic disconnect flow chưa có.
+- [x] G5 browser fallback. `npm run test:e2e:mic` chạy Chromium với quyền mic bị từ chối thật, offline rồi reconnect, và đối chiếu UI với kết quả API thật. `npm run test:e2e` chạy cùng bộ hiện có trong CI.
 
-1. F07.1 Từ click mic, xin quyền; tạo SDP offer và gửi POST /realtime/session bằng app bearer. Nhận SDP answer, mở media track/data channel; browser không nhận API key gốc.
-2. F07.2 Chuẩn hóa provider events qua adapter FE để hiển thị transcript partial/final và trạng thái audio. Mute thực sự dừng gửi mic; end đóng peer connection/tracks.
-3. F07.3 Text input gọi POST /agent/turns cùng tool router; điều hướng và workspace dùng cùng UiEvent reducer như voice.
-4. F07.4 Xử lý mic từ chối, mất kết nối, session hết hạn, quota hoặc provider lỗi bằng thông báo và nút retry/text; không tự tạo kết quả tài chính.
-
-**Kiểm tra:** một câu tiếng Việt qua mic tạo request tool và UI thật; chặn mic rồi làm đủ summary → scenario → draft → confirm bằng text. **Đạt khi:** không có API key trong bundle/network response; text và voice cho cùng số từ backend.
+**Kiểm tra text-only:** `cd services/web && npm test`, `npm run typecheck`, `npm run build`; local browser E2E được ghi ở F09. **Giới hạn:** chưa thử mic với speech/provider; không tuyên bố text và voice parity hoặc chất lượng voice.
 
 ## F08 — Docker image web
 
@@ -146,16 +145,18 @@
 
 ## F09 — E2E, mobile và deploy
 
-**Trạng thái: CHƯA HOÀN TẤT.** Có layout smoke script và test hai tab cho F03; chưa có E2E đầy đủ cho scenario/plan/stale-event, kiểm thử điện thoại thứ hai qua HTTPS hay public deploy. Phone-frame không được tính là app native hoặc thiết bị thật.
+**Trạng thái: local browser E2E đã pass; F09 tổng thể CHƯA HOÀN TẤT.** Browser flow chạy trên Docker web/API local qua HTTP/SQLite; không phải bằng chứng staging/public, HTTPS, thiết bị thứ hai hoặc voice. Phone-frame và viewport nhỏ không được tính là app native/điện thoại thật.
 
 **Phụ thuộc:** F01–F08; BE B09/B10; AI A07. **File dự kiến:** services/web/e2e/, CI config.
 
-1. F09.1 Playwright E2E cho session A/B, summary fixture, scenario, 409 stale, double confirm, reload cùng tab, reject stale event và text fallback.
-2. F09.2 Chạy trên Chromium + mobile emulation; thử tay trên ít nhất một điện thoại thứ hai qua HTTPS với mic thật, loa, ngắt lời và bàn phím.
-3. F09.3 CI chạy npm ci, npm run typecheck, npm run build, npm run test:e2e và Docker build web; BE ghép image API/Postgres.
-4. F09.4 Trên public URL kiểm CORS, HTTPS, CSP, không log token, quota UI và màn lỗi khi API/voice unavailable; ghi ảnh/video ngắn không chứa dữ liệu cá nhân.
+1. [x] F09.1 Local browser E2E cho summary/horizon, stale và unsupported events, unsupported intent không gọi tool, snapshot conflict, session isolation, draft preview, không auto-commit, reload giữ draft/key và explicit confirm/receipt.
+2. [ ] F09.2 Chưa thử tay trên thiết bị thứ hai qua HTTPS với mic/loa/ngắt lời; viewport 375×812 trong Chromium không thay thế bước này.
+3. [ ] F09.3 Chưa có evidence cho CI chạy test:e2e cùng Docker/PostgreSQL integration trên checkout sạch.
+4. [ ] F09.4 Chưa kiểm CORS/HTTPS/CSP/quota/log trên public URL.
 
-**Kiểm tra:** lệnh CI trên checkout sạch và E2E trên staging/public. **Đạt khi:** G4/G5 và phần FE của G6 có URL, thiết bị, trình duyệt, lệnh và kết quả thật; không tính mock là hoàn thành.
+**Evidence local đo ngày 29/11:** PowerShell tại `services/web`: `$env:WEB_URL='http://127.0.0.1:8080/'; npm run test:e2e` → exit 0; output `text gateway browser flow: summary/horizon, stale and unsupported events, session isolation, draft/confirm passed`. Playwright Core 1.65.1, headless Chromium dùng Chrome cài tại `C:/Program Files/Google/Chrome/Application/chrome.exe`, viewport 375×812, Docker web/API local qua HTTP/SQLite. E2E không kiểm voice, HTTPS, thiết bị thứ hai hoặc public deploy.
+
+**Đạt khi:** G4/G5 và phần FE của G6 có URL, thiết bị, trình duyệt, lệnh và kết quả thật; hiện E2E local chỉ là một phần bằng chứng, không đóng gate và không tính mock là release.
 
 ## Mốc bàn giao
 
@@ -163,9 +164,19 @@
 | --- | --- | --- |
 | F01/F02 | BE/AI | URL local, npm ci/typecheck/build xanh, ảnh 375×812 |
 | F03/F04 | BE | Contract response thật, fixture số tiền và snapshot đúng |
-| F05 (còn mở) | AI/BE | Reducer stale event, race/interruption test |
+| F05 (text path có code; voice interrupt còn mở) | AI/BE | Reducer stale-event/race tests; provider audio interrupt chưa có |
 | F06 | AI/BE | Test double confirm/retry và receipt |
-| F07 | AI | Mic thật, transcript, text fallback, lỗi permission |
-| F08/F09 | Integration/QA | Docker image build, E2E, URL HTTPS máy thứ hai |
+| F07 (text partial; voice mở) | AI | Text gateway E2E; mic/provider transcript/audio chưa có |
+| F08/F09 (local Docker/E2E có evidence; release mở) | Integration/QA | Local HTTP E2E pass; HTTPS, thiết bị thứ hai và public URL còn mở |
 
 Sau từng slice, ghi ID bước, file đổi, lệnh/kết quả, URL và giới hạn vào [HANDOFF](../HANDOFF.md). Nếu API/voice chưa có, FE có thể dùng fixture để dựng UI nhưng không ghi gate PASS.
+
+## F10 — Mock profile/ledger backend (không hiển thị trong sản phẩm)
+
+**Tiến độ:** backend seed, schema và API đã có; UI profile/history đã bị gỡ theo quyết định sản phẩm. `docker compose up --build -d web` sau thay đổi dựng web thành công (`npm run build` chạy trong Dockerfile); GET `/` trả HTTP 200. Backend pytest cho lát cắt mock-ledger chưa chạy.
+
+- [x] Backend giữ bốn fixture (`standard`, `steady_salary`, `variable_income`, `tight_budget`) và seed ledger 12 tháng trong transaction tạo session.
+- [x] API harness có thể chọn profile và đọc history theo bearer để QA/pipeline; frontend sản phẩm không gọi hai API này.
+- [x] Tạo session từ UI luôn dùng profile mặc định `standard`; thay đổi profile không phải thao tác người dùng trong màn chat.
+
+**Giới hạn:** agent chưa có tool router; `/tools/forecast-cashflow` hiện vẫn dùng cashflow khai báo và chưa đọc ledger. Backtest theo thời gian là việc kế tiếp trong IL02; không được xem số synthetic là độ chính xác thực tế.

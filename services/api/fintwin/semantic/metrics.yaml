@@ -14,24 +14,31 @@
 
 known_categories: ["pre-salary essentials", "monthly essentials", "salary"]
 
+# `source="ledger"` uses the normalized category codes enforced by
+# `db_schema.ledger_transactions`; this stays separate from the exact
+# cashflow label allowlist above so planned behavior remains unchanged.
+ledger_categories:
+  [salary, freelance, allowance, housing, food, utilities, transport,
+   family_support, education, lifestyle, medical, shopping]
+
 metrics:
   net_cashflow:
-    description: "Income minus expense over a period (signed VND; can be negative)."
+    description: "Income minus expense over a period from planned cashflow items or ledger transactions, selected by source (signed VND; can be negative)."
     unit: vnd
-    source_table: cashflow_items
-    source_columns: [kind, amount_vnd, due_date, recurrence]
+    source_table: "cashflow_items (planned) | ledger_transactions (ledger)"
+    source_columns: [kind, direction, amount_vnd, due_date, recurrence, transaction_date]
     filters: []
 
   actual_expense:
-    description: "Total expense over a period, optionally restricted to one category (exact match against cashflow_items.label; see known_categories above)."
+    description: "Total expense over a period from the selected source, optionally filtered by category: planned uses an exact cashflow_items.label match from known_categories; ledger uses the normalized ledger_transactions.category code from ledger_categories. For source=ledger, this is consumption expense, not every direction=expense row: rows canonical-typed internal_transfer, debt_principal_repayment, or paid_on_behalf are excluded, and refund rows (direction=income) are netted against (subtracted from) the period's expense total rather than ignored or counted as income. Planned-source behavior is unchanged."
     unit: vnd
-    source_table: cashflow_items
-    source_columns: [kind, amount_vnd, due_date, recurrence, label]
+    source_table: "cashflow_items (planned) | ledger_transactions (ledger)"
+    source_columns: [kind, direction, amount_vnd, due_date, recurrence, transaction_date, label, category, transaction_type]
     filters: [category]
 
   savings_rate:
-    description: "1 - (expense / income) over a period, as a ratio clamped to [0, 1]. Reported as 0.0 when income is 0 for the period (no income to save any fraction of)."
+    description: "1 - (expense / income) over a period from the selected planned or ledger source, as a ratio clamped to [0, 1]. Reported as 0.0 when income is 0 for the period (no income to save any fraction of)."
     unit: ratio
-    source_table: cashflow_items
-    source_columns: [kind, amount_vnd, due_date, recurrence]
+    source_table: "cashflow_items (planned) | ledger_transactions (ledger)"
+    source_columns: [kind, direction, amount_vnd, due_date, recurrence, transaction_date]
     filters: []

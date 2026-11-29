@@ -1,4 +1,5 @@
-import type { PlansListResponse, Profile, Receipt } from "../api";
+import { useEffect, useRef } from "react";
+import type { PlanDraftResponse, PlansListResponse, Profile, Receipt } from "../api";
 import { usePlanDraft } from "../state/plan";
 import type { SavableScenario } from "./workspace/useLiveWorkspaceDemo";
 import PlanDraftCard from "./PlanDraftCard";
@@ -6,37 +7,52 @@ import PlanHistory from "./PlanHistory";
 
 interface PlanDraftFlowProps {
   token: string | null;
+  sessionId: string | null;
   profile: Profile | null;
   plans: PlansListResponse | null;
-  /** Real scenario_ids already created this session via the F04 demo
-   * triggers (`useLiveWorkspaceDemo.ts`) — "lưu phương án này" below always
-   * saves one of these, never a fabricated id. */
+  /** An accepted ui.draft event, if the active assistant turn created one. */
+  agentDraft?: PlanDraftResponse | null;
+  /** Real scenario IDs returned by an agent tool call, never client-invented. */
   scenarios: SavableScenario[];
   onCommitted: (receipt: Receipt) => void;
   refetch: () => void;
 }
 
 /**
- * F06's entry point (mirrors `ProfileEditor.tsx`'s role for F03): the one
- * place a plan draft is created, previewed and confirmed, plus the plan
- * history a restore is picked from. A plan draft is always built from an
- * already-created `scenario_id` — "lưu phương án này" below is the UI action
- * the task describes ("user triggers a scenario via the F04 demo buttons,
- * then picks 'lưu phương án này'"), wired to the real
- * `POST /plans/drafts`/`POST /plans/{draft_id}/confirm`/
- * `POST /plans/{plan_id}/restore-drafts` routes — not just typed and unused.
- * There is still no voice/text trigger (F05/AI track) — this is the same
- * documented temporary human-usable stand-in F04's demo buttons already are.
+ * Plan drafts are built from a server-created scenario, previewed, and
+ * explicitly confirmed in the UI. The natural-language agent trigger is
+ * still pending; manual F04 test controls are not part of this screen.
  */
-export default function PlanDraftFlow({ token, profile, plans, scenarios, onCommitted, refetch }: PlanDraftFlowProps) {
-  const draft = usePlanDraft(token, profile, { onCommitted, refetch });
+export default function PlanDraftFlow({
+  token,
+  sessionId,
+  profile,
+  plans,
+  scenarios,
+  agentDraft = null,
+  onCommitted,
+  refetch,
+}: PlanDraftFlowProps) {
+  const draft = usePlanDraft(token, profile, { onCommitted, refetch }, sessionId);
+  const seenAgentDraftId = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!agentDraft) {
+      seenAgentDraftId.current = null;
+      return;
+    }
+    if (seenAgentDraftId.current === agentDraft.draft_id) return;
+    seenAgentDraftId.current = agentDraft.draft_id;
+    draft.adoptServerDraft(agentDraft);
+  }, [agentDraft, draft.adoptServerDraft]);
 
   if (!token || !profile) return null;
+  if (!draft.pendingDraft && !agentDraft && scenarios.length === 0 && (plans?.plans.length ?? 0) === 0 && !draft.error) return null;
 
   return (
     <section className="panel plan-draft-flow" aria-label="Lưu và xác nhận kế hoạch">
       <div className="panel-head">
-        <h3>Kế hoạch (F06)</h3>
+        <h3>Kế hoạch</h3>
       </div>
 
       {draft.pendingDraft ? (
@@ -69,9 +85,7 @@ export default function PlanDraftFlow({ token, profile, plans, scenarios, onComm
                 ))}
               </ul>
             </div>
-          ) : (
-            <p>Chưa có phương án nào để lưu — hãy mô phỏng một phương án ở "Thử nghiệm trực tiếp (F04)" trước.</p>
-          )}
+          ) : null}
           {draft.error && (
             <p role="alert" className="error">
               {draft.error}
@@ -81,7 +95,7 @@ export default function PlanDraftFlow({ token, profile, plans, scenarios, onComm
       )}
 
       <div className="panel-head">
-        <h4>Lịch sử kế hoạch</h4>
+        <h4>Kế hoạch đã lưu</h4>
       </div>
       <PlanHistory
         plans={plans?.plans ?? []}

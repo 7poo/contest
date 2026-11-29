@@ -11,6 +11,7 @@ afterEach(() => cleanup());
 const FINANCIAL_SUMMARY_PAYLOAD = {
   source: "financial_summary" as const,
   snapshot_id: "snap-1",
+  horizon_date: "2026-11-30",
   reserve_vnd: 15_000_000,
   series: [
     { date: "2026-11-28", balance_vnd: 35_000_000, reserve_gap_vnd: 20_000_000 },
@@ -49,6 +50,10 @@ describe("F04.2/F04.3 ui.cashflow panel", () => {
     // repeats some of these same numbers in a different row, by design).
     const metricValues = Array.from(container.querySelectorAll(".metrics strong")).map((el) => el.textContent);
     expect(metricValues).toEqual(["35.000.000 đ", "15.000.000 đ", "12.000.000 đ", "20.000.000 đ"]);
+    // The requested horizon is after the last series event; show the
+    // explicit tool horizon instead of pretending the series ends there.
+    expect(screen.getByText("Tổng quan tài chính đến 2026-11-30")).toBeTruthy();
+    expect(screen.getByText("2026-11-29")).toBeTruthy();
     // No shortfall warning when shortfall_vnd is 0.
     expect(screen.queryByRole("alert")).toBeNull();
   });

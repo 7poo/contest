@@ -5,25 +5,29 @@ This is **not** a new query gate exposed to a model -- per
 Semantic Layer is an internal registry that a typed server tool calls,
 never something an LLM talks to with free-form filters/SQL. `query_metric`
 below is that registry's one public entry point: it validates
-`metric`/`filters`/`period` against a small YAML-defined set *before*
-touching SQL, then builds its one and only database query with SQLAlchemy
-Core `select()` and bound parameters -- never Python string formatting of
-a filter value into SQL text (no f-string/`%`/`.format()` touches a SQL
-string anywhere below).
+`metric`/`filters`/`period`/`source` against a small YAML-defined set
+*before* touching SQL, then builds database queries with SQLAlchemy Core
+`select()` and bound parameters -- never Python string formatting of a
+filter value into SQL text (no f-string/`%`/`.format()` touches a SQL
+string anywhere below). The default `planned` source reads the current
+snapshot's declared cashflow items; `ledger` reads this session's
+synthetic dataset and normalized ledger categories.
 
 Metric definitions (`metrics.yaml`, next to this file) are loaded once at
-import time, not re-read per call -- see `_METRICS`/`_KNOWN_CATEGORIES`
+import time, not re-read per call -- see `_METRICS` and the source-specific
+category allowlists
 below.
 
 Design choices worth stating explicitly (judgment calls, not given facts
 -- same discipline `optimizer.py`'s own module docstring uses):
 
-- **"category" has no real column yet.** `cashflow_items` (`db_schema.py`)
-  has no normalized category column -- only free-text `label` and a
-  boolean `essential`. `actual_expense`'s `category` filter is therefore
-  an exact match against `label`, restricted to `metrics.yaml`'s
-  `known_categories` enum. A real column is a `db_schema.py` change
-  (Backend/data's file), out of this slice's scope.
+- **Planned and ledger categories differ by design.** `cashflow_items`
+  (`db_schema.py`) has no normalized category column -- only free-text
+  `label` and a boolean `essential`. For `source="planned"`,
+  `actual_expense`'s `category` filter remains an exact match against that
+  label and its existing `known_categories` enum. For `source="ledger"`,
+  the filter matches `ledger_transactions.category`, validated against
+  the normalized ledger enum in `metrics.yaml`.
 - **Recurrence is expanded in Python, not SQL.** A `recurrence='monthly'`
   row's stored `due_date` is only its *first* occurrence (see
   `finance._occurrences()`'s own docstring). Pushing the requested period's
@@ -32,7 +36,7 @@ Design choices worth stating explicitly (judgment calls, not given facts
   outside it -- the exact bug class B05.1 already fixed for
   `finance.cashflow()`. So the SQL here filters only on `snapshot_id`
   (a bound parameter) and fetches every matching row for that snapshot;
-  the period's date window is then applied in Python by reusing
+  the planned period's date window is then applied in Python by reusing
   `finance._occurrences()` (not a parallel reimplementation of the
   recurrence rule) to expand each row into its concrete occurrence dates
   before summing. The fixture is small (a handful of rows per snapshot),
@@ -44,14 +48,27 @@ Design choices worth stating explicitly (judgment calls, not given facts
   its own spec ("as a ratio 0..1") and reported as `0.0` when income is 0
   for the period (no income to save any fraction of) rather than raising
   -- a product judgment call, not a mathematical necessity, worth a second
-  opinion if a future session disagrees.
+  opinion if a future session disagrees. Ledger transactions are already
+  dated facts and are summed directly in the requested inclusive window.
+- **`actual_expense` (source="ledger") filters by canonical `transaction_type`,
+  not plain `direction`.** A `direction="expense"` row is not automatically
+  consumption expense -- `internal_transfer` (either direction),
+  `debt_principal_repayment`, and `paid_on_behalf` move cash but are excluded
+  here; `refund` (`direction="income"`) nets *against* the period's expense
+  instead of being ignored or double-counted as income. This is scoped to
+  `actual_expense` only: `net_cashflow`/`savings_rate` still use plain
+  `direction` and are unaffected by the new types (see
+  `docs/architecture-intelligence-layers.md`'s metric table and
+  `_matching_ledger_rows_by_type()` below). The netting is not floored at
+  0 -- a period/category where refunds exceed matching expense can report a
+  negative `actual_expense`; this was a judgment call, flagged rather than
+  silently resolved (see HANDOFF.md).
 - **`session_id` is trusted as already authenticated by the caller** --
   the same convention `repository.py`'s functions already use (they take
   `session_id` from `app.py`'s `current_session()` and never re-derive it).
-  This module does not authenticate anything itself; there is no HTTP
-  route here yet (IL01's own "file dự kiến" list does not include
-  `app.py`). A future route wiring this up must derive `session_id` only
-  from the authenticated session, never the request body, per `AGENTS.md`.
+  This module does not authenticate anything itself; a route wiring this
+  up must derive `session_id` only from the authenticated session, never
+  the request body, per `AGENTS.md`.
 """
 
 from __future__ import annotations
@@ -67,7 +84,16 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import Engine, select
 from sqlalchemy.engine import Connection
 
-from ..db_schema import cashflow_items, financial_snapshots, sessions
+from ..db_schema import (
+    canonical_transaction_type_expression,
+    cashflow_items,
+    demo_datasets,
+    financial_snapshots,
+    ledger_extended_transaction_semantics,
+    ledger_transaction_semantics,
+    ledger_transactions,
+    sessions,
+)
 from ..finance import CashItem, _occurrences
 
 _METRICS_YAML_PATH = Path(__file__).resolve().parent / "metrics.yaml"
@@ -100,6 +126,14 @@ class UnknownSessionError(SemanticLayerError):
     """`session_id` has no row, or no current snapshot, in this store."""
 
 
+class InvalidGroupingError(SemanticLayerError):
+    """`group_by` is unsupported for this metric, source, or comparison."""
+
+
+class LedgerDatasetNotFound(SemanticLayerError):
+    """The session has no synthetic ledger dataset (mapped to HTTP 404)."""
+
+
 @dataclass(frozen=True)
 class MetricDefinition:
     """`source_table`/`source_columns` are documentation metadata only --
@@ -119,9 +153,12 @@ class MetricDefinition:
     filters: tuple[str, ...]
 
 
-def _load_metrics(path: Path = _METRICS_YAML_PATH) -> tuple[dict[str, MetricDefinition], frozenset]:
+def _load_metrics(
+    path: Path = _METRICS_YAML_PATH,
+) -> tuple[dict[str, MetricDefinition], frozenset[str], frozenset[str]]:
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
-    categories = frozenset(raw.get("known_categories", []))
+    planned_categories = frozenset(raw.get("known_categories", []))
+    ledger_categories = frozenset(raw.get("ledger_categories", []))
     definitions: dict[str, MetricDefinition] = {}
     for name, spec in raw["metrics"].items():
         unit = spec["unit"]
@@ -135,14 +172,14 @@ def _load_metrics(path: Path = _METRICS_YAML_PATH) -> tuple[dict[str, MetricDefi
             source_columns=tuple(spec["source_columns"]),
             filters=tuple(spec.get("filters", [])),
         )
-    return definitions, categories
+    return definitions, planned_categories, ledger_categories
 
 
 # Loaded once at import time (module docstring) -- Python's own import
 # caching means re-importing this module elsewhere in the process reuses
 # this same module object instead of re-reading the file, so this is not
 # re-parsed per request.
-_METRICS, _KNOWN_CATEGORIES = _load_metrics()
+_METRICS, _PLANNED_CATEGORIES, _LEDGER_CATEGORIES = _load_metrics()
 
 _EXPLICIT_RANGE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})$")
 
@@ -161,6 +198,8 @@ class _MetricRequestShape(BaseModel):
     filters: dict[str, str] = Field(default_factory=dict)
     period: str
     compare: str | None = None
+    source: Literal["planned", "ledger"] = "planned"
+    group_by: Literal["date", "category"] | None = None
 
 
 def _month_bounds(year: int, month: int) -> tuple[date, date]:
@@ -199,7 +238,12 @@ def _resolve_period(period: str, as_of: date) -> tuple[date, date]:
 
 
 def _validate_request(
-    metric: str, filters: dict[str, str], period: str, compare: str | None
+    metric: str,
+    filters: dict[str, str],
+    period: str,
+    compare: str | None,
+    source: Literal["planned", "ledger"],
+    group_by: Literal["date", "category"] | None,
 ) -> MetricDefinition:
     """Domain-specific checks beyond plain shape/type: metric membership,
     per-metric filter allowlist, category enum, period/compare syntax.
@@ -208,6 +252,13 @@ def _validate_request(
     definition = _METRICS.get(metric)
     if definition is None:
         raise UnknownMetricError(f"unknown metric {metric!r}; known: {sorted(_METRICS)}")
+    if group_by is not None:
+        if source != "ledger":
+            raise InvalidGroupingError("group_by requires source='ledger'")
+        if metric != "actual_expense":
+            raise InvalidGroupingError("group_by is only supported for metric='actual_expense'")
+        if compare is not None:
+            raise InvalidGroupingError("compare cannot be used with group_by")
 
     allowed_filter_keys = set(definition.filters)
     unknown_keys = set(filters) - allowed_filter_keys
@@ -216,9 +267,11 @@ def _validate_request(
             f"metric {metric!r} does not accept filter(s) {sorted(unknown_keys)}; "
             f"allowed: {sorted(allowed_filter_keys)}"
         )
-    if "category" in filters and filters["category"] not in _KNOWN_CATEGORIES:
+    categories = _PLANNED_CATEGORIES if source == "planned" else _LEDGER_CATEGORIES
+    if "category" in filters and filters["category"] not in categories:
         raise UnknownFilterError(
-            f"unknown category {filters['category']!r}; known: {sorted(_KNOWN_CATEGORIES)}"
+            f"unknown category {filters['category']!r} for source {source!r}; "
+            f"known: {sorted(categories)}"
         )
 
     _check_period_syntax(period, "period")
@@ -266,6 +319,17 @@ class MetricResult:
     compare_period: str | None = None
     compare_value: int | float | None = None
     delta: int | float | None = None
+    source: Literal["planned", "ledger"] = "planned"
+    basis: Literal["synthetic"] | None = None
+    seed_version: str | None = None
+    group_by: Literal["date", "category"] | None = None
+    groups: tuple[MetricGroup, ...] | None = None
+
+
+@dataclass(frozen=True)
+class MetricGroup:
+    key: str
+    value: int
 
 
 def _compute(
@@ -319,6 +383,215 @@ def _current_snapshot(connection: Connection, session_id: str) -> tuple[str, dat
     return snapshot_id, snapshot_row.as_of_date
 
 
+def _ledger_dataset(connection: Connection, session_id: str):
+    """Resolve the unique dataset owned by this session; never accept IDs
+    from a request or model. A legacy session without mock history gets a
+    typed error so the API can distinguish it from invalid metric input.
+    """
+    dataset = connection.execute(
+        select(demo_datasets.c.id, demo_datasets.c.basis, demo_datasets.c.seed_version).where(
+            demo_datasets.c.session_id == session_id
+        )
+    ).first()
+    if dataset is None:
+        raise LedgerDatasetNotFound("ledger history is not available for this session")
+    return dataset
+
+
+def _sum_ledger_amount(
+    rows: list,
+    *,
+    direction: Literal["income", "expense"],
+    period_start: date,
+    period_end: date,
+    category: str | None,
+) -> int:
+    """Sum transaction amounts in integer VND for an inclusive date window
+    and optional normalized category.
+    """
+    return sum(
+        int(row.amount_vnd)
+        for row in _matching_ledger_rows(
+            rows,
+            direction=direction,
+            period_start=period_start,
+            period_end=period_end,
+            category=category,
+        )
+    )
+
+
+def _matching_ledger_rows(
+    rows: list,
+    *,
+    direction: Literal["income", "expense"],
+    period_start: date,
+    period_end: date,
+    category: str | None,
+) -> list:
+    """Apply the exact date/direction/category predicate used by aggregation."""
+    return [
+        row
+        for row in rows
+        if row.direction == direction
+        and period_start <= row.transaction_date <= period_end
+        and (category is None or row.category == category)
+    ]
+
+
+# `actual_expense` must filter by canonical business `transaction_type`, not
+# just `direction` -- a row moving cash out (`direction="expense"`) is not
+# necessarily consumption expense (`internal_transfer`, a bucket move, and
+# `debt_principal_repayment`/`paid_on_behalf` are not), and a `refund`
+# (`direction="income"`) nets *against* expense rather than counting as
+# unrelated income for this metric. See docs/architecture-intelligence-layers.md
+# ("Grain giao dịch và hợp đồng canonical") and docs/api-contract.md ("Loại
+# giao dịch nội bộ của ledger") for the business rule this encodes.
+# `net_cashflow` includes real cash movement from refunds, paid-on-behalf,
+# debt principal, and receivable collections, while excluding internal
+# transfer legs. `savings_rate` uses declared income types and net
+# consumption expense, so collections and refunds never inflate its income
+# denominator.
+def _matching_ledger_rows_by_type(
+    rows: list,
+    *,
+    transaction_type: str,
+    period_start: date,
+    period_end: date,
+    category: str | None,
+) -> list:
+    """Apply the exact date/transaction_type/category predicate for `actual_expense`."""
+    return [
+        row
+        for row in rows
+        if row.transaction_type == transaction_type
+        and period_start <= row.transaction_date <= period_end
+        and (category is None or row.category == category)
+    ]
+
+
+def _ledger_actual_expense_total(
+    rows: list,
+    *,
+    category: str | None,
+    period_start: date,
+    period_end: date,
+) -> int:
+    expense_total = sum(
+        int(row.amount_vnd)
+        for row in _matching_ledger_rows_by_type(
+            rows,
+            transaction_type="expense",
+            period_start=period_start,
+            period_end=period_end,
+            category=category,
+        )
+    )
+    refund_total = sum(
+        int(row.amount_vnd)
+        for row in _matching_ledger_rows_by_type(
+            rows,
+            transaction_type="refund",
+            period_start=period_start,
+            period_end=period_end,
+            category=category,
+        )
+    )
+    return expense_total - refund_total
+
+
+def _compute_ledger(
+    definition: MetricDefinition,
+    rows: list,
+    *,
+    category: str | None,
+    period_start: date,
+    period_end: date,
+) -> int | float:
+    if definition.name == "net_cashflow":
+        return sum(
+            int(row.amount_vnd) if row.direction == "income" else -int(row.amount_vnd)
+            for row in rows
+            if row.transaction_type != "internal_transfer"
+            and period_start <= row.transaction_date <= period_end
+        )
+    if definition.name == "actual_expense":
+        # `internal_transfer`, `debt_principal_repayment`, and
+        # `paid_on_behalf` rows are excluded simply by not matching either
+        # `transaction_type` filter above -- they are never summed in here.
+        return _ledger_actual_expense_total(
+            rows,
+            category=category,
+            period_start=period_start,
+            period_end=period_end,
+        )
+    if definition.name == "savings_rate":
+        income = sum(
+            int(row.amount_vnd)
+            for transaction_type in ("salary_income", "freelance_income", "allowance_income")
+            for row in _matching_ledger_rows_by_type(
+                rows,
+                transaction_type=transaction_type,
+                period_start=period_start,
+                period_end=period_end,
+                category=None,
+            )
+        )
+        expense = _ledger_actual_expense_total(
+            rows,
+            category=None,
+            period_start=period_start,
+            period_end=period_end,
+        )
+        if income == 0:
+            return 0.0
+        return max(0.0, min(1.0, 1 - (expense / income)))
+    raise UnknownMetricError(f"unknown metric {definition.name!r}")  # unreachable: _METRICS-sourced
+
+
+def _group_ledger_expenses(
+    rows: list,
+    *,
+    period_start: date,
+    period_end: date,
+    category: str | None,
+    group_by: Literal["date", "category"],
+) -> tuple[MetricGroup, ...]:
+    """Group matching, net-of-refund `actual_expense` by a validated dimension.
+
+    Uses the same `transaction_type`-based filter as `_compute_ledger`'s
+    `actual_expense` branch (not the plain `direction` filter other metrics
+    use) so `sum(group.value for group in groups) == value` keeps holding --
+    see `query_metric()`'s own invariant and docs/api-contract.md's "Tổng các
+    nhóm bằng `value`" contract line. A refund is subtracted from whichever
+    group (date or category) it falls into; this is not floored at 0, so a
+    period/category where refunds exceed matching expense can report a
+    negative group total -- see HANDOFF.md for why this was left unclamped.
+    """
+    totals: dict[str, int] = {}
+    expense_rows = _matching_ledger_rows_by_type(
+        rows,
+        transaction_type="expense",
+        period_start=period_start,
+        period_end=period_end,
+        category=category,
+    )
+    for row in expense_rows:
+        key = row.transaction_date.isoformat() if group_by == "date" else row.category
+        totals[key] = totals.get(key, 0) + int(row.amount_vnd)
+    refund_rows = _matching_ledger_rows_by_type(
+        rows,
+        transaction_type="refund",
+        period_start=period_start,
+        period_end=period_end,
+        category=category,
+    )
+    for row in refund_rows:
+        key = row.transaction_date.isoformat() if group_by == "date" else row.category
+        totals[key] = totals.get(key, 0) - int(row.amount_vnd)
+    return tuple(MetricGroup(key=key, value=totals[key]) for key in sorted(totals))
+
+
 def query_metric(
     engine_or_connection: Engine | Connection,
     session_id: str,
@@ -326,16 +599,20 @@ def query_metric(
     filters: dict[str, str],
     period: str,
     compare: str | None = None,
+    *,
+    source: Literal["planned", "ledger"] = "planned",
+    group_by: Literal["date", "category"] | None = None,
 ) -> MetricResult:
     """The L3 registry's one public entry point (IL01.2).
 
     Validates shape (Pydantic, `_MetricRequestShape`) then domain rules
     (`_validate_request`) *before* any SQL runs, resolves the caller's
-    current snapshot, fetches that snapshot's `cashflow_items` with one
-    parameterized `select().where(cashflow_items.c.snapshot_id ==
-    snapshot_id)` (bound parameter, never string-built), and computes the
-    requested metric in pure Python/integer arithmetic (`_compute`/
-    `_sum_amount`).
+    current snapshot, and computes from either its declared `cashflow_items`
+    (`source="planned"`, the compatibility default) or this session's
+    synthetic ledger rows (`source="ledger"`). Both sources use
+    parameterized SQLAlchemy `select()` statements. Ledger date/category
+    filters are applied in Python, and ledger results carry their synthetic
+    basis and seed version; they never fall back to planned cashflow.
 
     Accepts either an `Engine` (opens and closes its own connection) or an
     already-open `Connection` (reused as-is, never closed here) -- the same
@@ -344,37 +621,99 @@ def query_metric(
     never writes to `financial_snapshots`/`cashflow_items`/any other table.
 
     Raises a `SemanticLayerError` subclass (itself a `ValueError`) for any
-    malformed/unknown `metric`/`filters`/`period`/`compare`, or an unknown
-    `session_id` -- never silently ignores bad input.
+    malformed/unknown `metric`/`filters`/`period`/`compare`/`source`, an
+    unknown `session_id`, or a missing ledger dataset -- never silently
+    ignores bad input.
     """
     try:
-        shape = _MetricRequestShape(metric=metric, filters=filters, period=period, compare=compare)
+        shape = _MetricRequestShape(
+            metric=metric,
+            filters=filters,
+            period=period,
+            compare=compare,
+            source=source,
+            group_by=group_by,
+        )
     except ValidationError as exc:
         raise SemanticLayerError(f"malformed query_metric request: {exc}") from exc
 
-    definition = _validate_request(shape.metric, shape.filters, shape.period, shape.compare)
+    definition = _validate_request(
+        shape.metric,
+        shape.filters,
+        shape.period,
+        shape.compare,
+        shape.source,
+        shape.group_by,
+    )
 
     def _run(connection: Connection) -> MetricResult:
         snapshot_id, as_of = _current_snapshot(connection, session_id)
         period_start, period_end = _resolve_period(shape.period, as_of)
-        rows = connection.execute(
-            select(
-                cashflow_items.c.kind,
-                cashflow_items.c.amount_vnd,
-                cashflow_items.c.due_date,
-                cashflow_items.c.recurrence,
-                cashflow_items.c.label,
-            ).where(cashflow_items.c.snapshot_id == snapshot_id)
-        ).all()
         category = shape.filters.get("category")
-        value = _compute(
-            definition, rows, category=category, period_start=period_start, period_end=period_end
-        )
+        basis = seed_version = None
+        if shape.source == "planned":
+            rows = connection.execute(
+                select(
+                    cashflow_items.c.kind,
+                    cashflow_items.c.amount_vnd,
+                    cashflow_items.c.due_date,
+                    cashflow_items.c.recurrence,
+                    cashflow_items.c.label,
+                ).where(cashflow_items.c.snapshot_id == snapshot_id)
+            ).all()
+            compute = _compute
+        else:
+            dataset = _ledger_dataset(connection, session_id)
+            basis = dataset.basis
+            seed_version = dataset.seed_version
+            rows = connection.execute(
+                select(
+                    ledger_transactions.c.direction,
+                    ledger_transactions.c.amount_vnd,
+                    ledger_transactions.c.transaction_date,
+                    ledger_transactions.c.category,
+                    canonical_transaction_type_expression().label("transaction_type"),
+                )
+                .select_from(
+                    ledger_transactions.outerjoin(
+                        ledger_transaction_semantics,
+                        ledger_transaction_semantics.c.transaction_id == ledger_transactions.c.id,
+                    ).outerjoin(
+                        ledger_extended_transaction_semantics,
+                        ledger_extended_transaction_semantics.c.transaction_id
+                        == ledger_transactions.c.id,
+                    )
+                )
+                .where(
+                    ledger_transactions.c.session_id == session_id,
+                    ledger_transactions.c.dataset_id == dataset.id,
+                )
+            ).all()
+            compute = _compute_ledger
+
+        groups = None
+        if shape.group_by is not None:
+            groups = _group_ledger_expenses(
+                rows,
+                period_start=period_start,
+                period_end=period_end,
+                category=category,
+                group_by=shape.group_by,
+            )
+            value = sum(group.value for group in groups)
+        else:
+            value = compute(
+                definition,
+                rows,
+                category=category,
+                period_start=period_start,
+                period_end=period_end,
+            )
 
         compare_period = compare_value = delta = None
         if shape.compare is not None:
             cmp_start, cmp_end = _resolve_period(shape.compare, as_of)
-            compare_value = _compute(
+            compare_value = compute(
                 definition, rows, category=category, period_start=cmp_start, period_end=cmp_end
             )
             compare_period = shape.compare
@@ -393,6 +732,11 @@ def query_metric(
             compare_period=compare_period,
             compare_value=compare_value,
             delta=delta,
+            source=shape.source,
+            basis=basis,
+            seed_version=seed_version,
+            group_by=shape.group_by,
+            groups=groups,
         )
 
     if isinstance(engine_or_connection, Connection):

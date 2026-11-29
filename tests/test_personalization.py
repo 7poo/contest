@@ -10,7 +10,7 @@ because the code happened to produce it.
 
 from datetime import UTC, date, datetime, timedelta
 
-from fintwin.db_schema import drafts, metadata
+from fintwin.db_schema import drafts, idempotency, metadata, plans
 from fintwin.finance import Snapshot
 from fintwin.optimizer import GoalSpec, _apply_priority_hint, _HintedGoalView, optimize_goals
 from fintwin.personalization import (
@@ -18,6 +18,7 @@ from fintwin.personalization import (
     compute_priority_hint,
     fetch_draft_history,
 )
+from fintwin.repository import confirm_plan
 from fintwin.seed import seed_demo_session
 from sqlalchemy import create_engine
 
@@ -89,7 +90,86 @@ def test_safety_favoring_and_spend_favoring_histories_produce_different_hints():
 
 
 def test_empty_history_produces_empty_hint():
+    # Cold start is the neutral preference: {} makes the optimizer keep its
+    # exact pre-personalization priority weights.
     assert compute_priority_hint([]) == {}
+
+
+def test_pending_and_expired_drafts_are_neutral_not_negative_evidence():
+    history = [
+        DraftHistoryEntry(
+            kind="plan",
+            status="pending",
+            result={"payment_type": "cash"},
+            draft_id="pending-cash",
+        ),
+        DraftHistoryEntry(
+            kind="plan",
+            status="expired",
+            result={"allocation": {"g1": 1}, "unmet_goals": []},
+            draft_id="expired-optimization",
+        ),
+    ]
+    assert compute_priority_hint(history) == {}
+
+
+def test_replayed_confirmation_identity_is_counted_once():
+    confirmed = DraftHistoryEntry(
+        kind="plan",
+        status="committed",
+        result={"allocation": {"g1": 100}, "unmet_goals": []},
+        draft_id="draft-1",
+        plan_id="plan-1",
+    )
+    # A repeated stored draft/receipt identity is one confirmation even if a
+    # caller accidentally supplies it twice. Identity, never result amount,
+    # is the deduplication key.
+    assert compute_priority_hint([confirmed, confirmed]) == {"g1": 2.0}
+
+
+def test_distinct_confirmations_with_identical_results_are_counted_separately():
+    result = {"allocation": {"g1": 100}, "unmet_goals": []}
+    history = [
+        DraftHistoryEntry(
+            kind="plan",
+            status="committed",
+            result=result,
+            draft_id="draft-1",
+            plan_id="plan-1",
+        ),
+        DraftHistoryEntry(
+            kind="plan",
+            status="committed",
+            result=result,
+            draft_id="draft-2",
+            plan_id="plan-2",
+        ),
+    ]
+    # Identical payloads are separate explicit confirmations because their
+    # stored IDs differ. Deduplication is identity-based, never content-based.
+    assert compute_priority_hint(history) == {"g1": 3.0}
+
+
+def test_explicit_restore_is_a_distinct_confirmed_event():
+    original = DraftHistoryEntry(
+        kind="plan",
+        status="committed",
+        result={"allocation": {"g1": 100}, "unmet_goals": []},
+        draft_id="draft-1",
+        plan_id="plan-1",
+    )
+    restored = DraftHistoryEntry(
+        kind="restore",
+        status="committed",
+        result={"previous_plan_id": "plan-1", "result": {"payment_type": "defer"}},
+        draft_id="restore-draft-1",
+        plan_id="plan-2",
+    )
+    # Restore creates a new plan/draft identity and is an explicit new
+    # confirmation. It adds one safety tilt to the original optimize choice:
+    # (tilt +2) + (g1 goal_net +1) = 3.0. An idempotent replay would retain
+    # the original draft/plan identity and would not add that extra event.
+    assert compute_priority_hint([original, restored]) == {"g1": 3.0}
 
 
 def test_profile_drafts_and_unrecognized_shapes_are_excluded_from_scoring():
@@ -121,6 +201,35 @@ def test_hint_is_clamped_to_a_bounded_range():
     assert compute_priority_hint(history) == {"g1": 3.0}
 
 
+def test_negative_hint_remains_inside_the_v1_1_bound():
+    """Three confirmed cash choices and one confirmed optimization that
+    leaves g1 unmet produce raw hint -3 (-2 session tilt and -1 goal net).
+    The learned hint remains in the documented [-3, +3] range. The optimizer
+    separately ignores it in the hard-deadline phase, preserving the
+    declared priority weights there."""
+    history = [
+        DraftHistoryEntry(
+            kind="plan",
+            status="committed",
+            result={"payment_type": "cash"},
+            draft_id=f"cash-draft-{index}",
+        )
+        for index in range(3)
+    ]
+    history.append(
+        DraftHistoryEntry(
+            kind="plan",
+            status="committed",
+            result={
+                "allocation": {"g1": 0},
+                "unmet_goals": [{"goal_id": "g1"}],
+            },
+            draft_id="optimization-draft",
+        )
+    )
+    assert compute_priority_hint(history) == {"g1": -3.0}
+
+
 def test_goal_id_only_observed_through_optimize_style_drafts():
     """Purchase-style history alone (no optimize-kind draft at all)
     contributes to the global tilt but carries no goal_id at all (a
@@ -140,7 +249,7 @@ def test_goal_id_only_observed_through_optimize_style_drafts():
 def _seeded_engine_with_drafts(tmp_path):
     """Fresh SQLite file (same pattern tests/test_semantic.py uses), seeded
     via the real seed_demo_session() for a valid (session, snapshot) pair,
-    then two hand-inserted `drafts` rows -- this is the only place in this
+    then hand-inserted draft/plan/receipt rows -- this is the only place in this
     test file that writes to a database, and it is this test's own
     throwaway tmp_path file, never the shared dev fintwin.db."""
     engine = create_engine(f"sqlite+pysqlite:///{tmp_path / 'personalization.db'}")
@@ -165,6 +274,32 @@ def _seeded_engine_with_drafts(tmp_path):
             )
         )
         connection.execute(
+            plans.insert().values(
+                id="plan-1",
+                session_id=session_id,
+                draft_id="draft-1",
+                previous_plan_id=None,
+                result_json={"payment_type": "cash"},
+                version=seed_result.version,
+                created_at=now,
+            )
+        )
+        connection.execute(
+            idempotency.insert().values(
+                session_id=session_id,
+                request_key="key-1",
+                draft_id="draft-1",
+                receipt_json={
+                    "draft_id": "draft-1",
+                    "plan_id": "plan-1",
+                    "status": "committed",
+                    "version": seed_result.version,
+                    "committed_at": now.isoformat(),
+                },
+                created_at=now,
+            )
+        )
+        connection.execute(
             drafts.insert().values(
                 id="draft-2",
                 session_id=session_id,
@@ -177,6 +312,45 @@ def _seeded_engine_with_drafts(tmp_path):
                 expires_at=now + timedelta(minutes=30),
             )
         )
+        connection.execute(
+            drafts.insert().values(
+                id="draft-3",
+                session_id=session_id,
+                base_snapshot_id=seed_result.snapshot_id,
+                base_version=seed_result.version,
+                kind="plan",
+                result_json={"allocation": {"demo-goal": 1_000_000}, "unmet_goals": []},
+                status="committed",
+                created_at=now + timedelta(seconds=2),
+                expires_at=now + timedelta(minutes=30),
+            )
+        )
+        connection.execute(
+            plans.insert().values(
+                id="plan-3",
+                session_id=session_id,
+                draft_id="draft-3",
+                previous_plan_id=None,
+                result_json={"allocation": {"demo-goal": 1_000_000}, "unmet_goals": []},
+                version=seed_result.version,
+                created_at=now + timedelta(seconds=2),
+            )
+        )
+        connection.execute(
+            idempotency.insert().values(
+                session_id=session_id,
+                request_key="key-3",
+                draft_id="draft-3",
+                receipt_json={
+                    "draft_id": "draft-3",
+                    "plan_id": "plan-3",
+                    "status": "committed",
+                    "version": seed_result.version,
+                    "committed_at": (now + timedelta(seconds=2)).isoformat(),
+                },
+                created_at=now + timedelta(seconds=2),
+            )
+        )
     return engine, session_id
 
 
@@ -185,7 +359,9 @@ def test_fetch_draft_history_reads_rows_in_creation_order(tmp_path):
 
     history = fetch_draft_history(engine, session_id=session_id)
     assert [h.kind for h in history] == ["plan", "plan"]
-    assert [h.status for h in history] == ["committed", "expired"]
+    assert [h.status for h in history] == ["committed", "committed"]
+    assert [h.draft_id for h in history] == ["draft-1", "draft-3"]
+    assert [h.plan_id for h in history] == ["plan-1", "plan-3"]
     assert history[0].result == {"payment_type": "cash"}
     assert history[1].result == {"allocation": {"demo-goal": 1_000_000}, "unmet_goals": []}
 
@@ -198,18 +374,109 @@ def test_fetch_draft_history_reads_rows_in_creation_order(tmp_path):
 
 
 def test_fetch_draft_history_feeds_compute_priority_hint_end_to_end(tmp_path):
-    """draft-1 ("cash", committed) -> tilt += -1.0. draft-2 (optimizer-
-    shaped, funded "demo-goal", but status='expired' i.e. NOT committed)
-    -> tilt += polarity(+1.0, "optimize" is safety-leaning) * weight(-0.5,
-    not committed) = -0.5; goal_net is untouched by a non-committed
-    decision (only committed optimize-kind decisions feed goal_net), but
-    "demo-goal" still enters observed_goal_ids (it was referenced, funded>0,
-    in that draft). Total tilt = -1.0 + -0.5 = -1.5 ->
-    hint["demo-goal"] = -1.5 + 0.0 = -1.5.
+    """draft-1 (cash) contributes -1 and draft-3 (confirmed optimize,
+    funding demo-goal) contributes +1 tilt and +1 goal_net. The expired
+    optimize draft has no plan row and is excluded by the persisted
+    lifecycle query, so hint[demo-goal] = 0 + 1 = 1.
     """
     engine, session_id = _seeded_engine_with_drafts(tmp_path)
     history = fetch_draft_history(engine, session_id=session_id)
-    assert compute_priority_hint(history) == {"demo-goal": -1.5}
+    assert compute_priority_hint(history) == {"demo-goal": 1.0}
+
+
+def test_fetch_draft_history_is_session_scoped(tmp_path):
+    engine, session_id = _seeded_engine_with_drafts(tmp_path)
+    other_session_id = "personalization-other-session"
+    with engine.begin() as connection:
+        seed_result = seed_demo_session(
+            connection,
+            session_id=other_session_id,
+            snapshot_id="personalization-other-snapshot",
+        )
+        now = datetime.now(UTC)
+        connection.execute(
+            drafts.insert().values(
+                id="other-draft",
+                session_id=other_session_id,
+                base_snapshot_id=seed_result.snapshot_id,
+                base_version=seed_result.version,
+                kind="plan",
+                result_json={"payment_type": "defer"},
+                status="committed",
+                created_at=now,
+                expires_at=now + timedelta(minutes=30),
+            )
+        )
+        connection.execute(
+            plans.insert().values(
+                id="other-plan",
+                session_id=other_session_id,
+                draft_id="other-draft",
+                previous_plan_id=None,
+                result_json={"payment_type": "defer"},
+                version=seed_result.version,
+                created_at=now,
+            )
+        )
+
+    own = fetch_draft_history(engine, session_id=session_id)
+    other = fetch_draft_history(engine, session_id=other_session_id)
+    assert [entry.draft_id for entry in own] == ["draft-1", "draft-3"]
+    assert [entry.draft_id for entry in other] == ["other-draft"]
+
+
+def test_idempotent_confirm_replay_returns_one_personalization_event(tmp_path):
+    """The real confirmation lifecycle writes one plan and one stored
+    receipt. Replaying the same (draft_id, idempotency key) returns the same
+    receipt and the reader sees one signal, not two. A single confirmed
+    optimize event gives tilt +1 and goal_net +1, hence hint g1=2; counting
+    replay twice would clamp the resulting value to 3 instead.
+    """
+    engine = create_engine(f"sqlite+pysqlite:///{tmp_path / 'replay.db'}")
+    metadata.create_all(engine)
+    session_id = "personalization-replay-session"
+    with engine.begin() as connection:
+        seed_result = seed_demo_session(
+            connection, session_id=session_id, snapshot_id="personalization-replay-snapshot"
+        )
+        now = datetime.now(UTC)
+        connection.execute(
+            drafts.insert().values(
+                id="replay-draft",
+                session_id=session_id,
+                base_snapshot_id=seed_result.snapshot_id,
+                base_version=seed_result.version,
+                kind="plan",
+                result_json={"allocation": {"g1": 100}, "unmet_goals": []},
+                status="pending",
+                created_at=now,
+                expires_at=now + timedelta(minutes=30),
+            )
+        )
+
+    with engine.begin() as connection:
+        first = confirm_plan(
+            connection,
+            session_id=session_id,
+            draft_id="replay-draft",
+            idempotency_key="replay-key",
+            request_id="request-first",
+        )
+    with engine.begin() as connection:
+        replay = confirm_plan(
+            connection,
+            session_id=session_id,
+            draft_id="replay-draft",
+            idempotency_key="replay-key",
+            request_id="request-replay",
+        )
+
+    assert replay == first
+    history = fetch_draft_history(engine, session_id=session_id)
+    assert len(history) == 1
+    assert history[0].draft_id == "replay-draft"
+    assert history[0].plan_id == first.plan_id
+    assert compute_priority_hint(history) == {"g1": 2.0}
 
 
 # --- optimizer.optimize_goals() wiring (IL04) -------------------------------
@@ -328,6 +595,103 @@ def test_priority_hint_flips_allocation_toward_the_hinted_goal_hand_verified():
     # _round_and_reverify's own internals: never spend more than the real
     # headroom (balance - reserve), hint or no hint.
     assert sum(result["allocation"].values()) <= 50_000_000 - 10_000_000
+
+
+def test_hint_cannot_bypass_hard_deadline_or_reserve_and_returns_vnd_integers():
+    """A very strong preference for the soft goal must not override the
+    optimizer's hard-before-soft phase. The 95M headroom is enough to fully
+    fund the 90M hard goal, leaving 5M for the soft goal; the reserve floor,
+    deadline behavior, and integer VND checks still hold with a hint."""
+    snapshot = _snapshot(balance_vnd=100_000_000, reserve_vnd=5_000_000)
+    goals = [
+        GoalSpec(
+            goal_id="hard",
+            name="hard deadline",
+            target_vnd=90_000_000,
+            funded_vnd=0,
+            deadline=date(2027, 1, 1),
+            priority=5,
+            hard_deadline=True,
+        ),
+        GoalSpec(
+            goal_id="soft",
+            name="soft goal",
+            target_vnd=50_000_000,
+            funded_vnd=0,
+            deadline=date(2027, 1, 1),
+            priority=1,
+        ),
+    ]
+    # This confirmed history produces -3 for the hard goal. The optimizer
+    # ignores that hint in its hard phase, while the +3 soft-goal hint is
+    # still allowed to reorder the residual soft allocation.
+    history = [
+        DraftHistoryEntry(
+            kind="plan",
+            status="committed",
+            result={"payment_type": "cash"},
+            draft_id=f"cash-{index}",
+        )
+        for index in range(3)
+    ]
+    history.append(
+        DraftHistoryEntry(
+            kind="plan",
+            status="committed",
+            result={"allocation": {"hard": 0}, "unmet_goals": [{"goal_id": "hard"}]},
+            draft_id="optimization",
+        )
+    )
+    priority_hint = compute_priority_hint(history)
+    assert priority_hint == {"hard": -3.0}
+
+    result = optimize_goals(
+        snapshot,
+        goals,
+        date(2027, 1, 1),
+        priority_hint={**priority_hint, "soft": 3.0},
+    )
+
+    assert result["feasible"] is True
+    assert result["allocation"] == {"hard": 90_000_000, "soft": 5_000_000}
+    assert all(type(amount) is int for amount in result["allocation"].values())
+    assert sum(result["allocation"].values()) <= snapshot.balance_vnd - snapshot.reserve_vnd
+
+
+def test_hint_does_not_reorder_declared_priority_within_hard_deadline_tier():
+    snapshot = _snapshot(balance_vnd=100_000_000, reserve_vnd=0)
+    goals = [
+        GoalSpec(
+            goal_id="hard-high",
+            name="higher declared priority",
+            target_vnd=50_000_000,
+            funded_vnd=0,
+            deadline=date(2027, 1, 1),
+            priority=1,
+            hard_deadline=True,
+        ),
+        GoalSpec(
+            goal_id="hard-low",
+            name="lower declared priority",
+            target_vnd=90_000_000,
+            funded_vnd=0,
+            deadline=date(2027, 1, 1),
+            priority=5,
+            hard_deadline=True,
+        ),
+    ]
+
+    result = optimize_goals(
+        snapshot,
+        goals,
+        date(2027, 1, 1),
+        priority_hint={"hard-high": -3.0, "hard-low": 3.0},
+    )
+
+    # With no learned weights in this tier, base per-VND priority funds the
+    # higher-priority goal fully, then allocates the remaining 50M to low.
+    assert result["allocation"] == {"hard-high": 50_000_000, "hard-low": 50_000_000}
+    assert sum(result["allocation"].values()) <= snapshot.balance_vnd
 
 
 # --- _apply_priority_hint: the mechanism itself, in isolation --------------

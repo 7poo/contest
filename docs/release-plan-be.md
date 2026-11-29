@@ -1,6 +1,6 @@
 # Kế hoạch release — Role Backend, dữ liệu và finance
 
-**Trạng thái ngày 29/11:** B03–B07 đã hoàn tất theo evidence ghi dưới đây. B01 còn bước đối chiếu OpenAPI/contract; B02 còn Compose PostgreSQL/migration và README cho stack đó. B08–B10 chưa bắt đầu. Stack đã chọn: Python 3.12, FastAPI, Pydantic, finance engine Python số nguyên VND, SQLAlchemy 2 Core + psycopg + Alembic, PostgreSQL cho môi trường tích hợp và public, SciPy linprog cho tối ưu mục tiêu. SQLite trong repo vẫn là harness local/Docker demo hiện tại; AI adapter dự kiến chạy trong image API.
+**Trạng thái ngày 29/11:** B03–B07 đã hoàn tất theo evidence ghi dưới đây. B01 còn bước đối chiếu OpenAPI/contract; B02 còn Compose PostgreSQL/migration và README cho stack đó. B08 có lát text-only cục bộ một phần; realtime/provider và router chung với voice còn mở. B09–B10 chưa bắt đầu. Stack đã chọn: Python 3.12, FastAPI, Pydantic, finance engine Python số nguyên VND, SQLAlchemy 2 Core + psycopg + Alembic, PostgreSQL cho môi trường tích hợp và public, SciPy linprog cho tối ưu mục tiêu. SQLite trong repo vẫn là harness local/Docker demo hiện tại; AI adapter dự kiến chạy trong image API.
 
 **Phụ trách:** BE sở hữu API, DB, Dockerfile API và Compose tích hợp. B05/B06 là phần Finance trong cùng kế hoạch này: nếu nhóm có người thứ tư, giao người đó sở hữu finance.py, optimizer.py và fixture; BE review giao diện/DB. FE sở hữu image web; AI sở hữu adapter/tool policy trong cùng image API. BE nhận phần Integration/QA về migration, CI, backup, deploy và gói release. Thay tên role bằng tên người khi phân công nhóm, không đổi chủ sở hữu file âm thầm.
 
@@ -143,14 +143,14 @@ Mọi thay đổi tài chính đi theo **draft → click xác nhận trên UI �
 
 ## B08 — Gateway cho AI và text fallback
 
-**Trạng thái: CHƯA BẮT ĐẦU.**
+**Trạng thái: ĐANG LÀM, CHƯA HOÀN TẤT.** Contract v0.6 và lát text-only deterministic cục bộ cho `POST /agent/turns` đã có; chưa có provider, realtime session, hoặc tool router chung cho voice.
 
 **Phụ thuộc:** B04–B07; ghép AI A03–A06. **File dự kiến:** services/api/fintwin/agent/, app.py, events.py.
 
-1. B08.1 Cấp POST /realtime/session sau app auth; server trao đổi SDP với provider, gắn provider session vào app session, rate limit và quota.
-2. B08.2 Tool router allowlist gọi finance/plan service typed; model không được truyền session ID, URL, SQL hoặc confirm tool.
-3. B08.3 POST /agent/turns cho text dùng cùng router; server cấp turn ID và phát event schema version 1 với session/turn/tool call/snapshot ID.
-4. B08.4 Khi snapshot thay đổi hoặc turn bị ngắt, trả conflict hoặc loại event cũ; không để browser tự nâng quyền.
+1. B08.1 Chưa triển khai POST /realtime/session hoặc trao đổi SDP/provider.
+2. B08.2 Một phần: text adapter chỉ nhận intent demo typed cho summary, simulation và draft; không có model tool catalog tổng quát, session ID/URL/SQL/confirm luôn bị giữ ngoài input.
+3. B08.3 Một phần: POST /agent/turns nhận text, dùng bearer session, server cấp turn ID và phát event v1 allowlist cho summary/simulation/draft.
+4. B08.4 Một phần cho text: stale snapshot bị 409 và server kiểm event trước khi trả; interruption/provider event filtering chưa có.
 
 **Kiểm tra:** fake provider adapter gọi tool qua route thật; 401/422/429; tool name lạ bị reject; text và voice cùng kết quả tài chính. **Đạt khi:** UI chỉ nhận allowlisted structured event, không HTML/JS từ model.
 

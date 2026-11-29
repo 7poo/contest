@@ -20,12 +20,7 @@ export function createRealtimeSession(
   });
 }
 
-/**
- * POST /agent/turns — v0.2 proposed, NOT implemented. Text fallback that
- * must route through the same tool router and the same UiEvent allowlist as
- * voice (see docs/architecture.md section 7). Out of scope for this slice
- * (F07); the current demo UI talks to /tools/safe-to-spend directly instead.
- */
+/** POST /agent/turns — v0.6 deterministic text gateway contract. */
 export function postAgentTurn(
   token: string,
   body: AgentTurnRequest,

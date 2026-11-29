@@ -48,9 +48,8 @@ export interface SessionState {
   isReady: boolean;
   createSession: () => Promise<void>;
   /** Re-runs GET /profile and GET /plans against the current session. Used
-   * both for the splash "Thử lại" retry and after a profile draft commits
-   * (F03.4): the profile draft flow never patches local state by hand, it
-   * always refetches from the server so the UI can't drift from the DB. */
+   * for splash retries and after a plan receipt, so browser state is re-read
+   * from the DB rather than patched from a local guess. */
   refetch: () => void;
 }
 
@@ -58,9 +57,11 @@ export interface SessionState {
  * Owns the session lifecycle described in F03.1 of docs/release-plan-fe.md:
  * on mount, read sessionStorage; if there's no bearer, the splash/greeting UI
  * calls createSession() (a real POST /demo/session, never a fake timer).
- * Once a session exists, fetches GET /profile and GET /plans together. A 401
- * anywhere clears the stored bearer and surfaces a clear message instead of
- * silently retrying.
+ * Once a session exists, fetches the server profile context and plan history.
+ * Mock profile catalog and transaction history stay on the backend for
+ * deterministic data work; the product UI does not fetch or render them.
+ * A 401 anywhere clears the stored bearer and surfaces a clear message
+ * instead of silently retrying.
  */
 export function useSession(): SessionState {
   const [session, setSession] = useState<Session | null>(readStoredSession);
@@ -91,7 +92,10 @@ export function useSession(): SessionState {
     // F03.1: on load (and on any later refetch), read profile and plans
     // together — both calls fire before either settles, so a stale profile
     // never gets paired with plans from a different session/snapshot.
-    Promise.all([api.getProfile(session.token, controller.signal), api.listPlans(session.token, controller.signal)])
+    Promise.all([
+      api.getProfile(session.token, controller.signal),
+      api.listPlans(session.token, controller.signal),
+    ])
       .then(([profileResult, plansResult]) => {
         if (!live) return;
         setProfile(profileResult);
@@ -105,7 +109,7 @@ export function useSession(): SessionState {
         // onUnauthorized already clears 401s with its own message; avoid
         // double-setting error for that case.
         if (!(cause instanceof Error) || cause.name !== "ApiError" || (cause as { status?: number }).status !== 401) {
-          setError("Không đọc được hồ sơ. Kiểm tra kết nối API rồi thử lại.");
+          setError("Không tải được dữ liệu phiên. Kiểm tra kết nối API rồi thử lại.");
         }
       });
     return () => {

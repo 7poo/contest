@@ -1,6 +1,6 @@
 # FinTwin Live
 
-Local-first development setup for the MoMo Tech Contest 2026 proposal. The current build includes a deterministic finance API, a React web workspace connected to that API, profile and plan confirmation flows, and a goal optimizer. It is not yet a completed voice product: the realtime provider/agent, live text fallback, and public deployment remain release work tracked in `docs/release-gates.md`.
+FinTwin Live is a local demo with a React chat workspace and a FastAPI finance backend. It includes synthetic ledger fixtures, deterministic simulations, goal optimization, plan drafts with explicit confirmation, and mic-to-text fallback verified in Chromium. Voice provider evaluation and public HTTPS deployment are tracked in [release gates](docs/release-gates.md).
 
 ## Run locally
 
@@ -22,7 +22,7 @@ powershell -ExecutionPolicy Bypass -File scripts/check.ps1
 ## Directory map
 
 - `services/api/fintwin/`: API, integer-VND finance engine, optimizer, data/forecast extensions, event guard.
-- `services/web/`: React/Vite workspace, typed API client, profile and plan flows.
+- `services/web/`: React/Vite chat workspace, typed API client and plan confirmation; mock profile/ledger panels are not part of the product UI.
 - `tests/`: deterministic finance, security and transaction tests.
 - `evals/`: voice test prompts and results template.
 - `docs/`: evidence review, contracts, architecture, release gates, `codemap.md` (behavior → source + shared state).
@@ -31,6 +31,8 @@ powershell -ExecutionPolicy Bypass -File scripts/check.ps1
 
 ## Key design choice
 
+See the [system architecture](docs/architecture.md) for deployment, data flow and trust boundaries.
+
 Financial calculations and commit authority are server-owned. The voice model is a replaceable interface. `docs/research-2026-11-27.md` explains the current GPT-Live/Gemini Live spike recommendation and research limits. No contest KPI is claimed as achieved until measured on the deployed build.
 
 ## Step 1 → release
@@ -38,6 +40,8 @@ Financial calculations and commit authority are server-owned. The voice model is
 Kế hoạch triển khai chi tiết được tách theo ba luồng: [Backend và DB](docs/release-plan-be.md), [Frontend](docs/release-plan-fe.md), [AI và voice](docs/release-plan-ai.md). Mỗi bước ghi cách làm và kết quả kiểm chứng; trạng thái đã đạt vẫn theo [release gates](docs/release-gates.md).
 
 Giai đoạn mở rộng (semantic layer, forecasting, personalization, ingestion, tối ưu sâu hơn), xây trên nền B05/B06 đã có: [kiến trúc bảy tầng](docs/architecture-intelligence-layers.md) rồi [kế hoạch triển khai](docs/release-plan-intelligence.md).
+
+Quy trình tạo và xem dữ liệu demo tổng hợp (4 hồ sơ, 12 tháng ledger, không cần CSV/dữ liệu thật): [mock data](docs/mock-data.md).
 
 ## Docker demo slice
 
@@ -50,4 +54,4 @@ docker compose --profile test run --rm --build api-tests
 docker compose down
 ```
 
-`docker compose down` keeps the demo data volume. Do not use `down -v` unless you intentionally want to discard that data.
+The demo uses the `fintwin_data_v2` SQLite volume because the pre-B04 raw-sqlite schema is incompatible and is not auto-migrated. The older `fintwin_data` volume is retained, but its rows are not copied into v2. `docker compose down` keeps the current volume. Do not use `down -v` unless you intentionally want to discard the current demo data.

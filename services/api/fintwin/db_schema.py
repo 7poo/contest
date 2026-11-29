@@ -1,4 +1,4 @@
-"""PostgreSQL release schema. The current SQLite API remains active during migration."""
+"""Shared SQLAlchemy schema for SQLite local demo and PostgreSQL release storage."""
 
 from sqlalchemy import (
     JSON,
@@ -17,6 +17,7 @@ from sqlalchemy import (
     String,
     Table,
     UniqueConstraint,
+    case,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -94,6 +95,380 @@ goals = Table(
     CheckConstraint("funded_vnd >= 0 AND funded_vnd <= target_vnd", name="ck_goals_funded"),
     CheckConstraint("priority BETWEEN 1 AND 5", name="ck_goals_priority"),
 )
+
+# Synthetic histories belong to the isolated demo session that created them.
+# The dataset pins the opening balance and original snapshot so later profile
+# edits cannot rewrite the historical mock ledger or its reconciliation point.
+demo_datasets = Table(
+    "demo_datasets",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("session_id", String(36), nullable=False, unique=True),
+    Column("snapshot_id", String(36), nullable=False),
+    Column("profile_key", String(32), nullable=False),
+    Column("seed_version", String(32), nullable=False),
+    Column("basis", String(16), nullable=False, server_default="synthetic"),
+    Column("as_of_date", Date, nullable=False),
+    Column("history_start", Date, nullable=False),
+    Column("history_end", Date, nullable=False),
+    Column("opening_balance_vnd", BigInteger, nullable=False),
+    Column("transaction_count", Integer, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    UniqueConstraint("session_id", "id", name="uq_demo_datasets_owner_id"),
+    ForeignKeyConstraint(
+        ["session_id", "snapshot_id"],
+        ["financial_snapshots.session_id", "financial_snapshots.id"],
+        name="fk_demo_datasets_snapshot_owner",
+    ),
+    CheckConstraint(
+        "profile_key IN ('standard', 'steady_salary', 'variable_income', 'tight_budget')",
+        name="ck_demo_datasets_profile",
+    ),
+    CheckConstraint("basis = 'synthetic'", name="ck_demo_datasets_basis"),
+    CheckConstraint("history_start <= history_end", name="ck_demo_datasets_history_range"),
+    CheckConstraint("history_end < as_of_date", name="ck_demo_datasets_before_as_of"),
+    CheckConstraint("opening_balance_vnd >= 0", name="ck_demo_datasets_opening_balance"),
+    CheckConstraint("transaction_count >= 0", name="ck_demo_datasets_transaction_count"),
+)
+
+ledger_transactions = Table(
+    "ledger_transactions",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("session_id", String(36), nullable=False),
+    Column("dataset_id", String(36), nullable=False),
+    Column("row_key", String(100), nullable=False),
+    Column("transaction_date", Date, nullable=False),
+    Column("direction", String(8), nullable=False),
+    Column("amount_vnd", BigInteger, nullable=False),
+    Column("category", String(32), nullable=False),
+    Column("label", String(100), nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    UniqueConstraint("dataset_id", "row_key", name="uq_ledger_transactions_dataset_row"),
+    ForeignKeyConstraint(
+        ["session_id", "dataset_id"],
+        ["demo_datasets.session_id", "demo_datasets.id"],
+        name="fk_ledger_transactions_dataset_owner",
+    ),
+    CheckConstraint("direction IN ('income', 'expense')", name="ck_ledger_transactions_direction"),
+    CheckConstraint("amount_vnd > 0", name="ck_ledger_transactions_amount"),
+    CheckConstraint(
+        "category IN ('salary', 'freelance', 'allowance', 'housing', 'food', 'utilities', "
+        "'transport', 'family_support', 'education', 'lifestyle', 'medical', 'shopping')",
+        name="ck_ledger_transactions_category",
+    ),
+)
+
+# This is an additive semantic sidecar: old SQLite ledgers remain readable and
+# can infer the simple type from direction/category when no sidecar row exists.
+LEDGER_INCOME_CATEGORY_TYPES = {
+    "salary": "salary_income",
+    "freelance": "freelance_income",
+    "allowance": "allowance_income",
+}
+LEDGER_EXPENSE_CATEGORIES = frozenset(
+    {
+        "housing",
+        "food",
+        "utilities",
+        "transport",
+        "family_support",
+        "education",
+        "lifestyle",
+        "medical",
+        "shopping",
+    }
+)
+SUPPORTED_LEDGER_TRANSACTION_TYPES = frozenset(
+    {
+        "salary_income",
+        "freelance_income",
+        "allowance_income",
+        "expense",
+        # Added by the L2.2 slice below (migration 0004): narrow, non-account
+        # business types layered on the existing simple income/expense model.
+        "internal_transfer",
+        "refund",
+        "debt_principal_repayment",
+        "paid_on_behalf",
+        "receivable",
+    }
+)
+UNSUPPORTED_LEDGER_TRANSACTION_TYPES = frozenset()
+
+EXTENDED_LEDGER_TRANSACTION_TYPES = frozenset(
+    {
+        "internal_transfer",
+        "refund",
+        "debt_principal_repayment",
+        "paid_on_behalf",
+        "receivable",
+    }
+)
+
+ledger_transaction_semantics = Table(
+    "ledger_transaction_semantics",
+    metadata,
+    Column(
+        "transaction_id",
+        String(36),
+        ForeignKey("ledger_transactions.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column("transaction_type", String(32), nullable=False),
+    CheckConstraint(
+        "transaction_type IN ('salary_income', 'freelance_income', 'allowance_income', 'expense')",
+        name="ck_ledger_transaction_semantics_type",
+    ),
+)
+
+# New business types use a genuinely additive sidecar. This lets old SQLite
+# volumes keep their original CHECK constraint without a startup table rebuild.
+ledger_extended_transaction_semantics = Table(
+    "ledger_extended_transaction_semantics",
+    metadata,
+    Column(
+        "transaction_id",
+        String(36),
+        ForeignKey("ledger_transactions.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column("transaction_type", String(32), nullable=False),
+    CheckConstraint(
+        "transaction_type IN ('internal_transfer', 'refund', 'debt_principal_repayment', "
+        "'paid_on_behalf', 'receivable')",
+        name="ck_ledger_extended_transaction_semantics_type",
+    ),
+)
+
+# The following tables are additive to the original one-row/one-cash-movement
+# ledger. Account IDs are synthetic scope labels, not user-provided names.
+# Link validation also checks the referenced transaction's canonical type,
+# direction, date, and integer amount in `ledger.py`. Relationships use the
+# existing unique `(dataset_id, row_key)` source key, so child FKs cannot cross
+# dataset/session scope and old SQLite source tables need no rebuild.
+ledger_accounts = Table(
+    "ledger_accounts",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("session_id", String(36), ForeignKey("sessions.id"), nullable=False),
+    Column("dataset_id", String(36), nullable=False),
+    Column("account_key", String(32), nullable=False),
+    Column("opening_balance_vnd", BigInteger, nullable=False),
+    UniqueConstraint("session_id", "dataset_id", "id", name="uq_ledger_accounts_scope_id"),
+    UniqueConstraint("session_id", "dataset_id", "account_key", name="uq_ledger_accounts_scope_key"),
+    ForeignKeyConstraint(
+        ["session_id", "dataset_id"],
+        ["demo_datasets.session_id", "demo_datasets.id"],
+        name="fk_ledger_accounts_dataset_owner",
+    ),
+    CheckConstraint("length(account_key) BETWEEN 1 AND 32", name="ck_ledger_accounts_key"),
+    CheckConstraint("opening_balance_vnd >= 0", name="ck_ledger_accounts_opening_balance"),
+)
+
+ledger_transaction_accounts = Table(
+    "ledger_transaction_accounts",
+    metadata,
+    Column("row_key", String(100), primary_key=True),
+    Column("session_id", String(36), ForeignKey("sessions.id"), nullable=False),
+    Column("dataset_id", String(36), primary_key=True),
+    Column("account_id", String(36), nullable=False),
+    ForeignKeyConstraint(
+        ["session_id", "dataset_id"],
+        ["demo_datasets.session_id", "demo_datasets.id"],
+        name="fk_ledger_transaction_accounts_dataset_owner",
+    ),
+    ForeignKeyConstraint(
+        ["dataset_id", "row_key"],
+        ["ledger_transactions.dataset_id", "ledger_transactions.row_key"],
+        name="fk_ledger_transaction_accounts_source_row",
+    ),
+    ForeignKeyConstraint(
+        ["session_id", "dataset_id", "account_id"],
+        ["ledger_accounts.session_id", "ledger_accounts.dataset_id", "ledger_accounts.id"],
+        name="fk_ledger_transaction_accounts_account_owner",
+    ),
+)
+
+ledger_transfer_pairs = Table(
+    "ledger_transfer_pairs",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("session_id", String(36), ForeignKey("sessions.id"), nullable=False),
+    Column("dataset_id", String(36), nullable=False),
+    Column("transfer_code", String(64), nullable=False),
+    Column("outgoing_row_key", String(100), nullable=False),
+    Column("incoming_row_key", String(100), nullable=False),
+    Column("source_account_id", String(36), nullable=False),
+    Column("destination_account_id", String(36), nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    ForeignKeyConstraint(
+        ["session_id", "dataset_id"],
+        ["demo_datasets.session_id", "demo_datasets.id"],
+        name="fk_ledger_transfer_pairs_dataset_owner",
+    ),
+    ForeignKeyConstraint(
+        ["dataset_id", "outgoing_row_key"],
+        ["ledger_transactions.dataset_id", "ledger_transactions.row_key"],
+        name="fk_ledger_transfer_pairs_outgoing_source_row",
+    ),
+    ForeignKeyConstraint(
+        ["dataset_id", "incoming_row_key"],
+        ["ledger_transactions.dataset_id", "ledger_transactions.row_key"],
+        name="fk_ledger_transfer_pairs_incoming_source_row",
+    ),
+    ForeignKeyConstraint(
+        ["session_id", "dataset_id", "source_account_id"],
+        ["ledger_accounts.session_id", "ledger_accounts.dataset_id", "ledger_accounts.id"],
+        name="fk_ledger_transfer_pairs_source_account_owner",
+    ),
+    ForeignKeyConstraint(
+        ["session_id", "dataset_id", "destination_account_id"],
+        ["ledger_accounts.session_id", "ledger_accounts.dataset_id", "ledger_accounts.id"],
+        name="fk_ledger_transfer_pairs_destination_account_owner",
+    ),
+    UniqueConstraint("session_id", "transfer_code", name="uq_ledger_transfer_pairs_session_code"),
+    UniqueConstraint(
+        "session_id", "dataset_id", "outgoing_row_key", name="uq_ledger_transfer_pairs_outgoing"
+    ),
+    UniqueConstraint(
+        "session_id", "dataset_id", "incoming_row_key", name="uq_ledger_transfer_pairs_incoming"
+    ),
+    CheckConstraint("length(transfer_code) BETWEEN 1 AND 64", name="ck_ledger_transfer_pairs_code"),
+    CheckConstraint(
+        "outgoing_row_key <> incoming_row_key",
+        name="ck_ledger_transfer_pairs_distinct_transactions",
+    ),
+    CheckConstraint(
+        "source_account_id <> destination_account_id",
+        name="ck_ledger_transfer_pairs_distinct_accounts",
+    ),
+)
+
+ledger_receivables = Table(
+    "ledger_receivables",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("session_id", String(36), ForeignKey("sessions.id"), nullable=False),
+    Column("dataset_id", String(36), nullable=False),
+    Column("paid_on_behalf_row_key", String(100), nullable=False),
+    Column("amount_vnd", BigInteger, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    ForeignKeyConstraint(
+        ["dataset_id", "paid_on_behalf_row_key"],
+        ["ledger_transactions.dataset_id", "ledger_transactions.row_key"],
+        name="fk_ledger_receivables_origin_source_row",
+    ),
+    ForeignKeyConstraint(
+        ["session_id", "dataset_id"],
+        ["demo_datasets.session_id", "demo_datasets.id"],
+        name="fk_ledger_receivables_dataset_owner",
+    ),
+    UniqueConstraint(
+        "session_id", "dataset_id", "id", name="uq_ledger_receivables_scope_id"
+    ),
+    UniqueConstraint(
+        "session_id", "dataset_id", "paid_on_behalf_row_key",
+        name="uq_ledger_receivables_origin",
+    ),
+    CheckConstraint("amount_vnd > 0", name="ck_ledger_receivables_amount"),
+)
+
+ledger_receivable_collections = Table(
+    "ledger_receivable_collections",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("session_id", String(36), ForeignKey("sessions.id"), nullable=False),
+    Column("dataset_id", String(36), nullable=False),
+    Column("receivable_id", String(36), nullable=False),
+    Column("row_key", String(100), nullable=False),
+    Column("amount_vnd", BigInteger, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    ForeignKeyConstraint(
+        ["session_id", "dataset_id"],
+        ["demo_datasets.session_id", "demo_datasets.id"],
+        name="fk_ledger_receivable_collections_dataset_owner",
+    ),
+    ForeignKeyConstraint(
+        ["dataset_id", "row_key"],
+        ["ledger_transactions.dataset_id", "ledger_transactions.row_key"],
+        name="fk_ledger_receivable_collections_source_row",
+    ),
+    ForeignKeyConstraint(
+        ["session_id", "dataset_id", "receivable_id"],
+        ["ledger_receivables.session_id", "ledger_receivables.dataset_id", "ledger_receivables.id"],
+        name="fk_ledger_receivable_collections_receivable_owner",
+    ),
+    UniqueConstraint(
+        "session_id", "dataset_id", "row_key",
+        name="uq_ledger_receivable_collections_transaction",
+    ),
+    CheckConstraint("amount_vnd > 0", name="ck_ledger_receivable_collections_amount"),
+)
+
+ledger_refund_links = Table(
+    "ledger_refund_links",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("session_id", String(36), ForeignKey("sessions.id"), nullable=False),
+    Column("dataset_id", String(36), nullable=False),
+    Column("original_row_key", String(100), nullable=False),
+    Column("refund_row_key", String(100), nullable=False),
+    Column("amount_vnd", BigInteger, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    ForeignKeyConstraint(
+        ["dataset_id", "original_row_key"],
+        ["ledger_transactions.dataset_id", "ledger_transactions.row_key"],
+        name="fk_ledger_refund_links_original_source_row",
+    ),
+    ForeignKeyConstraint(
+        ["dataset_id", "refund_row_key"],
+        ["ledger_transactions.dataset_id", "ledger_transactions.row_key"],
+        name="fk_ledger_refund_links_refund_source_row",
+    ),
+    ForeignKeyConstraint(
+        ["session_id", "dataset_id"],
+        ["demo_datasets.session_id", "demo_datasets.id"],
+        name="fk_ledger_refund_links_dataset_owner",
+    ),
+    UniqueConstraint(
+        "session_id", "dataset_id", "refund_row_key",
+        name="uq_ledger_refund_links_refund_transaction",
+    ),
+    CheckConstraint("amount_vnd > 0", name="ck_ledger_refund_links_amount"),
+    CheckConstraint(
+        "original_row_key <> refund_row_key",
+        name="ck_ledger_refund_links_distinct_transactions",
+    ),
+)
+
+
+def canonical_transaction_type_expression():
+    """Return canonical type with an inference fallback for pre-sidecar ledger rows.
+
+    Queries using this expression must LEFT JOIN both semantic sidecars on
+    `transaction_id == ledger_transactions.id`. Unknown legacy pairs resolve
+    to NULL so callers cannot silently invent semantics for them.
+    """
+    legacy_income_type = case(
+        LEDGER_INCOME_CATEGORY_TYPES,
+        value=ledger_transactions.c.category,
+        else_=None,
+    )
+    legacy_expense_type = case(
+        (ledger_transactions.c.category.in_(LEDGER_EXPENSE_CATEGORIES), "expense"),
+        else_=None,
+    )
+    legacy_type = case(
+        (ledger_transactions.c.direction == "income", legacy_income_type),
+        (ledger_transactions.c.direction == "expense", legacy_expense_type),
+        else_=None,
+    )
+    return func.coalesce(
+        ledger_transaction_semantics.c.transaction_type,
+        ledger_extended_transaction_semantics.c.transaction_type,
+        legacy_type,
+    )
 
 scenarios = Table(
     "scenarios",
@@ -205,6 +580,8 @@ audit_events = Table(
 Index("ix_financial_snapshots_session", financial_snapshots.c.session_id)
 Index("ix_cashflow_items_snapshot", cashflow_items.c.snapshot_id)
 Index("ix_goals_snapshot", goals.c.snapshot_id)
+Index("ix_ledger_transactions_dataset_date", ledger_transactions.c.dataset_id, ledger_transactions.c.transaction_date)
+Index("ix_ledger_transactions_session_date", ledger_transactions.c.session_id, ledger_transactions.c.transaction_date)
 Index("ix_scenarios_session_snapshot", scenarios.c.session_id, scenarios.c.snapshot_id)
 Index("ix_drafts_session_status", drafts.c.session_id, drafts.c.status)
 Index("ix_plans_session_created", plans.c.session_id, plans.c.created_at)

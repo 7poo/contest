@@ -5,6 +5,7 @@ const vnd = (amount: number) => new Intl.NumberFormat("vi-VN").format(amount) + 
 interface FinancialSummaryCardProps {
   snapshotId: string;
   reserveVnd: number;
+  horizonDate: string;
   summary: CashflowEventSummary;
 }
 
@@ -15,13 +16,14 @@ interface FinancialSummaryCardProps {
  * never recomputes a money figure — every `<strong>` below is exactly the
  * number the server sent.
  */
-export default function FinancialSummaryCard({ snapshotId, reserveVnd, summary }: FinancialSummaryCardProps) {
+export default function FinancialSummaryCard({ snapshotId, reserveVnd, horizonDate, summary }: FinancialSummaryCardProps) {
   const overReserve = summary.shortfall_vnd > 0;
   return (
     <div className="panel workspace-card" data-snapshot-id={snapshotId}>
       <div className="panel-head">
-        <h2>Tổng quan tài chính đến {summary.as_of}</h2>
+        <h2>Tổng quan tài chính đến {horizonDate}</h2>
       </div>
+      <p>Hồ sơ cập nhật đến {summary.as_of}.</p>
       <div className="metrics">
         <div>
           <span>Số dư hiện tại</span>

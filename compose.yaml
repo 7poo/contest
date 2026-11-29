@@ -1,6 +1,7 @@
 name: fintwin
 
-# First integration slice. PostgreSQL and the migration job are added in B03.
+# Local demo uses the shared SQLAlchemy schema on SQLite. PostgreSQL migration
+# remains isolated in compose.pgtest.yaml until a release stack is selected.
 services:
   api:
     build:
@@ -10,7 +11,7 @@ services:
     environment:
       FINTWIN_DB_PATH: /data/fintwin.db
     volumes:
-      - fintwin_data:/data
+      - fintwin_data_v2:/data
     ports:
       - "127.0.0.1:8000:8000"
 
@@ -33,4 +34,5 @@ services:
       - "127.0.0.1:8080:8080"
 
 volumes:
-  fintwin_data:
+  # Use a fresh volume; the pre-B04 volume is kept outside this stack because its layout is incompatible.
+  fintwin_data_v2:

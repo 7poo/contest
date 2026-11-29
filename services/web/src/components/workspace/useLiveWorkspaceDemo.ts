@@ -111,6 +111,7 @@ export function useLiveWorkspaceDemo(
       pushCashflowEvent({
         source: "financial_summary",
         snapshot_id: result.snapshot_id,
+        horizon_date: horizon,
         reserve_vnd: result.reserve_vnd,
         series: result.series,
         summary: {

@@ -1,9 +1,23 @@
 import { request } from "./client";
-import type { Session } from "./types";
+import type { DemoLedgerHistory, DemoProfilesResponse, Session } from "./types";
 
-/** POST /demo/session — v0.1, implemented. Creates an isolated demo snapshot. */
-export function createDemoSession(signal?: AbortSignal): Promise<Session> {
-  return request<Session>("/demo/session", { method: "POST", body: {}, signal });
+/** GET /demo/profiles — fixed, non-sensitive synthetic fixture catalog. */
+export function getDemoProfiles(signal?: AbortSignal): Promise<DemoProfilesResponse> {
+  return request<DemoProfilesResponse>("/demo/profiles", { method: "GET", signal });
+}
+
+/** POST /demo/session — create an isolated profile and synthetic history. */
+export function createDemoSession(profileId = "standard", signal?: AbortSignal): Promise<Session> {
+  return request<Session>("/demo/session", {
+    method: "POST",
+    body: { profile_id: profileId },
+    signal,
+  });
+}
+
+/** GET /ledger/history — authenticated read-only view of this session's mock ledger. */
+export function getDemoLedgerHistory(token: string, signal?: AbortSignal): Promise<DemoLedgerHistory> {
+  return request<DemoLedgerHistory>("/ledger/history", { method: "GET", token, signal });
 }
 
 /**

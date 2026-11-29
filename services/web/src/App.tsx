@@ -4,16 +4,24 @@ import SplashScreen from "./components/SplashScreen";
 import GreetingScreen from "./components/GreetingScreen";
 import TranscriptView from "./components/TranscriptView";
 import WorkspaceArea from "./components/workspace/WorkspaceArea";
-import ProfileEditor from "./components/ProfileEditor";
 import InputBar from "./components/InputBar";
 import { useSession } from "./state/session";
-import { useDemoChat } from "./state/chat";
+import { useAgentChat } from "./state/chat";
 import { useMicDemo } from "./voice/useMicDemo";
 
 export default function App() {
-  const { session, profile, plans, connection, error, isReady, createSession, refetch } = useSession();
+  const {
+    session,
+    profile,
+    plans,
+    connection,
+    error,
+    isReady,
+    createSession,
+    refetch,
+  } = useSession();
   const voice = useMicDemo();
-  const chat = useDemoChat(profile, session?.token ?? null, voice);
+  const chat = useAgentChat(profile, session, voice);
 
   return (
     <PhoneFrame>
@@ -30,12 +38,6 @@ export default function App() {
         )}
         {isReady && profile && (
           <>
-            <ProfileEditor
-              token={session?.token ?? null}
-              profile={profile}
-              onCommitted={() => chat.clearWorkspace()}
-              refetch={refetch}
-            />
             {chat.messages.length === 0 && (
               <GreetingScreen busy={chat.busy} onPick={(suggestion) => void chat.askSuggestion(suggestion, profile.as_of)} />
             )}
@@ -46,9 +48,8 @@ export default function App() {
               </p>
             )}
             <WorkspaceArea
-              result={chat.workspace}
-              balanceVnd={profile.balance_vnd}
-              session={session}
+              events={chat.events}
+              sessionId={session?.session_id ?? null}
               profile={profile}
               token={session?.token ?? null}
               plans={plans}
@@ -59,11 +60,13 @@ export default function App() {
               voice={voice}
               busy={chat.busy}
               disabled={false}
-              onSubmitText={(text) => void chat.askFreeText(text, profile.as_of)}
+              onSubmitText={(text) => void chat.askFreeText(text)}
+              onSubmitViaMic={(text, micPermission) => void chat.askViaMic(text, micPermission)}
+              voiceFallbackNotice={chat.voiceFallbackNotice}
             />
           </>
         )}
-        <footer>FinTwin Live · Dữ liệu giả lập cho mục đích trình diễn</footer>
+        <footer>FinTwin Live · Bản trình diễn</footer>
       </main>
     </PhoneFrame>
   );

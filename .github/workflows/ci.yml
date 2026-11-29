@@ -19,11 +19,9 @@ jobs:
       - name: Tests
         run: uv run --frozen --extra dev python -m pytest -q
 
-  # Skeleton gate only (F01.4, docs/release-plan-fe.md): a clean checkout
-  # must install, typecheck, build and unit-test without network/API/mic
-  # access. This does NOT run e2e/layout.spec.mjs (that needs a running
-  # backend + a real browser) and does not claim F04-F09 ("live workspace")
-  # are done — see docs/release-gates.md (G4/G5 still NOT STARTED).
+  # Frontend unit/build checks plus a real-browser text-gateway integration
+  # flow. Voice/provider and public HTTPS/device gates remain separate; see
+  # docs/release-gates.md.
   frontend:
     runs-on: ubuntu-latest
     defaults:
@@ -31,6 +29,14 @@ jobs:
         working-directory: services/web
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install API runtime for browser flow
+        working-directory: .
+        run: |
+          python -m pip install uv==0.11.3
+          uv sync --frozen --extra dev --python 3.12
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -44,4 +50,27 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      - name: Install Chromium
+        run: npx playwright-core install --with-deps chromium
+      - name: Start API
+        working-directory: .
+        env:
+          FINTWIN_DB_PATH: ${{ runner.temp }}/fintwin-e2e.sqlite
+        run: |
+          uv run --frozen --extra dev uvicorn fintwin.app:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/fintwin-api.log" 2>&1 &
+      - name: Start web dev server
+        run: npm run dev -- --host 127.0.0.1 --port 5173 --strictPort > "$RUNNER_TEMP/fintwin-web.log" 2>&1 &
+      - name: Wait for local services
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8000/health >/dev/null && curl -fsS http://127.0.0.1:5173/ >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/fintwin-api.log"
+          cat "$RUNNER_TEMP/fintwin-web.log"
+          exit 1
+      - name: Browser integration
+        run: npm run test:e2e
 

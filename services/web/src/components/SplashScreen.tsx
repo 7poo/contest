@@ -16,7 +16,13 @@ interface SplashScreenProps {
  * docs/release-plan-fe.md F02.2). `connecting` is driven by
  * src/state/session.ts's actual fetch lifecycle, not a timer.
  */
-export default function SplashScreen({ hasSession, connecting, error, onStart, onRetry }: SplashScreenProps) {
+export default function SplashScreen({
+  hasSession,
+  connecting,
+  error,
+  onStart,
+  onRetry,
+}: SplashScreenProps) {
   return (
     <section className="splash" role="status" aria-live="polite">
       <Mascot size={96} mood={connecting ? "processing" : "idle"} />
@@ -26,14 +32,17 @@ export default function SplashScreen({ hasSession, connecting, error, onStart, o
       {!connecting && error && (
         <div className="splash-error">
           <p role="alert">{error}</p>
-          <button type="button" onClick={hasSession ? onRetry : onStart}>
+          <button
+            type="button"
+            onClick={() => (hasSession ? onRetry() : onStart())}
+          >
             Thử lại
           </button>
         </div>
       )}
       {!connecting && !error && !hasSession && (
         <>
-          <p>Mỗi phiên demo có dữ liệu riêng. Kết quả luôn được máy chủ tính, không phải mô hình.</p>
+          <p>Cùng xem dòng tiền và cân nhắc các lựa chọn tài chính của bạn.</p>
           <button type="button" onClick={onStart}>
             Tạo phiên demo
           </button>

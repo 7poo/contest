@@ -1,0 +1,573 @@
+"""Synthetic monthly ledger baseline and walk-forward evidence (IL02/v0.5).
+
+This module reads only the authenticated session's ``demo_datasets`` manifest
+and ``ledger_transactions``. It never reads the declared ``cashflow_items``
+projection and does not claim accuracy on real financial data. Each backtest
+fold is a one-month-ahead prediction from only the three immediately preceding
+complete months. The final three folds are marked and summarized as holdout.
+"""
+
+from __future__ import annotations
+
+import calendar
+from dataclasses import dataclass
+from datetime import date, timedelta
+from typing import Literal
+
+from sqlalchemy import select
+from sqlalchemy.engine import Connection, Engine
+
+from .db_schema import (
+    canonical_transaction_type_expression,
+    demo_datasets,
+    ledger_extended_transaction_semantics,
+    ledger_transaction_semantics,
+    ledger_transactions,
+)
+
+_TRAINING_MONTHS = 3
+_MAX_HISTORY_MONTHS = 12
+_HOLDOUT_FOLDS = 3
+
+
+class LedgerForecastError(ValueError):
+    """Base error for a typed-ledger forecast that cannot be produced."""
+
+
+class LedgerDatasetNotFoundError(LedgerForecastError):
+    """The authenticated session has no seeded synthetic ledger manifest."""
+
+
+class InsufficientLedgerHistoryError(LedgerForecastError):
+    """Fewer than four complete chronological ledger months are available."""
+
+
+@dataclass(frozen=True)
+class LedgerForecastFold:
+    """Auditable one-month-ahead prediction using exactly three prior months."""
+
+    forecast_month: str
+    training_months: tuple[str, str, str]
+    split: Literal["development", "holdout"]
+    predicted_income_vnd: int
+    actual_income_vnd: int
+    absolute_error_income_vnd: int
+    predicted_expense_vnd: int
+    actual_expense_vnd: int
+    absolute_error_expense_vnd: int
+    predicted_net_vnd: int
+    actual_net_vnd: int
+    absolute_error_net_vnd: int
+
+
+@dataclass(frozen=True)
+class LedgerBacktestMetrics:
+    """Aggregate mean absolute errors rounded to the nearest whole VND."""
+
+    fold_count: int
+    mae_income_vnd: int
+    mae_expense_vnd: int
+    mae_net_vnd: int
+
+
+@dataclass(frozen=True)
+class LedgerBacktestResult(LedgerBacktestMetrics):
+    """All chronological fold evidence, with a separately reported holdout."""
+
+    folds: tuple[LedgerForecastFold, ...]
+    holdout: LedgerBacktestMetrics
+
+
+@dataclass(frozen=True)
+class LedgerForecastResult:
+    """Next-complete-month baseline and synthetic walk-forward evidence."""
+
+    forecast_month: str
+    predicted_income_vnd: int
+    predicted_expense_vnd: int
+    predicted_net_vnd: int
+    basis: Literal["synthetic"]
+    seed_version: str
+    backtest: LedgerBacktestResult
+
+
+@dataclass(frozen=True)
+class LedgerMethodFold:
+    """One method's prediction and errors for an evaluation target month."""
+
+    predicted_income_vnd: int
+    predicted_expense_vnd: int
+    predicted_net_vnd: int
+    actual_income_vnd: int
+    actual_expense_vnd: int
+    actual_net_vnd: int
+    absolute_error_income_vnd: int
+    absolute_error_expense_vnd: int
+    absolute_error_net_vnd: int
+
+
+@dataclass(frozen=True)
+class LedgerBaselineEvaluationFold:
+    """Aligned Last Value and rolling-median predictions for one target month."""
+
+    forecast_month: str
+    split: Literal["development", "holdout"]
+    last_value_training_month: str
+    rolling_median_training_months: tuple[str, str, str]
+    last_value: LedgerMethodFold
+    rolling_median: LedgerMethodFold
+
+
+@dataclass(frozen=True)
+class LedgerMethodMetrics:
+    """MAE in VND and WAPE as a ratio; WAPE is None for a zero denominator."""
+
+    fold_count: int
+    mae_income_vnd: int
+    mae_expense_vnd: int
+    mae_net_vnd: int
+    wape_income_ratio: float | None
+    wape_expense_ratio: float | None
+    wape_net_ratio: float | None
+
+
+@dataclass(frozen=True)
+class LedgerBaselineComparisonMetrics:
+    """Metrics for both methods and rolling-median skill over Last Value."""
+
+    fold_count: int
+    last_value: LedgerMethodMetrics
+    rolling_median: LedgerMethodMetrics
+    rolling_median_skill_vs_last_value_income: float | None
+    rolling_median_skill_vs_last_value_expense: float | None
+    rolling_median_skill_vs_last_value_net: float | None
+
+
+@dataclass(frozen=True)
+class LedgerBaselineEvaluation:
+    """Offline walk-forward evidence; not included in the forecast API result."""
+
+    folds: tuple[LedgerBaselineEvaluationFold, ...]
+    overall: LedgerBaselineComparisonMetrics
+    holdout: LedgerBaselineComparisonMetrics
+
+
+@dataclass(frozen=True)
+class _MonthlyTotals:
+    income_vnd: int = 0
+    expense_vnd: int = 0
+    cash_adjustment_vnd: int = 0
+
+    @property
+    def net_cashflow_vnd(self) -> int:
+        return self.income_vnd - self.expense_vnd + self.cash_adjustment_vnd
+
+
+@dataclass(frozen=True)
+class _LedgerHistory:
+    seed_version: str
+    month_starts: list[date]
+    totals: dict[date, _MonthlyTotals]
+
+
+def _month_start(value: date) -> date:
+    return value.replace(day=1)
+
+
+def _next_month(value: date) -> date:
+    if value.month == 12:
+        return date(value.year + 1, 1, 1)
+    return date(value.year, value.month + 1, 1)
+
+
+def _complete_months(history_start: date, history_end: date, as_of_date: date) -> list[date]:
+    """Return fully covered calendar months strictly before the snapshot date."""
+    effective_end = min(history_end, as_of_date - timedelta(days=1))
+    if effective_end < history_start:
+        return []
+
+    months: list[date] = []
+    cursor = _month_start(history_start)
+    while cursor <= effective_end:
+        month_end = date(cursor.year, cursor.month, calendar.monthrange(cursor.year, cursor.month)[1])
+        if cursor >= history_start and month_end <= effective_end and month_end < as_of_date:
+            months.append(cursor)
+        cursor = _next_month(cursor)
+    return months[-_MAX_HISTORY_MONTHS:]
+
+
+def _median_three(values: tuple[int, int, int]) -> int:
+    return sorted(values)[1]
+
+
+def _rounded_mae(folds: tuple[LedgerForecastFold, ...], field: str) -> int:
+    """Return a deterministic nearest-integer-VND MAE using half-up rounding."""
+    if not folds:
+        return 0
+    total_error = sum(getattr(fold, field) for fold in folds)
+    return (total_error + len(folds) // 2) // len(folds)
+
+
+def _metrics(folds: tuple[LedgerForecastFold, ...]) -> LedgerBacktestMetrics:
+    return LedgerBacktestMetrics(
+        fold_count=len(folds),
+        mae_income_vnd=_rounded_mae(folds, "absolute_error_income_vnd"),
+        mae_expense_vnd=_rounded_mae(folds, "absolute_error_expense_vnd"),
+        mae_net_vnd=_rounded_mae(folds, "absolute_error_net_vnd"),
+    )
+
+
+def _walk_forward_targets(
+    month_starts: list[date],
+) -> tuple[tuple[int, Literal["development", "holdout"]], ...]:
+    """Provide one target/split sequence shared by serving and evaluation."""
+    fold_count = len(month_starts) - _TRAINING_MONTHS
+    first_holdout_index = len(month_starts) - min(_HOLDOUT_FOLDS, fold_count)
+    return tuple(
+        (
+            target_index,
+            "holdout" if target_index >= first_holdout_index else "development",
+        )
+        for target_index in range(_TRAINING_MONTHS, len(month_starts))
+    )
+
+
+def _load_ledger_history(connection: Connection, session_id: str) -> _LedgerHistory:
+    dataset = connection.execute(
+        select(
+            demo_datasets.c.id,
+            demo_datasets.c.seed_version,
+            demo_datasets.c.as_of_date,
+            demo_datasets.c.history_start,
+            demo_datasets.c.history_end,
+        ).where(demo_datasets.c.session_id == session_id)
+    ).mappings().first()
+    if dataset is None:
+        raise LedgerDatasetNotFoundError("session has no synthetic ledger dataset")
+
+    month_starts = _complete_months(
+        dataset["history_start"], dataset["history_end"], dataset["as_of_date"]
+    )
+    if len(month_starts) < _TRAINING_MONTHS + 1:
+        raise InsufficientLedgerHistoryError(
+            f"forecast requires at least {_TRAINING_MONTHS + 1} complete ledger months"
+        )
+
+    month_ends = {
+        month: date(month.year, month.month, calendar.monthrange(month.year, month.month)[1])
+        for month in month_starts
+    }
+    rows = connection.execute(
+        select(
+            ledger_transactions.c.transaction_date,
+            ledger_transactions.c.direction,
+            ledger_transactions.c.amount_vnd,
+            canonical_transaction_type_expression().label("transaction_type"),
+        )
+        .select_from(
+            ledger_transactions.outerjoin(
+                ledger_transaction_semantics,
+                ledger_transaction_semantics.c.transaction_id == ledger_transactions.c.id,
+            ).outerjoin(
+                ledger_extended_transaction_semantics,
+                ledger_extended_transaction_semantics.c.transaction_id == ledger_transactions.c.id,
+            )
+        )
+        .where(
+            ledger_transactions.c.session_id == session_id,
+            ledger_transactions.c.dataset_id == dataset["id"],
+            ledger_transactions.c.transaction_date >= month_starts[0],
+            ledger_transactions.c.transaction_date <= month_ends[month_starts[-1]],
+            ledger_transactions.c.transaction_date < dataset["as_of_date"],
+        )
+        .order_by(ledger_transactions.c.transaction_date, ledger_transactions.c.id)
+    ).all()
+
+    mutable_totals = {month: [0, 0, 0] for month in month_starts}
+    for row in rows:
+        transaction_month = _month_start(row.transaction_date)
+        bucket = mutable_totals.get(transaction_month)
+        if bucket is None:
+            continue
+        transaction_type = row.transaction_type
+        if transaction_type in {"salary_income", "freelance_income", "allowance_income"}:
+            bucket[0] += row.amount_vnd
+        elif transaction_type == "expense":
+            bucket[1] += row.amount_vnd
+        elif transaction_type == "refund":
+            bucket[1] -= row.amount_vnd
+        elif transaction_type in {"debt_principal_repayment", "paid_on_behalf"}:
+            bucket[2] -= row.amount_vnd
+        elif transaction_type == "receivable":
+            bucket[2] += row.amount_vnd
+        elif transaction_type == "internal_transfer":
+            # The expanded seed validates equal/opposite legs in one period;
+            # an internal move is not external monthly income or expense.
+            continue
+        else:
+            raise LedgerForecastError("ledger contains an unsupported canonical transaction type")
+    totals = {
+        month: _MonthlyTotals(
+            income_vnd=values[0], expense_vnd=values[1], cash_adjustment_vnd=values[2]
+        )
+        for month, values in mutable_totals.items()
+    }
+    return _LedgerHistory(
+        seed_version=dataset["seed_version"], month_starts=month_starts, totals=totals
+    )
+
+
+def _build_fold(
+    month_starts: list[date],
+    totals: dict[date, _MonthlyTotals],
+    target_index: int,
+    split: Literal["development", "holdout"],
+) -> LedgerForecastFold:
+    training_starts = month_starts[target_index - _TRAINING_MONTHS : target_index]
+    training_totals = [totals[month] for month in training_starts]
+    predicted_income = _median_three(tuple(item.income_vnd for item in training_totals))
+    predicted_expense = _median_three(tuple(item.expense_vnd for item in training_totals))
+    predicted_net = _median_three(tuple(item.net_cashflow_vnd for item in training_totals))
+    actual = totals[month_starts[target_index]]
+    actual_net = actual.net_cashflow_vnd
+
+    return LedgerForecastFold(
+        forecast_month=month_starts[target_index].strftime("%Y-%m"),
+        training_months=tuple(month.strftime("%Y-%m") for month in training_starts),
+        split=split,
+        predicted_income_vnd=predicted_income,
+        actual_income_vnd=actual.income_vnd,
+        absolute_error_income_vnd=abs(predicted_income - actual.income_vnd),
+        predicted_expense_vnd=predicted_expense,
+        actual_expense_vnd=actual.expense_vnd,
+        absolute_error_expense_vnd=abs(predicted_expense - actual.expense_vnd),
+        predicted_net_vnd=predicted_net,
+        actual_net_vnd=actual_net,
+        absolute_error_net_vnd=abs(predicted_net - actual_net),
+    )
+
+
+def _method_fold(
+    predicted_income: int,
+    predicted_expense: int,
+    actual: _MonthlyTotals,
+    predicted_net: int | None = None,
+) -> LedgerMethodFold:
+    actual_net = actual.net_cashflow_vnd
+    resolved_predicted_net = (
+        predicted_income - predicted_expense if predicted_net is None else predicted_net
+    )
+    return LedgerMethodFold(
+        predicted_income_vnd=predicted_income,
+        predicted_expense_vnd=predicted_expense,
+        predicted_net_vnd=resolved_predicted_net,
+        actual_income_vnd=actual.income_vnd,
+        actual_expense_vnd=actual.expense_vnd,
+        actual_net_vnd=actual_net,
+        absolute_error_income_vnd=abs(predicted_income - actual.income_vnd),
+        absolute_error_expense_vnd=abs(predicted_expense - actual.expense_vnd),
+        absolute_error_net_vnd=abs(resolved_predicted_net - actual_net),
+    )
+
+
+def _build_evaluation_fold(
+    month_starts: list[date],
+    totals: dict[date, _MonthlyTotals],
+    target_index: int,
+    split: Literal["development", "holdout"],
+) -> LedgerBaselineEvaluationFold:
+    target_month = month_starts[target_index]
+    last_value_month = month_starts[target_index - 1]
+    rolling_median_starts = month_starts[target_index - _TRAINING_MONTHS : target_index]
+    rolling_median = _build_fold(month_starts, totals, target_index, split)
+    last_value_totals = totals[last_value_month]
+    actual = totals[target_month]
+    return LedgerBaselineEvaluationFold(
+        forecast_month=target_month.strftime("%Y-%m"),
+        split=split,
+        last_value_training_month=last_value_month.strftime("%Y-%m"),
+        rolling_median_training_months=tuple(
+            month.strftime("%Y-%m") for month in rolling_median_starts
+        ),
+        last_value=_method_fold(
+            last_value_totals.income_vnd,
+            last_value_totals.expense_vnd,
+            actual,
+            last_value_totals.net_cashflow_vnd,
+        ),
+        rolling_median=_method_fold(
+            rolling_median.predicted_income_vnd,
+            rolling_median.predicted_expense_vnd,
+            actual,
+            rolling_median.predicted_net_vnd,
+        ),
+    )
+
+
+def _metric_for_method(
+    folds: tuple[LedgerBaselineEvaluationFold, ...],
+    method: Literal["last_value", "rolling_median"],
+) -> LedgerMethodMetrics:
+    method_folds = tuple(getattr(fold, method) for fold in folds)
+
+    def mae(field: str) -> int:
+        if not method_folds:
+            return 0
+        total_error = _total_method_error(
+            method_folds, f"absolute_error_{field}_vnd"
+        )
+        return (total_error + len(method_folds) // 2) // len(method_folds)
+
+    def wape(error_field: str, actual_field: str) -> float | None:
+        denominator = sum(abs(getattr(fold, actual_field)) for fold in method_folds)
+        if denominator == 0:
+            return None
+        numerator = sum(getattr(fold, error_field) for fold in method_folds)
+        return numerator / denominator
+
+    return LedgerMethodMetrics(
+        fold_count=len(method_folds),
+        mae_income_vnd=mae("income"),
+        mae_expense_vnd=mae("expense"),
+        mae_net_vnd=mae("net"),
+        wape_income_ratio=wape("absolute_error_income_vnd", "actual_income_vnd"),
+        wape_expense_ratio=wape("absolute_error_expense_vnd", "actual_expense_vnd"),
+        wape_net_ratio=wape("absolute_error_net_vnd", "actual_net_vnd"),
+    )
+
+
+def _total_method_error(folds: tuple[LedgerMethodFold, ...], field: str) -> int:
+    return sum(getattr(fold, field) for fold in folds)
+
+
+def _skill_vs_last_value(rolling_error: int, last_value_error: int) -> float | None:
+    if last_value_error == 0:
+        return None
+    return 1 - rolling_error / last_value_error
+
+
+def _comparison_metrics(
+    folds: tuple[LedgerBaselineEvaluationFold, ...],
+) -> LedgerBaselineComparisonMetrics:
+    last_value = _metric_for_method(folds, "last_value")
+    rolling_median = _metric_for_method(folds, "rolling_median")
+    last_value_folds = tuple(fold.last_value for fold in folds)
+    rolling_median_folds = tuple(fold.rolling_median for fold in folds)
+    return LedgerBaselineComparisonMetrics(
+        fold_count=len(folds),
+        last_value=last_value,
+        rolling_median=rolling_median,
+        rolling_median_skill_vs_last_value_income=_skill_vs_last_value(
+            _total_method_error(rolling_median_folds, "absolute_error_income_vnd"),
+            _total_method_error(last_value_folds, "absolute_error_income_vnd"),
+        ),
+        rolling_median_skill_vs_last_value_expense=_skill_vs_last_value(
+            _total_method_error(rolling_median_folds, "absolute_error_expense_vnd"),
+            _total_method_error(last_value_folds, "absolute_error_expense_vnd"),
+        ),
+        rolling_median_skill_vs_last_value_net=_skill_vs_last_value(
+            _total_method_error(rolling_median_folds, "absolute_error_net_vnd"),
+            _total_method_error(last_value_folds, "absolute_error_net_vnd"),
+        ),
+    )
+
+
+def _evaluate_history(history: _LedgerHistory) -> LedgerBaselineEvaluation:
+    month_starts = history.month_starts
+    totals = history.totals
+    folds = tuple(
+        _build_evaluation_fold(
+            month_starts,
+            totals,
+            target_index,
+            split,
+        )
+        for target_index, split in _walk_forward_targets(month_starts)
+    )
+    holdout_folds = tuple(fold for fold in folds if fold.split == "holdout")
+    return LedgerBaselineEvaluation(
+        folds=folds,
+        overall=_comparison_metrics(folds),
+        holdout=_comparison_metrics(holdout_folds),
+    )
+
+
+def evaluate_ledger_baselines(
+    engine_or_connection: Engine | Connection,
+    session_id: str,
+) -> LedgerBaselineEvaluation:
+    """Compare Last Value with rolling median on offline chronological folds.
+
+    This diagnostic is intentionally separate from ``forecast_ledger`` and its
+    API response. It uses the same complete-month history, target months, and
+    three-fold holdout split. Last Value predicts income and expense from the
+    immediately preceding complete month. WAPE is returned as a fraction of
+    total absolute actuals, or None when that denominator is zero. Skill is
+    ``1 - rolling_median_error_sum / last_value_error_sum`` and is None when
+    Last Value's summed absolute error is zero. Using error sums avoids
+    rounding MAE before comparing methods. No model is trained, persisted, or
+    selected for serving.
+    """
+
+    def _run(connection: Connection) -> LedgerBaselineEvaluation:
+        return _evaluate_history(_load_ledger_history(connection, session_id))
+
+    if isinstance(engine_or_connection, Connection):
+        return _run(engine_or_connection)
+    with engine_or_connection.connect() as connection:
+        return _run(connection)
+
+
+def forecast_ledger(
+    engine_or_connection: Engine | Connection,
+    session_id: str,
+) -> LedgerForecastResult:
+    """Read one session's synthetic ledger and return a median baseline.
+
+    The current forecast uses the three most recent complete months. The
+    walk-forward backtest predicts each later month from its own three prior
+    completed months, preserving chronological order. The last up to three
+    folds are explicitly reported as holdout. No writes or cache are used.
+
+    Raises ``LedgerDatasetNotFoundError`` when there is no manifest for this
+    session and ``InsufficientLedgerHistoryError`` when fewer than four
+    complete months are in the manifest, allowing a route to map them to 404
+    and 422 respectively.
+    """
+
+    def _run(connection: Connection) -> LedgerForecastResult:
+        history = _load_ledger_history(connection, session_id)
+        month_starts = history.month_starts
+        totals = history.totals
+
+        folds = tuple(
+            _build_fold(month_starts, totals, target_index, split)
+            for target_index, split in _walk_forward_targets(month_starts)
+        )
+        holdout_folds = tuple(fold for fold in folds if fold.split == "holdout")
+        backtest_metrics = _metrics(folds)
+        holdout_metrics = _metrics(holdout_folds)
+
+        recent = [totals[month] for month in month_starts[-_TRAINING_MONTHS:]]
+        predicted_income = _median_three(tuple(item.income_vnd for item in recent))
+        predicted_expense = _median_three(tuple(item.expense_vnd for item in recent))
+        forecast_month = _next_month(month_starts[-1])
+
+        return LedgerForecastResult(
+            forecast_month=forecast_month.strftime("%Y-%m"),
+            predicted_income_vnd=predicted_income,
+            predicted_expense_vnd=predicted_expense,
+            predicted_net_vnd=predicted_income - predicted_expense,
+            basis="synthetic",
+            seed_version=history.seed_version,
+            backtest=LedgerBacktestResult(
+                **backtest_metrics.__dict__,
+                folds=folds,
+                holdout=holdout_metrics,
+            ),
+        )
+
+    if isinstance(engine_or_connection, Connection):
+        return _run(engine_or_connection)
+    with engine_or_connection.connect() as connection:
+        return _run(connection)

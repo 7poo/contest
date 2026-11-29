@@ -35,17 +35,32 @@ export interface CashflowEventScenario {
  * wording treats both as "cashflow series" data for the same chart. Every
  * field here is copied verbatim from a server response; nothing is computed.
  */
-export interface CashflowEventPayload {
-  source: "financial_summary" | "simulate_purchase";
+interface CashflowEventBase {
   snapshot_id: string;
   reserve_vnd: number;
   series: CashPoint[];
-  summary?: CashflowEventSummary;
-  scenario?: CashflowEventScenario;
 }
 
+export interface FinancialSummaryEventPayload extends CashflowEventBase {
+  source: "financial_summary";
+  /** Requested tool horizon; series can end before this date. */
+  horizon_date: string;
+  summary: CashflowEventSummary;
+  scenario?: never;
+}
+
+export interface SimulatePurchaseEventPayload extends CashflowEventBase {
+  source: "simulate_purchase";
+  horizon_date?: never;
+  summary?: never;
+  scenario: CashflowEventScenario;
+}
+
+export type CashflowEventPayload = FinancialSummaryEventPayload | SimulatePurchaseEventPayload;
+
 function isFiniteNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value);
+  // Every numeric field in these UI payloads is an integer VND amount.
+  return typeof value === "number" && Number.isSafeInteger(value);
 }
 
 function isIsoDateString(value: unknown): value is string {
@@ -86,13 +101,16 @@ function isCashflowEventScenario(value: unknown): value is CashflowEventScenario
 export function isCashflowEventPayload(value: unknown): value is CashflowEventPayload {
   if (typeof value !== "object" || value === null) return false;
   const payload = value as Record<string, unknown>;
-  if (payload.source !== "financial_summary" && payload.source !== "simulate_purchase") return false;
   if (typeof payload.snapshot_id !== "string" || payload.snapshot_id === "") return false;
   if (!isFiniteNumber(payload.reserve_vnd)) return false;
   if (!Array.isArray(payload.series) || !payload.series.every(isCashPoint)) return false;
-  if (payload.summary !== undefined && !isCashflowEventSummary(payload.summary)) return false;
-  if (payload.scenario !== undefined && !isCashflowEventScenario(payload.scenario)) return false;
-  return true;
+  if (payload.source === "financial_summary") {
+    return isIsoDateString(payload.horizon_date) && isCashflowEventSummary(payload.summary) && payload.scenario === undefined;
+  }
+  if (payload.source === "simulate_purchase") {
+    return isCashflowEventScenario(payload.scenario) && payload.summary === undefined && payload.horizon_date === undefined;
+  }
+  return false;
 }
 
 export interface ToolFailedPayload {
