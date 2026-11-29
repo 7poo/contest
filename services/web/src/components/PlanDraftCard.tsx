@@ -85,9 +85,7 @@ export default function PlanDraftCard({ draft, profile, busy, error, onCancel, o
     <div className="panel workspace-card plan-draft-card" aria-labelledby="plan-draft-title">
       <div className="panel-head">
         <h3 id="plan-draft-title">Xem trước kế hoạch — {label}</h3>
-        <span className="demo-badge">
-          nền snapshot {draft.baseSnapshotId.slice(0, 8)}… · v{draft.baseVersion}
-        </span>
+        <span className="demo-badge">Dựa trên hồ sơ hiện tại</span>
       </div>
 
       {draft.kind === "restore" && draft.previousPlanId && (

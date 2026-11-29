@@ -26,6 +26,7 @@ by `scripts/harness/block-protected-writes.sh`; see AGENTS.md).
 import hashlib
 import os
 import time
+import uuid
 from collections import defaultdict, deque
 from contextlib import contextmanager
 from dataclasses import asdict, replace
@@ -40,14 +41,30 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import Engine, and_, create_engine, select
 from sqlalchemy.engine import Connection, Row
 
+from .agent.planning import is_planning_start, parse_planning_command
 from .agent.read_tools import (
+    ForecastProvenance,
     LedgerPeriodNotCovered,
+    MonthlyForecastReadResult,
+    ProfileReadResult,
     ReadToolRegistry,
     StaleReadSnapshot,
     bind_authenticated_read_context,
 )
 from .agent.text_router import missing_purchase_fields, parse_text_intent
+from .agent.workflows import (
+    ActiveWorkflowExists,
+    StaleWorkflowRevision,
+    WorkflowRecord,
+    advance_agent_workflow,
+    complete_agent_workflow_for_draft,
+    get_agent_workflow,
+    open_agent_workflow,
+    update_agent_workflow_state,
+)
+from .bill_splitting import BillSplitValidationError, build_bill_split_preview
 from .db_schema import (
+    bill_split_drafts,
     canonical_transaction_type_expression,
     cashflow_items,
     demo_datasets,
@@ -55,6 +72,7 @@ from .db_schema import (
     financial_snapshots,
     goals,
     ledger_accounts,
+    ledger_bill_splits,
     ledger_extended_transaction_semantics,
     ledger_receivable_collections,
     ledger_receivables,
@@ -84,14 +102,20 @@ from .ledger_forecast import (
     forecast_ledger,
 )
 from .optimizer import GoalSpec, optimize_goals
-from .personalization import compute_priority_hint, fetch_draft_history
+from .personalization import compute_priority_hint, compute_priority_preference, fetch_draft_history
 from .repository import (
+    BillSplitIdempotencyConflict,
+    BillSplitNotFound,
+    BillSplitNotPending,
+    BillSplitSourceConflict,
+    BillSplitStale,
     DraftNotFound,
     DraftNotPending,
     IdempotencyKeyConflict,
     ScenarioMismatch,
     ScenarioNotFound,
     StaleSnapshot,
+    confirm_bill_split,
     confirm_plan,
     confirm_profile_draft,
     create_scenario,
@@ -111,6 +135,7 @@ from .semantic.registry import LedgerDatasetNotFound, SemanticLayerError, query_
 
 PROFILE_DRAFT_TTL = timedelta(minutes=30)
 PLAN_DRAFT_TTL = timedelta(minutes=30)
+BILL_DRAFT_TTL = timedelta(minutes=30)
 MAX_VND = 100_000_000_000  # bounded ceiling so a bad/untrusted amount can't silently pass through
 MAX_HORIZON = timedelta(days=365 * 10)
 MAX_ITEMS = 200
@@ -140,6 +165,50 @@ def _build_monthly_forecast(
         basis=ledger_baseline.basis,
         seed_version=ledger_baseline.seed_version,
     )
+
+
+def _planning_forecast_payload(provenance: ForecastProvenance) -> dict[str, Any]:
+    """JSON-safe, user-facing provenance from the typed ledger forecast tool."""
+    return {
+        "source": "ledger_transactions",
+        "source_table": provenance.source_table,
+        "basis": provenance.basis,
+        "seed_version": provenance.seed_version,
+        "model_version": provenance.model_version,
+        "method": provenance.method,
+        "cutoff": provenance.cutoff.isoformat(),
+        "horizon_start": provenance.horizon_start.isoformat(),
+        "horizon_end": provenance.horizon_end.isoformat(),
+        "coverage_start": provenance.coverage_start.isoformat(),
+        "coverage_end": provenance.coverage_end.isoformat(),
+        "complete_month_count": provenance.complete_month_count,
+        "training_months": list(provenance.training_months),
+        "backtest_fold_count": provenance.backtest_fold_count,
+        "holdout": asdict(provenance.holdout),
+    }
+
+
+def _planning_workflow_payload(record: WorkflowRecord) -> dict[str, Any]:
+    """Expose only validated planning fields, never the submitted text."""
+    state = record.state
+    missing_fields = []
+    if not state.get("selected_goal_id"):
+        missing_fields.append("goal")
+    if not state.get("horizon_date"):
+        missing_fields.append("horizon_date")
+    return {
+        "status": record.status,
+        "snapshot_id": record.snapshot_id,
+        "base_version": record.base_version,
+        "missing_fields": missing_fields,
+        "available_goals": state.get("available_goals", []),
+        "selected_goal_id": state.get("selected_goal_id"),
+        "horizon_date": state.get("horizon_date"),
+        "forecast": state.get("forecast"),
+        "metric_period": state.get("metric_period"),
+        "scenario_ids": state.get("scenario_ids", []),
+        "draft_id": state.get("draft_id"),
+    }
 
 
 class SafeSpendRequest(BaseModel):
@@ -185,11 +254,12 @@ class QueryMetricRequest(BaseModel):
     `_MetricRequestShape` already uses.
     """
 
-    metric: str
+    metric: Literal["net_cashflow", "actual_expense", "savings_rate", "cash_outflow"]
     filters: dict[str, str] = Field(default_factory=dict)
     period: str
     compare: str | None = None
     source: Literal["planned", "ledger"] = "planned"
+    metric_version: Literal["v1", "v2"] = "v1"
     group_by: Literal["date", "category"] | None = None
 
 
@@ -202,11 +272,20 @@ class AgentTurnRequest(BaseModel):
 
     input_text: str = Field(min_length=1, max_length=2_000, strict=True)
     snapshot_id: str = Field(min_length=1, max_length=36, strict=True)
+    workflow_id: str | None = Field(default=None, min_length=1, max_length=36, strict=True)
+    workflow_revision: int | None = Field(default=None, ge=0, strict=True)
 
     @model_validator(mode="after")
     def _nonblank_text(self) -> "AgentTurnRequest":
         if not self.input_text:
             raise ValueError("input_text must not be blank")
+        if (self.workflow_id is None) != (self.workflow_revision is None):
+            raise ValueError("workflow_id and workflow_revision must be supplied together")
+        if self.workflow_id is not None:
+            try:
+                uuid.UUID(self.workflow_id)
+            except ValueError as exc:
+                raise ValueError("workflow_id must be a server-issued UUID") from exc
         return self
 
 
@@ -273,6 +352,64 @@ class GoalInput(BaseModel):
     def _funded_within_target(self) -> "GoalInput":
         if self.funded_vnd > self.target_vnd:
             raise ValueError("funded_vnd must not exceed target_vnd")
+        return self
+
+
+_BillCode = Annotated[
+    str,
+    Field(min_length=1, max_length=40, strict=True, pattern=r"^[A-Za-z0-9_-]+$"),
+]
+
+
+class BillParticipantInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    participant_id: _BillCode
+
+
+class BillItemInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: _BillCode
+    amount_vnd: int = Field(gt=0, le=MAX_VND, strict=True)
+    owner_participant_ids: list[_BillCode] = Field(min_length=1, max_length=32)
+
+
+class BillSplitDraftRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source_transaction_id: str = Field(min_length=36, max_length=36, strict=True)
+    payer_participant_id: _BillCode
+    participants: list[BillParticipantInput] = Field(min_length=2, max_length=32)
+    items: list[BillItemInput] = Field(min_length=1, max_length=50)
+    base_snapshot_id: str = Field(min_length=1, max_length=36, strict=True)
+    base_version: int = Field(ge=1, strict=True)
+
+    @model_validator(mode="after")
+    def _validate_bill_identifiers(self) -> "BillSplitDraftRequest":
+        try:
+            uuid.UUID(self.source_transaction_id)
+        except ValueError as exc:
+            raise ValueError("source_transaction_id must be a ledger transaction UUID") from exc
+        participant_ids = [participant.participant_id for participant in self.participants]
+        if len(set(participant_ids)) != len(participant_ids):
+            raise ValueError("participant IDs must be unique")
+        if self.payer_participant_id not in participant_ids:
+            raise ValueError("payer_participant_id must identify a participant")
+        item_ids = [item.item_id for item in self.items]
+        if len(set(item_ids)) != len(item_ids):
+            raise ValueError("item IDs must be unique")
+        participant_id_set = set(participant_ids)
+        used_participants: set[str] = set()
+        for item in self.items:
+            owner_ids = item.owner_participant_ids
+            if len(set(owner_ids)) != len(owner_ids):
+                raise ValueError("owner participant IDs must be unique per item")
+            if not set(owner_ids).issubset(participant_id_set):
+                raise ValueError("item owner must identify a declared participant")
+            used_participants.update(owner_ids)
+        if used_participants != participant_id_set:
+            raise ValueError("each participant must own at least one item share")
         return self
 
 
@@ -692,6 +829,12 @@ def create_app(database_url: str | None = None) -> FastAPI:
                     ledger_receivable_collections.c.dataset_id == dataset.id,
                 )
             ).all()
+            bill_split_rows = connection.execute(
+                select(ledger_bill_splits).where(
+                    ledger_bill_splits.c.session_id == session.id,
+                    ledger_bill_splits.c.dataset_id == dataset.id,
+                )
+            ).all()
 
         expanded = dataset.seed_version == EXPANDED_SEED_VERSION
         transaction_by_row_key = {row.row_key: row for row in rows}
@@ -756,6 +899,27 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 "outstanding_vnd": receivable.amount_vnd,
                 "collections": [],
             }
+        bill_split_by_row_key = {}
+        bill_splits = []
+        for bill_split in bill_split_rows:
+            source = transaction_by_row_key[bill_split.source_row_key]
+            allocations = bill_split.allocations_json
+            bill_split_by_row_key[bill_split.source_row_key] = {
+                "bill_split_id": bill_split.bill_draft_id,
+                "payer_share_vnd": bill_split.payer_share_vnd,
+                "receivable_vnd": bill_split.receivable_vnd,
+            }
+            bill_splits.append(
+                {
+                    "bill_split_id": bill_split.bill_draft_id,
+                    "source_transaction_id": source.id,
+                    "receivable_id": bill_split.receivable_id,
+                    "total_vnd": bill_split.total_vnd,
+                    "payer_share_vnd": bill_split.payer_share_vnd,
+                    "receivable_vnd": bill_split.receivable_vnd,
+                    **allocations,
+                }
+            )
         collection_by_row_key = {}
         for collection in collection_rows:
             origin = transaction_by_row_key[collection.paid_on_behalf_row_key]
@@ -802,6 +966,8 @@ def create_app(database_url: str | None = None) -> FastAPI:
                         bucket["cash_outflow_vnd"] += row.amount_vnd
                 if transaction_type in {"salary_income", "freelance_income", "allowance_income"}:
                     bucket["income_vnd"] += row.amount_vnd
+                elif row.row_key in bill_split_by_row_key:
+                    bucket["expense_vnd"] += bill_split_by_row_key[row.row_key]["payer_share_vnd"]
                 else:
                     bucket["expense_vnd"] += spending_vnd(
                         transaction_type, row.direction, row.amount_vnd
@@ -847,6 +1013,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
                     ]
                 if row.row_key in receivable_by_origin_row_key:
                     transaction["receivable_id"] = receivable_by_origin_row_key[row.row_key]
+                transaction.update(bill_split_by_row_key.get(row.row_key, {}))
                 transaction.update(collection_by_row_key.get(row.row_key, {}))
             transactions.append(transaction)
 
@@ -889,7 +1056,204 @@ def create_app(database_url: str | None = None) -> FastAPI:
             response["transfers"] = transfers
             response["receivables"] = list(receivable_summaries.values())
             response["accounts"] = list(account_summaries.values())
+            response["bill_splits"] = bill_splits
         return response
+
+    @app.post("/bills/drafts")
+    def create_bill_split_draft(
+        request: BillSplitDraftRequest,
+        session: Annotated[Row, Depends(current_session)],
+    ):
+        """Preview ownership of an existing expanded-ledger expense.
+
+        Structured IDs and integer amounts are the only accepted bill fields.
+        The route does not parse text and does not write ledger cash movement.
+        """
+        with db() as connection:
+            profile = _load_profile(connection, session.id)
+        if (
+            request.base_snapshot_id != profile["snapshot_id"]
+            or request.base_version != profile["version"]
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="base snapshot/version is stale; refetch GET /profile and retry",
+            )
+
+        try:
+            preview = build_bill_split_preview(
+                participant_ids=[item.participant_id for item in request.participants],
+                payer_participant_id=request.payer_participant_id,
+                items=[item.model_dump() for item in request.items],
+            )
+        except BillSplitValidationError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        total_vnd = int(preview["total_vnd"])
+        with engine.begin() as connection:
+            dataset = connection.execute(
+                select(demo_datasets.c.id, demo_datasets.c.seed_version).where(
+                    demo_datasets.c.session_id == session.id
+                )
+            ).first()
+            if dataset is None:
+                raise HTTPException(status_code=404, detail="ledger history is not available")
+            if dataset.seed_version != EXPANDED_SEED_VERSION:
+                raise HTTPException(
+                    status_code=422,
+                    detail="structured bill splitting requires an expanded ledger session",
+                )
+            source = connection.execute(
+                select(
+                    ledger_transactions.c.id,
+                    ledger_transactions.c.row_key,
+                    ledger_transactions.c.transaction_date,
+                    ledger_transactions.c.direction,
+                    ledger_transactions.c.amount_vnd,
+                    ledger_transactions.c.category,
+                    canonical_transaction_type_expression().label("transaction_type"),
+                )
+                .select_from(
+                    ledger_transactions.outerjoin(
+                        ledger_transaction_semantics,
+                        ledger_transaction_semantics.c.transaction_id == ledger_transactions.c.id,
+                    ).outerjoin(
+                        ledger_extended_transaction_semantics,
+                        ledger_extended_transaction_semantics.c.transaction_id
+                        == ledger_transactions.c.id,
+                    )
+                )
+                .where(
+                    ledger_transactions.c.id == request.source_transaction_id,
+                    ledger_transactions.c.session_id == session.id,
+                    ledger_transactions.c.dataset_id == dataset.id,
+                )
+            ).first()
+            if source is None:
+                raise HTTPException(status_code=404, detail="source transaction not found")
+            if source.direction != "expense" or source.transaction_type != "expense":
+                raise HTTPException(
+                    status_code=422,
+                    detail="source_transaction_id must refer to an ordinary expense movement",
+                )
+            if source.amount_vnd != total_vnd:
+                raise HTTPException(
+                    status_code=422,
+                    detail="bill item total must equal the source expense amount",
+                )
+            account_assignment = connection.execute(
+                select(ledger_transaction_accounts.c.account_id).where(
+                    ledger_transaction_accounts.c.session_id == session.id,
+                    ledger_transaction_accounts.c.dataset_id == dataset.id,
+                    ledger_transaction_accounts.c.row_key == source.row_key,
+                )
+            ).first()
+            if account_assignment is None:
+                raise HTTPException(
+                    status_code=422,
+                    detail="source transaction has no expanded-ledger account assignment",
+                )
+            existing_receivable = connection.execute(
+                select(ledger_receivables.c.id).where(
+                    ledger_receivables.c.session_id == session.id,
+                    ledger_receivables.c.dataset_id == dataset.id,
+                    ledger_receivables.c.paid_on_behalf_row_key == source.row_key,
+                )
+            ).first()
+            if existing_receivable is not None:
+                raise HTTPException(
+                    status_code=409,
+                    detail="source transaction already has a receivable",
+                )
+
+            draft_id = str(uuid4())
+            preview.update(
+                {
+                    "source_transaction_id": source.id,
+                    "source_transaction_date": source.transaction_date.isoformat(),
+                    "source_category": source.category,
+                }
+            )
+            now = datetime.now(UTC)
+            connection.execute(
+                bill_split_drafts.insert().values(
+                    id=draft_id,
+                    session_id=session.id,
+                    dataset_id=dataset.id,
+                    source_row_key=source.row_key,
+                    base_snapshot_id=profile["snapshot_id"],
+                    base_version=profile["version"],
+                    result_json=preview,
+                    status="pending",
+                    created_at=now,
+                    expires_at=now + BILL_DRAFT_TTL,
+                )
+            )
+        return {
+            "bill_draft_id": draft_id,
+            "status": "pending",
+            "base_snapshot_id": profile["snapshot_id"],
+            "base_version": profile["version"],
+            "preview": preview,
+        }
+
+    @app.post("/bills/drafts/{bill_draft_id}/confirm")
+    def confirm_bill_split_route(
+        bill_draft_id: str,
+        session: Annotated[Row, Depends(current_session)],
+        idempotency_key: str | None = Header(default=None),
+    ):
+        if not idempotency_key or len(idempotency_key) > 128:
+            raise HTTPException(status_code=400, detail="Idempotency-Key required (max 128 chars)")
+        try:
+            with engine.begin() as connection:
+                receipt = confirm_bill_split(
+                    connection,
+                    session_id=session.id,
+                    bill_draft_id=bill_draft_id,
+                    idempotency_key=idempotency_key,
+                    request_id=str(uuid4()),
+                )
+        except BillSplitNotFound as exc:
+            _record_audit(
+                "bill_split.confirm_rejected",
+                session.id,
+                object_id=bill_draft_id,
+                metadata={"reason": "bill_draft_not_found"},
+            )
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except BillSplitNotPending as exc:
+            _record_audit(
+                "bill_split.confirm_rejected",
+                session.id,
+                object_id=bill_draft_id,
+                metadata={"reason": "bill_draft_not_pending"},
+            )
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except BillSplitStale as exc:
+            _record_audit(
+                "bill_split.confirm_rejected",
+                session.id,
+                object_id=bill_draft_id,
+                metadata={"reason": "stale_snapshot"},
+            )
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except BillSplitIdempotencyConflict as exc:
+            _record_audit(
+                "bill_split.confirm_rejected",
+                session.id,
+                object_id=bill_draft_id,
+                metadata={"reason": "idempotency_key_conflict"},
+            )
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except BillSplitSourceConflict as exc:
+            _record_audit(
+                "bill_split.confirm_rejected",
+                session.id,
+                object_id=bill_draft_id,
+                metadata={"reason": "source_conflict"},
+            )
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return asdict(receipt)
 
     @app.get("/profile")
     def get_profile(session: Annotated[Row, Depends(current_session)]):
@@ -996,14 +1360,12 @@ def create_app(database_url: str | None = None) -> FastAPI:
     ):
         with db() as connection:
             profile = _load_profile(connection, session.id)
-            # IL04: read-only personalization signal from this session's own
-            # draft history (committed/cancelled profile/plan/restore
-            # drafts) -- reuses the same open connection `_load_profile`
-            # just used, no extra round trip. `compute_priority_hint([])`
-            # is `{}`, which `optimizer._apply_priority_hint` treats
-            # identically to `None` (`not {}` is `True`, same branch), so a
-            # session with no optimize-style draft history yet gets exactly
-            # today's behavior -- see HANDOFF.md/this slice's report.
+            # IL04/L5.2: preference is derived only from this session's
+            # confirmed plan history. `fetch_draft_history()` requires the
+            # committed draft, matching plan and matching idempotency
+            # receipt, and reuses the same connection `_load_profile` just
+            # used. Cold start returns an empty hint, which follows the
+            # optimizer's unchanged no-hint path.
             history = fetch_draft_history(connection, session_id=session.id)
             snapshot = _finance_snapshot(profile)
             # L6.1b route wiring: only runs when the caller opts in with
@@ -1044,7 +1406,9 @@ def create_app(database_url: str | None = None) -> FastAPI:
                             "strictly after the session's as_of date."
                         ),
                     )
-        priority_hint = compute_priority_hint(history)
+        preference = compute_priority_preference(history)
+        preference_payload = asdict(preference)
+        priority_hint = preference.priority_hint
         goal_specs = [
             GoalSpec(
                 goal_id=g["id"],
@@ -1078,6 +1442,10 @@ def create_app(database_url: str | None = None) -> FastAPI:
         assumptions = {
             "horizon_date": request.horizon_date.isoformat(),
             "goal_ids": [g.goal_id for g in goal_specs],
+            # Safe derived metadata only: no transcript, free text, amounts
+            # outside the existing optimizer result, or personal profile
+            # fields are copied into this provenance object.
+            "preference": preference_payload,
         }
         if request.forecast_month_start is not None:
             assumptions["forecast_month_start"] = request.forecast_month_start.isoformat()
@@ -1095,6 +1463,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
             "snapshot_id": scenario.snapshot_id,
             "assumptions": scenario.assumptions,
             "result": scenario.result,
+            "preference": preference_payload,
             "created_at": scenario.created_at,
         }
 
@@ -1125,6 +1494,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
                     request.period,
                     request.compare,
                     source=request.source,
+                    metric_version=request.metric_version,
                     group_by=request.group_by,
                 )
         except LedgerDatasetNotFound as exc:
@@ -1135,6 +1505,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
             "session_id": result.session_id,
             "snapshot_id": result.snapshot_id,
             "metric": result.metric,
+            "metric_version": result.metric_version,
             "value": result.value,
             "unit": result.unit,
             "period": result.period,
@@ -1337,6 +1708,9 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 scenario = get_scenario(
                     connection, session_id=session.id, scenario_id=request.scenario_id
                 )
+                planning_workflow = get_agent_workflow(
+                    connection, session_id=session.id
+                )
         except ScenarioNotFound as exc:
             _record_audit(
                 "plan.draft_rejected",
@@ -1356,6 +1730,51 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 status_code=409,
                 detail="scenario was computed against a different snapshot; recreate it",
             )
+
+        # Planning scenarios are current only for the exact workflow revision
+        # and option that produced them. This makes an older option unusable
+        # after a user changes the goal or horizon, while keeping unrelated
+        # purchase and direct optimizer scenarios on their existing path.
+        workflow_id = scenario.assumptions.get("workflow_id")
+        if workflow_id is not None:
+            source_revision = scenario.assumptions.get("workflow_revision")
+            source_option = scenario.assumptions.get("workflow_option")
+            current_state = planning_workflow.state if planning_workflow is not None else {}
+            current_option = (
+                planning_workflow is not None
+                and planning_workflow.workflow_id == workflow_id
+                and isinstance(source_revision, int)
+                and not isinstance(source_revision, bool)
+                and isinstance(source_option, int)
+                and not isinstance(source_option, bool)
+                and 1 <= source_option <= len(current_state.get("scenario_ids", []))
+                and current_state["scenario_ids"][source_option - 1] == scenario.scenario_id
+            )
+            current_comparison = (
+                current_option
+                and planning_workflow.status == "comparison_ready"
+                and planning_workflow.revision == source_revision
+            )
+            reserved_draft = (
+                current_option
+                and planning_workflow.status == "awaiting_confirmation"
+                and planning_workflow.revision == source_revision + 1
+                and current_state.get("draft_in_progress") is True
+                and current_state.get("draft_id") is None
+                and current_state.get("draft_source_scenario_id") == scenario.scenario_id
+                and current_state.get("draft_source_revision") == source_revision
+            )
+            if not (current_comparison or reserved_draft):
+                _record_audit(
+                    "plan.draft_rejected",
+                    session.id,
+                    object_id=scenario.scenario_id,
+                    metadata={"scenario_id": scenario.scenario_id, "reason": "stale_workflow_option"},
+                )
+                raise HTTPException(
+                    status_code=409,
+                    detail="planning option is stale; recompute the current comparison",
+                )
 
         draft_result = scenario.result
         if scenario.kind == "optimization":
@@ -1694,6 +2113,9 @@ def create_app(database_url: str | None = None) -> FastAPI:
                     idempotency_key=idempotency_key,
                     request_id=str(uuid4()),
                 )
+                complete_agent_workflow_for_draft(
+                    connection, session_id=session.id, draft_id=draft_id
+                )
         except DraftNotFound as exc:
             _record_audit(
                 "plan.confirm_rejected",
@@ -1749,6 +2171,770 @@ def create_app(database_url: str | None = None) -> FastAPI:
             turn_ids[session_id] += 1
             return turn_ids[session_id]
 
+    def _planning_profile(
+        connection: Connection, *, session_id: str, snapshot_id: str
+    ) -> ProfileReadResult:
+        context = bind_authenticated_read_context(
+            connection,
+            authenticated_session_id=session_id,
+            expected_snapshot_id=snapshot_id,
+        )
+        result = ReadToolRegistry(context).execute(ReadToolRegistry.PROFILE, {})
+        assert isinstance(result, ProfileReadResult)
+        return result
+
+    def _assert_planning_pin(
+        connection: Connection,
+        *,
+        session_id: str,
+        snapshot_id: str,
+        base_version: int,
+    ) -> None:
+        row = connection.execute(
+            select(sessions.c.version, sessions.c.current_snapshot_id)
+            .where(sessions.c.id == session_id)
+            .with_for_update()
+        ).first()
+        if (
+            row is None
+            or row.version != base_version
+            or row.current_snapshot_id != snapshot_id
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="planning snapshot/version is stale; refetch GET /profile and restart",
+            )
+
+    def _goal_descriptors(profile: ProfileReadResult) -> list[dict[str, Any]]:
+        return [
+            {
+                "goal_id": goal.goal_id,
+                "name": goal.name,
+                "target_vnd": goal.target_vnd,
+                "funded_vnd": goal.funded_vnd,
+                "deadline": goal.deadline.isoformat(),
+                "priority": goal.priority,
+                "hard_deadline": goal.hard_deadline,
+            }
+            for goal in profile.goals
+        ]
+
+    def _planning_horizon_issue(
+        horizon_date: date, profile: ProfileReadResult
+    ) -> str | None:
+        if not profile.goals:
+            return "Hồ sơ hiện chưa có mục tiêu để lập kế hoạch."
+        if any(goal.deadline < profile.as_of for goal in profile.goals):
+            return "Có mục tiêu đã quá hạn trong hồ sơ; hãy cập nhật hồ sơ trước khi tối ưu."
+        if horizon_date < profile.as_of:
+            return f"Hãy chọn ngày từ {profile.as_of.isoformat()} trở đi."
+        if horizon_date > profile.as_of + MAX_HORIZON:
+            return "Ngày tính đến cần nằm trong 10 năm kể từ ngày hồ sơ."
+        first_stress_month = _add_months(date(profile.as_of.year, profile.as_of.month, 1), 1)
+        stress_month_end = _add_months(first_stress_month, 1) - timedelta(days=1)
+        required_date = max([stress_month_end, *(goal.deadline for goal in profile.goals)])
+        if horizon_date < required_date:
+            return (
+                "Ngày tính đến cần bao phủ mọi hạn mục tiêu và hết tháng kiểm tra dự báo; "
+                f"hãy nêu ngày từ {required_date.isoformat()} trở đi."
+            )
+        return None
+
+    def _planning_response(
+        *,
+        record: WorkflowRecord,
+        session_id: str,
+        turn_id: int,
+        assistant_text: str,
+        events: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        return {
+            "schema_version": 1,
+            "session_id": session_id,
+            "turn_id": turn_id,
+            "snapshot_id": record.snapshot_id,
+            "assistant_text": assistant_text,
+            "events": events or [],
+            "workflow_id": record.workflow_id,
+            "workflow_revision": record.revision,
+            "workflow": _planning_workflow_payload(record),
+        }
+
+    def _planning_missing_text(record: WorkflowRecord) -> str:
+        state = record.state
+        if not state.get("available_goals"):
+            return (
+                "Hồ sơ hiện chưa có mục tiêu đã xác nhận. Hãy thêm mục tiêu qua hồ sơ rồi "
+                "bắt đầu lập kế hoạch lại."
+            )
+        missing = _planning_workflow_payload(record)["missing_fields"]
+        if "goal" in missing and "horizon_date" in missing:
+            return "Bạn muốn ưu tiên mục tiêu nào trong hồ sơ, và tính đến ngày nào? Hãy dùng ngày YYYY-MM-DD."
+        if "goal" in missing:
+            return "Hãy chọn đúng tên một mục tiêu trong hồ sơ để ưu tiên."
+        if "horizon_date" in missing:
+            return "Hãy cho biết ngày tính đến theo dạng YYYY-MM-DD."
+        return "Hãy chọn phương án cần tạo bản nháp hoặc nêu mục tiêu/ngày mới để tính lại."
+
+    def _persist_planning_step(
+        *,
+        current: WorkflowRecord,
+        state: dict[str, Any],
+        status: str,
+        expected_revision: int,
+    ) -> WorkflowRecord:
+        try:
+            with engine.begin() as connection:
+                _assert_planning_pin(
+                    connection,
+                    session_id=current.session_id,
+                    snapshot_id=current.snapshot_id,
+                    base_version=current.base_version,
+                )
+                latest = get_agent_workflow(connection, session_id=current.session_id)
+                if (
+                    latest is None
+                    or latest.workflow_id != current.workflow_id
+                    or latest.revision != expected_revision
+                ):
+                    raise StaleWorkflowRevision("workflow revision is stale; reload the current task")
+                return advance_agent_workflow(
+                    connection,
+                    current=latest,
+                    expected_revision=expected_revision,
+                    snapshot_id=current.snapshot_id,
+                    base_version=current.base_version,
+                    state=state,
+                    status=status,  # type: ignore[arg-type]
+                )
+        except StaleWorkflowRevision as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    def _plan_comparison(
+        *,
+        current: WorkflowRecord,
+        state: dict[str, Any],
+        expected_revision: int,
+        turn_id: int,
+    ) -> tuple[WorkflowRecord, dict[str, Any], str]:
+        """Read typed profile/metric/forecast, calculate and persist two options."""
+        try:
+            with engine.begin() as connection:
+                _assert_planning_pin(
+                    connection,
+                    session_id=current.session_id,
+                    snapshot_id=current.snapshot_id,
+                    base_version=current.base_version,
+                )
+                latest = get_agent_workflow(connection, session_id=current.session_id)
+                if (
+                    latest is None
+                    or latest.workflow_id != current.workflow_id
+                    or latest.revision != expected_revision
+                ):
+                    raise StaleWorkflowRevision("workflow revision is stale; reload the current task")
+
+                profile = _load_profile(connection, current.session_id)
+                read_context = bind_authenticated_read_context(
+                    connection,
+                    authenticated_session_id=current.session_id,
+                    expected_snapshot_id=current.snapshot_id,
+                )
+                reader = ReadToolRegistry(read_context)
+                typed_profile = reader.execute(ReadToolRegistry.PROFILE, {})
+                forecast = reader.execute(ReadToolRegistry.MONTHLY_FORECAST, {})
+                assert isinstance(typed_profile, ProfileReadResult)
+                assert isinstance(forecast, MonthlyForecastReadResult)
+                cutoff = forecast.provenance.cutoff
+                period_start = date(cutoff.year, cutoff.month, 1)
+                metric = reader.execute(
+                    ReadToolRegistry.METRIC,
+                    {
+                        "metric": "net_cashflow",
+                        "source": "ledger",
+                        "metric_version": "v2",
+                        "period": f"{period_start.isoformat()}:{cutoff.isoformat()}",
+                    },
+                )
+                if metric.value is None or type(metric.value) is not int:
+                    raise SemanticLayerError("latest complete ledger month has no typed VND metric")
+                if (
+                    typed_profile.snapshot_id != current.snapshot_id
+                    or metric.snapshot_id != current.snapshot_id
+                    or forecast.snapshot_id != current.snapshot_id
+                ):
+                    raise StaleReadSnapshot("planning inputs changed; retry with the current profile")
+
+                horizon_date = date.fromisoformat(state["horizon_date"])
+                snapshot = _finance_snapshot(profile)
+                goal_specs = [
+                    GoalSpec(
+                        goal_id=goal.goal_id,
+                        name=goal.name,
+                        target_vnd=goal.target_vnd,
+                        funded_vnd=goal.funded_vnd,
+                        deadline=goal.deadline,
+                        priority=goal.priority,
+                        hard_deadline=goal.hard_deadline,
+                    )
+                    for goal in typed_profile.goals
+                ]
+                selected_goal = next(
+                    goal for goal in goal_specs if goal.goal_id == state["selected_goal_id"]
+                )
+                month_start = _add_months(
+                    date(typed_profile.as_of.year, typed_profile.as_of.month, 1), 1
+                )
+                monthly_forecast = MonthlyForecast(
+                    snapshot_id=current.snapshot_id,
+                    month_start=month_start,
+                    predicted_income_vnd=forecast.predicted_income_vnd,
+                    predicted_expense_vnd=forecast.predicted_expense_vnd,
+                    source="synthetic_ledger",
+                    basis=forecast.provenance.basis,
+                    seed_version=forecast.provenance.seed_version,
+                    cutoff_date=forecast.provenance.cutoff,
+                )
+                forecast_summary = _planning_forecast_payload(forecast.provenance)
+                forecast_summary.update(
+                    {
+                        "risk_month_start": month_start.isoformat(),
+                        "risk_month_end": (
+                            _add_months(month_start, 1) - timedelta(days=1)
+                        ).isoformat(),
+                        "risk_uses_rolling_baseline": True,
+                    }
+                )
+                risk = compare_monthly_forecast_risk(snapshot, monthly_forecast, horizon_date)
+                priority_hint = compute_priority_hint(
+                    fetch_draft_history(connection, session_id=current.session_id)
+                )
+                current_result = optimize_goals(
+                    snapshot, goal_specs, horizon_date, priority_hint, risk
+                )
+                prioritized_hint = dict(priority_hint)
+                if not selected_goal.hard_deadline:
+                    prioritized_hint[selected_goal.goal_id] = (
+                        prioritized_hint.get(selected_goal.goal_id, 0.0) + 100.0
+                    )
+                priority_result = optimize_goals(
+                    snapshot, goal_specs, horizon_date, prioritized_hint, risk
+                )
+                revision = expected_revision + 1
+                profile_goal_ids = [goal["id"] for goal in profile["goals"]]
+                option_results = (current_result, priority_result)
+                scenario_records = []
+                for option_number, result in enumerate(option_results, start=1):
+                    assumptions = {
+                        "horizon_date": horizon_date.isoformat(),
+                        # Match the canonical snapshot row order used by the
+                        # existing plan-draft validator. The typed profile
+                        # tool sorts goals for display, which is a different
+                        # order for some seeded profiles.
+                        "goal_ids": profile_goal_ids,
+                        "forecast_month_start": month_start.isoformat(),
+                        "workflow_id": current.workflow_id,
+                        "workflow_revision": revision,
+                        "workflow_option": option_number,
+                        "priority_goal_id": selected_goal.goal_id,
+                        "priority_strategy": (
+                            "profile_priorities"
+                            if option_number == 1
+                            else "selected_goal_first_soft_priority"
+                        ),
+                        "latest_metric": {
+                            "metric": metric.metric,
+                            "metric_version": metric.metric_version,
+                            "source": metric.source,
+                            "period": metric.period,
+                        },
+                        "forecast": forecast_summary,
+                    }
+                    scenario_records.append(
+                        create_scenario(
+                            connection,
+                            session_id=current.session_id,
+                            snapshot_id=current.snapshot_id,
+                            kind="optimization",
+                            assumptions=assumptions,
+                            result=result,
+                        )
+                    )
+                compared = get_scenarios_for_comparison(
+                    connection,
+                    session_id=current.session_id,
+                    scenario_ids=[item.scenario_id for item in scenario_records],
+                    horizon_date=horizon_date.isoformat(),
+                )
+                state.update(
+                    {
+                        "available_goals": _goal_descriptors(typed_profile),
+                        "forecast": forecast_summary,
+                        "metric_period": metric.period,
+                        "scenario_ids": [item.scenario_id for item in compared],
+                        "draft_id": None,
+                    }
+                )
+                updated = advance_agent_workflow(
+                    connection,
+                    current=latest,
+                    expected_revision=expected_revision,
+                    snapshot_id=current.snapshot_id,
+                    base_version=current.base_version,
+                    state=state,
+                    status="comparison_ready",
+                )
+                comparison = {
+                    "snapshot_id": current.snapshot_id,
+                    "horizon_date": horizon_date.isoformat(),
+                    "assumptions_note": (
+                        "Hai phương án dùng cùng hồ sơ, kỳ dự báo tổng hợp và phép tối ưu VND nguyên. "
+                        "Phương án 2 ưu tiên mục tiêu đã chọn trong nhóm mục tiêu mềm; hạn cứng vẫn giữ nguyên."
+                    ),
+                    "workflow_id": current.workflow_id,
+                    "workflow_revision": updated.revision,
+                    "options": [
+                        {
+                            "scenario_id": record.scenario_id,
+                            "assumptions": record.assumptions,
+                            "result": record.result,
+                            "created_at": record.created_at,
+                        }
+                        for record in compared
+                    ],
+                }
+                return updated, comparison, "Đã tính hai phương án từ hồ sơ và dữ liệu giao dịch tổng hợp hiện có."
+        except StaleWorkflowRevision as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except StaleReadSnapshot as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except (LedgerDatasetNotFoundError, InsufficientLedgerHistoryError, LedgerForecastError,
+                LedgerDatasetNotFound, LedgerPeriodNotCovered, SemanticLayerError):
+            retry_state = dict(state)
+            retry_state.update({"forecast": None, "metric_period": None, "scenario_ids": []})
+            updated = _persist_planning_step(
+                current=current,
+                state=retry_state,
+                status="collecting",
+                expected_revision=expected_revision,
+            )
+            return (
+                updated,
+                {},
+                "Chưa thể xác minh đủ lịch sử giao dịch tổng hợp để tính phương án. Chưa có scenario hoặc bản nháp nào được tạo.",
+            )
+
+    def _planning_event(
+        *,
+        session_id: str,
+        turn_id: int,
+        snapshot_id: str,
+        event_type: str,
+        payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        event = UiEvent(
+            schema_version=1,
+            session_id=session_id,
+            turn_id=turn_id,
+            tool_call_id=str(uuid4()),
+            snapshot_id=snapshot_id,
+            type=event_type,
+            payload=payload,
+        )
+        if not accept_event(
+            event,
+            session_id=session_id,
+            active_turn=turn_id,
+            snapshot_id=snapshot_id,
+        ):
+            raise HTTPException(status_code=409, detail="generated UI event is stale")
+        return asdict(event)
+
+    def _create_planning_draft(
+        *,
+        current: WorkflowRecord,
+        option_number: int,
+        session: Row,
+        turn_id: int,
+    ) -> tuple[WorkflowRecord, dict[str, Any], str]:
+        if current.status != "comparison_ready" or option_number not in (1, 2):
+            raise HTTPException(status_code=409, detail="there is no current comparison option to draft")
+        scenario_ids = current.state.get("scenario_ids", [])
+        if len(scenario_ids) != 2 or option_number > len(scenario_ids):
+            raise HTTPException(status_code=409, detail="the comparison option is stale")
+        scenario_id = scenario_ids[option_number - 1]
+        reserved_state = dict(current.state)
+        reserved_state.update(
+            {
+                "draft_id": None,
+                "draft_in_progress": True,
+                "draft_source_scenario_id": scenario_id,
+                "draft_source_revision": current.revision,
+            }
+        )
+        try:
+            with engine.begin() as connection:
+                _assert_planning_pin(
+                    connection,
+                    session_id=current.session_id,
+                    snapshot_id=current.snapshot_id,
+                    base_version=current.base_version,
+                )
+                latest = get_agent_workflow(connection, session_id=current.session_id)
+                if (
+                    latest is None
+                    or latest.workflow_id != current.workflow_id
+                    or latest.revision != current.revision
+                    or latest.status != "comparison_ready"
+                    or latest.state.get("scenario_ids") != scenario_ids
+                ):
+                    raise StaleWorkflowRevision("workflow revision is stale; reload the current task")
+                reserved = advance_agent_workflow(
+                    connection,
+                    current=latest,
+                    expected_revision=current.revision,
+                    snapshot_id=current.snapshot_id,
+                    base_version=current.base_version,
+                    state=reserved_state,
+                    status="awaiting_confirmation",
+                )
+        except StaleWorkflowRevision as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+        try:
+            draft = create_plan_draft(
+                PlanDraftRequest(
+                    scenario_id=scenario_id,
+                    base_snapshot_id=current.snapshot_id,
+                    base_version=current.base_version,
+                ),
+                session,
+            )
+        except HTTPException:
+            # The draft route rejected this option. Preserve the monotonic
+            # revision and return the workflow to a usable comparison so a
+            # subsequent user turn can choose another option or adjust it.
+            with engine.begin() as connection:
+                latest = get_agent_workflow(connection, session_id=current.session_id)
+                if (
+                    latest is not None
+                    and latest.workflow_id == current.workflow_id
+                    and latest.revision == reserved.revision
+                    and latest.state.get("draft_in_progress") is True
+                ):
+                    session_state = connection.execute(
+                        select(sessions.c.version, sessions.c.current_snapshot_id).where(
+                            sessions.c.id == current.session_id
+                        )
+                    ).first()
+                    if (
+                        session_state is None
+                        or session_state.version != current.base_version
+                        or session_state.current_snapshot_id != current.snapshot_id
+                    ):
+                        invalidated_state = dict(current.state)
+                        invalidated_state["invalidated"] = True
+                        update_agent_workflow_state(
+                            connection,
+                            current=latest,
+                            state=invalidated_state,
+                            status="completed",
+                        )
+                        assistant_text = (
+                            "Hồ sơ đã đổi trong lúc tạo bản nháp. Hãy tải lại hồ sơ và bắt đầu kế hoạch mới."
+                        )
+                    else:
+                        updated = update_agent_workflow_state(
+                            connection,
+                            current=latest,
+                            state=current.state,
+                            status="comparison_ready",
+                        )
+                        assistant_text = (
+                            "Phương án chưa qua kiểm tra tạo bản nháp. Hãy chọn phương án còn lại "
+                            "hoặc đổi điều kiện để tính lại."
+                        )
+                        latest = updated
+                    return latest, {}, assistant_text
+            raise
+
+        with engine.begin() as connection:
+            latest = get_agent_workflow(connection, session_id=current.session_id)
+            if (
+                latest is None
+                or latest.workflow_id != current.workflow_id
+                or latest.revision != reserved.revision
+                or latest.status != "awaiting_confirmation"
+                or latest.state.get("draft_source_scenario_id") != scenario_id
+            ):
+                raise HTTPException(status_code=409, detail="workflow changed while creating the draft")
+            final_state = dict(latest.state)
+            final_state["draft_id"] = draft["draft_id"]
+            final_state["draft_in_progress"] = False
+            final_state.pop("draft_source_scenario_id", None)
+            final_state.pop("draft_source_revision", None)
+            updated = update_agent_workflow_state(
+                connection,
+                current=latest,
+                state=final_state,
+                status="awaiting_confirmation",
+            )
+        payload = dict(draft)
+        payload.update({"workflow_id": updated.workflow_id, "workflow_revision": updated.revision})
+        event = _planning_event(
+            session_id=session.id,
+            turn_id=turn_id,
+            snapshot_id=updated.snapshot_id,
+            event_type="ui.draft",
+            payload=payload,
+        )
+        return updated, event, "Đã tạo bản nháp để bạn xem lại và xác nhận trên màn hình. Chưa có kế hoạch nào được ghi."
+
+    def _agent_planning_turn(
+        body: AgentTurnRequest,
+        session: Row,
+        profile: dict[str, Any],
+        turn_id: int,
+    ) -> dict[str, Any] | None:
+        start = body.workflow_id is None
+        if start and not is_planning_start(body.input_text):
+            return None
+
+        if start:
+            try:
+                with engine.begin() as connection:
+                    _assert_planning_pin(
+                        connection,
+                        session_id=session.id,
+                        snapshot_id=profile["snapshot_id"],
+                        base_version=profile["version"],
+                    )
+                    typed_profile = _planning_profile(
+                        connection, session_id=session.id, snapshot_id=profile["snapshot_id"]
+                    )
+                    command = parse_planning_command(
+                        body.input_text, available_goals=typed_profile.goals
+                    )
+                    available_goals = _goal_descriptors(typed_profile)
+                    state: dict[str, Any] = {
+                        "available_goals": available_goals,
+                        "selected_goal_id": command.goal_id,
+                        "horizon_date": None,
+                        "forecast": None,
+                        "metric_period": None,
+                        "scenario_ids": [],
+                        "draft_id": None,
+                    }
+                    horizon_issue = None
+                    if command.invalid_date:
+                        horizon_issue = "Hãy nêu đúng một ngày hợp lệ theo dạng YYYY-MM-DD."
+                    elif command.horizon_date is not None:
+                        horizon_issue = _planning_horizon_issue(command.horizon_date, typed_profile)
+                        if horizon_issue is None:
+                            state["horizon_date"] = command.horizon_date.isoformat()
+                    workflow = open_agent_workflow(
+                        connection,
+                        session_id=session.id,
+                        snapshot_id=profile["snapshot_id"],
+                        base_version=profile["version"],
+                        state=state,
+                    )
+            except ActiveWorkflowExists as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            except StaleWorkflowRevision as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+            if command.ambiguous_goal:
+                assistant_text = "Tên mục tiêu khớp nhiều mục trong hồ sơ. Hãy chọn một tên mục tiêu chính xác."
+                return _planning_response(
+                    record=workflow,
+                    session_id=session.id,
+                    turn_id=turn_id,
+                    assistant_text=assistant_text,
+                )
+            if horizon_issue is not None:
+                return _planning_response(
+                    record=workflow,
+                    session_id=session.id,
+                    turn_id=turn_id,
+                    assistant_text=horizon_issue,
+                )
+            if not workflow.state.get("selected_goal_id") or not workflow.state.get("horizon_date"):
+                return _planning_response(
+                    record=workflow,
+                    session_id=session.id,
+                    turn_id=turn_id,
+                    assistant_text=_planning_missing_text(workflow),
+                )
+            updated, comparison, assistant_text = _plan_comparison(
+                current=workflow,
+                state=dict(workflow.state),
+                expected_revision=workflow.revision,
+                turn_id=turn_id,
+            )
+            events = []
+            if comparison:
+                events.append(
+                    _planning_event(
+                        session_id=session.id,
+                        turn_id=turn_id,
+                        snapshot_id=updated.snapshot_id,
+                        event_type="ui.comparison",
+                        payload=comparison,
+                    )
+                )
+            return _planning_response(
+                record=updated,
+                session_id=session.id,
+                turn_id=turn_id,
+                assistant_text=assistant_text,
+                events=events,
+            )
+
+        expected_revision = body.workflow_revision
+        assert expected_revision is not None and body.workflow_id is not None
+        with db() as connection:
+            current = get_agent_workflow(connection, session_id=session.id)
+            if (
+                current is None
+                or current.workflow_id != body.workflow_id
+                or current.revision != expected_revision
+            ):
+                raise HTTPException(status_code=409, detail="workflow ID or revision is stale")
+            if current.status in ("completed", "awaiting_confirmation"):
+                raise HTTPException(status_code=409, detail="workflow is no longer collecting options")
+            if (
+                current.snapshot_id != profile["snapshot_id"]
+                or current.base_version != profile["version"]
+            ):
+                try:
+                    invalidated_state = dict(current.state)
+                    invalidated_state["invalidated"] = True
+                    update_agent_workflow_state(
+                        connection,
+                        current=current,
+                        state=invalidated_state,
+                        status="completed",
+                    )
+                except StaleWorkflowRevision:
+                    pass
+                raise HTTPException(status_code=409, detail="workflow snapshot/version is stale; restart planning")
+            read_context = bind_authenticated_read_context(
+                connection,
+                authenticated_session_id=session.id,
+                expected_snapshot_id=profile["snapshot_id"],
+            )
+            typed_profile = ReadToolRegistry(read_context).execute(ReadToolRegistry.PROFILE, {})
+            assert isinstance(typed_profile, ProfileReadResult)
+
+        command = parse_planning_command(body.input_text, available_goals=typed_profile.goals)
+        if command.ambiguous_goal:
+            return _planning_response(
+                record=current,
+                session_id=session.id,
+                turn_id=turn_id,
+                assistant_text="Tên mục tiêu khớp nhiều mục trong hồ sơ. Hãy nêu đúng một tên mục tiêu.",
+            )
+        if command.invalid_date:
+            return _planning_response(
+                record=current,
+                session_id=session.id,
+                turn_id=turn_id,
+                assistant_text="Hãy nêu đúng một ngày hợp lệ theo dạng YYYY-MM-DD.",
+            )
+
+        state = dict(current.state)
+        state["available_goals"] = _goal_descriptors(typed_profile)
+        next_goal_id = command.goal_id or state.get("selected_goal_id")
+        next_horizon = state.get("horizon_date")
+        if command.horizon_date is not None:
+            horizon_issue = _planning_horizon_issue(command.horizon_date, typed_profile)
+            if horizon_issue is not None:
+                return _planning_response(
+                    record=current,
+                    session_id=session.id,
+                    turn_id=turn_id,
+                    assistant_text=horizon_issue,
+                )
+            next_horizon = command.horizon_date.isoformat()
+        changed = (
+            next_goal_id != state.get("selected_goal_id")
+            or next_horizon != state.get("horizon_date")
+        )
+        if changed:
+            state.update(
+                {
+                    "selected_goal_id": next_goal_id,
+                    "horizon_date": next_horizon,
+                    "forecast": None,
+                    "metric_period": None,
+                    "scenario_ids": [],
+                    "draft_id": None,
+                }
+            )
+
+        ready = bool(state.get("selected_goal_id") and state.get("horizon_date"))
+        if ready and (changed or not state.get("scenario_ids")):
+            updated, comparison, assistant_text = _plan_comparison(
+                current=current,
+                state=state,
+                expected_revision=expected_revision,
+                turn_id=turn_id,
+            )
+            events = []
+            if comparison:
+                events.append(
+                    _planning_event(
+                        session_id=session.id,
+                        turn_id=turn_id,
+                        snapshot_id=updated.snapshot_id,
+                        event_type="ui.comparison",
+                        payload=comparison,
+                    )
+                )
+            return _planning_response(
+                record=updated,
+                session_id=session.id,
+                turn_id=turn_id,
+                assistant_text=assistant_text,
+                events=events,
+            )
+
+        if command.draft_option is not None:
+            updated, event, assistant_text = _create_planning_draft(
+                current=current,
+                option_number=command.draft_option,
+                session=session,
+                turn_id=turn_id,
+            )
+            return _planning_response(
+                record=updated,
+                session_id=session.id,
+                turn_id=turn_id,
+                assistant_text=assistant_text,
+                events=[event] if event else [],
+            )
+
+        if changed:
+            updated = _persist_planning_step(
+                current=current,
+                state=state,
+                status="collecting",
+                expected_revision=expected_revision,
+            )
+            return _planning_response(
+                record=updated,
+                session_id=session.id,
+                turn_id=turn_id,
+                assistant_text=_planning_missing_text(updated),
+            )
+        return _planning_response(
+            record=current,
+            session_id=session.id,
+            turn_id=turn_id,
+            assistant_text=_planning_missing_text(current),
+        )
+
     @app.post("/agent/turns")
     def agent_text_turn(
         body: AgentTurnRequest, session: Annotated[Row, Depends(current_session)]
@@ -1772,6 +2958,9 @@ def create_app(database_url: str | None = None) -> FastAPI:
 
         turn_id = _next_turn_id(session.id)
         as_of = date.fromisoformat(profile["as_of"])
+        planning_response = _agent_planning_turn(body, session, profile, turn_id)
+        if planning_response is not None:
+            return planning_response
         intent = parse_text_intent(body.input_text, as_of=as_of)
         events: list[dict[str, Any]] = []
         assistant_text: str
@@ -1997,6 +3186,9 @@ def create_app(database_url: str | None = None) -> FastAPI:
             "snapshot_id": profile["snapshot_id"],
             "assistant_text": assistant_text,
             "events": events,
+            "workflow_id": None,
+            "workflow_revision": None,
+            "workflow": None,
         }
 
     return app

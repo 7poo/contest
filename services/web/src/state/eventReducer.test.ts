@@ -31,6 +31,50 @@ const validCashflowEvent = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+const validPlanningComparisonEvent = (workflowId: string, revision: number) => ({
+  schema_version: 1,
+  session_id: "session-a",
+  turn_id: 1,
+  tool_call_id: `comparison-${revision}`,
+  snapshot_id: "snapshot-a",
+  type: "ui.comparison",
+  payload: {
+    snapshot_id: "snapshot-a",
+    horizon_date: "2027-10-01",
+    assumptions_note: "Current planning comparison.",
+    workflow_id: workflowId,
+    workflow_revision: revision,
+    options: [
+      {
+        scenario_id: "option-a",
+        assumptions: { horizon_date: "2027-10-01", goal_ids: ["goal-a"] },
+        created_at: "2026-11-29T00:00:00Z",
+        result: {
+          feasible: true,
+          reason: null,
+          reserve_vnd: 15_000_000,
+          minimum_balance_vnd: 20_000_000,
+          allocation: { "goal-a": 1_000_000 },
+          unmet_goals: [],
+        },
+      },
+      {
+        scenario_id: "option-b",
+        assumptions: { horizon_date: "2027-10-01", goal_ids: ["goal-a"] },
+        created_at: "2026-11-29T00:00:00Z",
+        result: {
+          feasible: true,
+          reason: null,
+          reserve_vnd: 15_000_000,
+          minimum_balance_vnd: 20_000_000,
+          allocation: { "goal-a": 1_000_000 },
+          unmet_goals: [],
+        },
+      },
+    ],
+  },
+});
+
 function activeState(): EventReducerState {
   const started = beginEventTurn(createEventReducerState("session-a", "snapshot-a"), "session-a", "snapshot-a");
   const result = acceptAgentTurnResponse(started.state, started.requestId, {
@@ -118,5 +162,24 @@ describe("F05 event reducer", () => {
     expect(current.accepted).toBe(true);
     expect(current.assistant_text).toBe("Câu trả lời mới.");
     expect(current.state.events.map((event) => event.tool_call_id)).toEqual(["tool-2"]);
+  });
+
+  it("drops a planning preview whose workflow revision differs from its response", () => {
+    const started = beginEventTurn(createEventReducerState("session-a", "snapshot-a"), "session-a", "snapshot-a");
+    const response = acceptAgentTurnResponse(started.state, started.requestId, {
+      schema_version: 1,
+      session_id: "session-a",
+      turn_id: 1,
+      snapshot_id: "snapshot-a",
+      assistant_text: "Đây là so sánh mới.",
+      workflow_id: "workflow-a",
+      workflow_revision: 3,
+      workflow: { snapshot_id: "snapshot-a" },
+      events: [validPlanningComparisonEvent("workflow-a", 2)],
+    });
+
+    expect(response.accepted).toBe(true);
+    expect(response.state.events).toEqual([]);
+    expect(response.assistant_text).toBe("Đây là so sánh mới.");
   });
 });

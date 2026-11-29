@@ -1,4 +1,6 @@
 # FinTwin Live -- L3 Financial Semantic Layer metric definitions (IL01).
+# The API's metric_version selects the formula contract. V1 preserves legacy
+# outputs; v2 corrects the savings-rate denominator/negative-rate semantics.
 #
 # Loaded once by registry.py at import time (not re-read per request), via
 # `yaml.safe_load` -- this is genuine, standard YAML, no restricted subset.
@@ -37,8 +39,15 @@ metrics:
     filters: [category]
 
   savings_rate:
-    description: "1 - (expense / income) over a period from the selected planned or ledger source, as a ratio clamped to [0, 1]. Reported as 0.0 when income is 0 for the period (no income to save any fraction of)."
+    description: "V1: 1 - expense/income clamped to [0, 1], with 0 when income is zero. V2: (income - expense)/income, may be negative, and is null when income is zero. Expense is consumption expense, not gross cash outflow."
     unit: ratio
     source_table: "cashflow_items (planned) | ledger_transactions (ledger)"
     source_columns: [kind, direction, amount_vnd, due_date, recurrence, transaction_date]
+    filters: []
+
+  cash_outflow:
+    description: "Gross external money leaving the consolidated session's accounts over a period. Includes consumption expense, principal repayment, and paid-on-behalf; excludes internal transfer legs. Refunds are inflows and do not reduce gross outflow. For planned source, this is declared expense."
+    unit: vnd
+    source_table: "cashflow_items (planned) | ledger_transactions (ledger)"
+    source_columns: [kind, direction, amount_vnd, due_date, recurrence, transaction_date, transaction_type]
     filters: []

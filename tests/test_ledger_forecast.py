@@ -113,6 +113,18 @@ def test_forecast_uses_integer_medians_of_the_last_three_complete_months(seeded_
     assert result.basis == "synthetic"
     assert result.seed_version == "demo-ledger-v2"
     assert months[-1] == "2026-10"
+    assert result.artifact.source == "ledger"
+    assert result.artifact.source_table == "ledger_transactions"
+    assert result.artifact.model_version == "rolling_median_3m_v1"
+    assert result.artifact.cutoff == date(2026, 10, 31)
+    assert result.artifact.horizon_start == date(2026, 11, 1)
+    assert result.artifact.horizon_end == date(2026, 11, 30)
+    assert result.artifact.coverage_start == date(2025, 11, 1)
+    assert result.artifact.coverage_end == date(2026, 10, 31)
+    assert result.artifact.complete_month_count == 12
+    assert result.artifact.training_months == ("2026-08", "2026-09", "2026-10")
+    assert result.artifact.backtest_fold_count == 9
+    assert result.artifact.holdout.fold_count == 3
 
 
 def test_walk_forward_uses_only_three_prior_months_and_reports_hand_checked_mae(seeded_ledger):
@@ -233,7 +245,9 @@ def test_forecast_api_serialized_result_shape_remains_unchanged(seeded_ledger):
         "basis",
         "seed_version",
         "backtest",
+        "artifact",
     }
+    assert response["artifact"]["model_version"] == "rolling_median_3m_v1"
     assert set(response["backtest"]) == {
         "fold_count",
         "mae_income_vnd",

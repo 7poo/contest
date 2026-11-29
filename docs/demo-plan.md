@@ -1,6 +1,6 @@
 # Kế hoạch demo "wow" — FinTwin Live (chia track song song, chi tiết đến mức code)
 
-Các bước trong tài liệu này là kịch bản QA/API và acceptance cho agent tương lai, không phải danh sách nút cần đưa lên màn sản phẩm. UI không hiển thị profile, ledger hay manual F04 test controls. Agent/provider chưa được nối nên chưa thể coi kịch bản hội thoại là E2E đã chạy.
+Các bước trong tài liệu này là kịch bản QA/API và acceptance, không phải danh sách nút cần đưa lên màn sản phẩm. UI không hiển thị profile, ledger hay manual F04 test controls. Deterministic text gateway và workflow hoạch định nhiều lượt đã được nghiệm thu bằng browser E2E local; structured bill hiện mới có backend/API slice, chưa có card nhập liệu trên workspace. Voice thật, OCR và public HTTPS vẫn là gate sau cùng.
 
 > Bản này là kịch bản demo tham khảo được viết trước khi chốt kế hoạch release. Danh sách việc từ Step 1 đến release, stack, DB và điều kiện nghiệm thu mới nằm ở [`release-plan-be.md`](release-plan-be.md), [`release-plan-fe.md`](release-plan-fe.md), [`release-plan-ai.md`](release-plan-ai.md); giao diện dự kiến ở [`api-contract.md`](api-contract.md). Khi có xung đột, dùng contract và ba kế hoạch mới. Đặc biệt **không tự điền phí trả góp chưa được người dùng xác nhận**, và không dùng `PATCH /profile` để bypass draft/confirm khi phát hành.
 

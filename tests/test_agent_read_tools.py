@@ -42,7 +42,7 @@ def _registry(connection, session_id, snapshot_id):
     return ReadToolRegistry(context)
 
 
-def test_profile_tool_returns_only_minimal_snapshot_fields_and_optional_goals(tmp_path):
+def test_profile_tool_returns_snapshot_and_typed_goal_descriptors_without_raw_items(tmp_path):
     engine, snapshots = _seeded_engine(tmp_path, "standard")
     session_id = "read-tools-standard"
     with engine.connect() as connection:
@@ -55,7 +55,10 @@ def test_profile_tool_returns_only_minimal_snapshot_fields_and_optional_goals(tm
     assert profile.reserve_vnd == 15_000_000
     assert not hasattr(profile, "items")
     assert not hasattr(profile, "session_id")
-    assert not hasattr(profile, "goals")
+    assert len(profile.goals) == 1
+    assert profile.goals[0].name == "demo emergency top-up"
+    assert profile.goals[0].target_vnd == 20_000_000
+    assert profile.goals[0].deadline == date(2027, 11, 28)
 
 
 def test_metric_tool_requires_explicit_source_and_returns_aggregate_provenance(tmp_path):
@@ -82,6 +85,7 @@ def test_metric_tool_requires_explicit_source_and_returns_aggregate_provenance(t
     assert result.metric == "actual_expense"
     assert result.value == 18_000_000
     assert type(result.value) is int
+    assert result.metric_version == "v1"
     assert result.source == "ledger"
     assert result.basis == "synthetic"
     assert result.seed_version == SEED_VERSION
@@ -142,11 +146,21 @@ def test_monthly_forecast_is_compact_and_carries_synthetic_provenance(tmp_path):
         )
     )
     assert forecast.provenance.source == "ledger"
+    assert forecast.provenance.source_table == "ledger_transactions"
     assert forecast.provenance.basis == "synthetic"
     assert forecast.provenance.seed_version == SEED_VERSION
     assert forecast.provenance.ledger_snapshot_id == snapshots[session_id]
+    assert forecast.provenance.model_version == "rolling_median_3m_v1"
     assert forecast.provenance.method == "median_last_3_complete_months"
     assert forecast.provenance.training_months == ("2026-08", "2026-09", "2026-10")
+    assert forecast.provenance.cutoff == date(2026, 10, 31)
+    assert forecast.provenance.horizon_start == date(2026, 11, 1)
+    assert forecast.provenance.horizon_end == date(2026, 11, 30)
+    assert forecast.provenance.coverage_start == date(2025, 11, 1)
+    assert forecast.provenance.coverage_end == date(2026, 10, 31)
+    assert forecast.provenance.complete_month_count == 12
+    assert forecast.provenance.backtest_fold_count == 9
+    assert forecast.provenance.holdout.fold_count == 3
     assert forecast.provenance.history_cutoff_date == date(2026, 10, 31)
     assert not hasattr(forecast, "backtest")
     assert not hasattr(forecast, "transactions")

@@ -1,5 +1,6 @@
 import {
   isCompareOptionsEventPayload,
+  isAgentWorkflowForecast,
   isPurchaseOptionResult,
   type CompareOptionsEventOption,
   type OptimizationOptionResult,
@@ -53,6 +54,13 @@ function assumptionsText(option: CompareOptionsEventOption): string {
   );
 }
 
+function forecastProvenanceText(option: CompareOptionsEventOption): string | null {
+  const rawForecast = option.assumptions.forecast;
+  if (!isAgentWorkflowForecast(rawForecast)) return null;
+  const trainingMonths = rawForecast.training_months.join(", ");
+  return `Dữ liệu dự báo là tổng hợp, lấy đến ${rawForecast.cutoff}. Phương pháp dùng trung vị của ba tháng đầy đủ gần nhất (${trainingMonths}); kết quả chưa được hiệu chỉnh bằng dữ liệu thực.`;
+}
+
 /**
  * F04.4: the `ui.comparison` registry renderer. Validates `payload` with
  * `isCompareOptionsEventPayload` before touching it — same untrusted-input
@@ -75,16 +83,22 @@ export default function ComparisonTable({ payload }: ComparisonTableProps) {
       </div>
     );
   }
+  const forecastProvenance = payload.options.length > 0 ? forecastProvenanceText(payload.options[0]) : null;
 
   return (
     <div className="panel workspace-card workspace-comparison" data-snapshot-id={payload.snapshot_id}>
       <div className="panel-head">
         <h2>So sánh phương án đến {payload.horizon_date}</h2>
       </div>
+      {forecastProvenance && (
+        <p className="forecast-provenance" role="note" aria-label="Nguồn dự báo">
+          {forecastProvenance}
+        </p>
+      )}
       <div style={{ overflowX: "auto" }}>
         <table className="cashflow-table" aria-label="Bảng so sánh phương án">
           <caption className="visually-hidden">
-            Bảng so sánh các phương án đã mô phỏng, snapshot {payload.snapshot_id}, horizon {payload.horizon_date}
+            Bảng so sánh các phương án đã mô phỏng đến {payload.horizon_date}
           </caption>
           <thead>
             <tr>
@@ -129,10 +143,6 @@ export default function ComparisonTable({ payload }: ComparisonTableProps) {
                   </td>
                   <td>
                     {assumptionsText(option)}
-                    <br />
-                    <small>
-                      scenario {option.scenario_id}, tạo lúc {option.created_at}
-                    </small>
                   </td>
                 </tr>
               );

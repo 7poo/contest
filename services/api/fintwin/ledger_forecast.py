@@ -28,6 +28,9 @@ from .db_schema import (
 _TRAINING_MONTHS = 3
 _MAX_HISTORY_MONTHS = 12
 _HOLDOUT_FOLDS = 3
+LEDGER_FORECAST_MODEL_VERSION = "rolling_median_3m_v1"
+LEDGER_FORECAST_SOURCE = "ledger"
+LEDGER_FORECAST_SOURCE_TABLE = "ledger_transactions"
 
 
 class LedgerForecastError(ValueError):
@@ -79,6 +82,28 @@ class LedgerBacktestResult(LedgerBacktestMetrics):
 
 
 @dataclass(frozen=True)
+class LedgerForecastArtifact:
+    """Immutable provenance envelope for one served synthetic baseline."""
+
+    dataset_id: str
+    snapshot_id: str
+    source: Literal["ledger"]
+    source_table: Literal["ledger_transactions"]
+    basis: Literal["synthetic"]
+    seed_version: str
+    model_version: str
+    cutoff: date
+    horizon_start: date
+    horizon_end: date
+    coverage_start: date
+    coverage_end: date
+    complete_month_count: int
+    training_months: tuple[str, str, str]
+    backtest_fold_count: int
+    holdout: LedgerBacktestMetrics
+
+
+@dataclass(frozen=True)
 class LedgerForecastResult:
     """Next-complete-month baseline and synthetic walk-forward evidence."""
 
@@ -89,6 +114,7 @@ class LedgerForecastResult:
     basis: Literal["synthetic"]
     seed_version: str
     backtest: LedgerBacktestResult
+    artifact: LedgerForecastArtifact
 
 
 @dataclass(frozen=True)
@@ -165,7 +191,13 @@ class _MonthlyTotals:
 
 @dataclass(frozen=True)
 class _LedgerHistory:
+    dataset_id: str
+    snapshot_id: str
+    basis: Literal["synthetic"]
     seed_version: str
+    history_start: date
+    history_end: date
+    as_of_date: date
     month_starts: list[date]
     totals: dict[date, _MonthlyTotals]
 
@@ -236,6 +268,8 @@ def _load_ledger_history(connection: Connection, session_id: str) -> _LedgerHist
     dataset = connection.execute(
         select(
             demo_datasets.c.id,
+            demo_datasets.c.snapshot_id,
+            demo_datasets.c.basis,
             demo_datasets.c.seed_version,
             demo_datasets.c.as_of_date,
             demo_datasets.c.history_start,
@@ -313,7 +347,15 @@ def _load_ledger_history(connection: Connection, session_id: str) -> _LedgerHist
         for month, values in mutable_totals.items()
     }
     return _LedgerHistory(
-        seed_version=dataset["seed_version"], month_starts=month_starts, totals=totals
+        dataset_id=dataset["id"],
+        snapshot_id=dataset["snapshot_id"],
+        basis=dataset["basis"],
+        seed_version=dataset["seed_version"],
+        history_start=dataset["history_start"],
+        history_end=dataset["history_end"],
+        as_of_date=dataset["as_of_date"],
+        month_starts=month_starts,
+        totals=totals,
     )
 
 
@@ -551,20 +593,52 @@ def forecast_ledger(
         recent = [totals[month] for month in month_starts[-_TRAINING_MONTHS:]]
         predicted_income = _median_three(tuple(item.income_vnd for item in recent))
         predicted_expense = _median_three(tuple(item.expense_vnd for item in recent))
-        forecast_month = _next_month(month_starts[-1])
+        horizon_start = _next_month(month_starts[-1])
+        horizon_end = date(
+            horizon_start.year,
+            horizon_start.month,
+            calendar.monthrange(horizon_start.year, horizon_start.month)[1],
+        )
+        last_training_month = month_starts[-1]
+        cutoff = date(
+            last_training_month.year,
+            last_training_month.month,
+            calendar.monthrange(last_training_month.year, last_training_month.month)[1],
+        )
+        coverage_end = min(history.history_end, history.as_of_date - timedelta(days=1))
+        training_months = tuple(month.strftime("%Y-%m") for month in month_starts[-_TRAINING_MONTHS:])
+        artifact = LedgerForecastArtifact(
+            dataset_id=history.dataset_id,
+            snapshot_id=history.snapshot_id,
+            source=LEDGER_FORECAST_SOURCE,
+            source_table=LEDGER_FORECAST_SOURCE_TABLE,
+            basis=history.basis,
+            seed_version=history.seed_version,
+            model_version=LEDGER_FORECAST_MODEL_VERSION,
+            cutoff=cutoff,
+            horizon_start=horizon_start,
+            horizon_end=horizon_end,
+            coverage_start=history.history_start,
+            coverage_end=coverage_end,
+            complete_month_count=len(month_starts),
+            training_months=training_months,
+            backtest_fold_count=len(folds),
+            holdout=holdout_metrics,
+        )
 
         return LedgerForecastResult(
-            forecast_month=forecast_month.strftime("%Y-%m"),
+            forecast_month=horizon_start.strftime("%Y-%m"),
             predicted_income_vnd=predicted_income,
             predicted_expense_vnd=predicted_expense,
             predicted_net_vnd=predicted_income - predicted_expense,
-            basis="synthetic",
+            basis=history.basis,
             seed_version=history.seed_version,
             backtest=LedgerBacktestResult(
                 **backtest_metrics.__dict__,
                 folds=folds,
                 holdout=holdout_metrics,
             ),
+            artifact=artifact,
         )
 
     if isinstance(engine_or_connection, Connection):

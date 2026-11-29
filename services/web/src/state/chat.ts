@@ -27,6 +27,54 @@ export interface Suggestion {
   horizon: "30_days" | "3_months" | "next_year_end";
 }
 
+interface WorkflowCursor {
+  session_id: string;
+  snapshot_id: string;
+  workflow_id: string;
+  workflow_revision: number;
+}
+
+const WORKFLOW_STORAGE_KEY = "fintwin.agent.workflow";
+
+function readWorkflowCursor(sessionId: string | null, snapshotId: string | null): WorkflowCursor | null {
+  if (!sessionId || !snapshotId) return null;
+  try {
+    const raw = sessionStorage.getItem(WORKFLOW_STORAGE_KEY);
+    if (!raw) return null;
+    const value: unknown = JSON.parse(raw);
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      sessionStorage.removeItem(WORKFLOW_STORAGE_KEY);
+      return null;
+    }
+    const candidate = value as Partial<WorkflowCursor>;
+    const valid =
+      candidate.session_id === sessionId &&
+      candidate.snapshot_id === snapshotId &&
+      typeof candidate.workflow_id === "string" &&
+      candidate.workflow_id.length > 0 &&
+      typeof candidate.workflow_revision === "number" &&
+      Number.isSafeInteger(candidate.workflow_revision) &&
+      candidate.workflow_revision >= 0;
+    if (!valid) {
+      sessionStorage.removeItem(WORKFLOW_STORAGE_KEY);
+      return null;
+    }
+    return candidate as WorkflowCursor;
+  } catch {
+    sessionStorage.removeItem(WORKFLOW_STORAGE_KEY);
+    return null;
+  }
+}
+
+function writeWorkflowCursor(cursor: WorkflowCursor | null): void {
+  try {
+    if (cursor) sessionStorage.setItem(WORKFLOW_STORAGE_KEY, JSON.stringify(cursor));
+    else sessionStorage.removeItem(WORKFLOW_STORAGE_KEY);
+  } catch {
+    // A current in-memory workflow can continue even if tab storage is blocked.
+  }
+}
+
 /** The same text gateway serves suggestion chips and free-text questions. */
 export const SUGGESTIONS: Suggestion[] = [
   { id: "month", label: "Mức chi an toàn 30 ngày tới", icon: "📅", horizon: "30_days" },
@@ -112,6 +160,7 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
   const eventStateRef = useRef(eventState);
   const contextRef = useRef({ sessionId, snapshotId });
   const controllerRef = useRef<AbortController | null>(null);
+  const workflowRef = useRef<WorkflowCursor | null>(null);
 
   // The refs update during render so a response that races a session/profile
   // change is rejected before the effect below has a chance to run.
@@ -123,6 +172,8 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
     const next = createEventReducerState(sessionId, snapshotId);
     eventStateRef.current = next;
     setEventState(next);
+    workflowRef.current = readWorkflowCursor(sessionId, snapshotId);
+    if (!sessionId || !snapshotId) writeWorkflowCursor(null);
     setMessages([]);
     setBusy(false);
     setError("");
@@ -179,6 +230,20 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
         ) {
           return;
         }
+        const workflowId = response.workflow_id;
+        const workflowRevision = response.workflow_revision;
+        const hasNoWorkflow = workflowId == null && workflowRevision == null;
+        const hasWorkflow =
+          typeof workflowId === "string" &&
+          workflowId.length > 0 &&
+          typeof workflowRevision === "number" &&
+          Number.isSafeInteger(workflowRevision) &&
+          workflowRevision >= 0 &&
+          response.workflow?.snapshot_id === turnContext.snapshotId;
+        if (!hasNoWorkflow && !hasWorkflow) {
+          setError("Không nhận được trạng thái tác vụ hợp lệ. Hãy tải lại phiên rồi thử lại.");
+          return;
+        }
         const accepted = acceptAgentTurnResponse(eventStateRef.current, started.requestId, response);
         if (!accepted.accepted) {
           setError("Không nhận được phản hồi hợp lệ từ trợ lý. Hãy thử lại.");
@@ -186,6 +251,21 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
         }
         eventStateRef.current = accepted.state;
         setEventState(accepted.state);
+        if (hasWorkflow && typeof workflowId === "string" && typeof workflowRevision === "number") {
+          if (response.workflow?.status === "completed") {
+            workflowRef.current = null;
+            writeWorkflowCursor(null);
+          } else {
+            const cursor: WorkflowCursor = {
+              session_id: turnContext.sessionId,
+              snapshot_id: turnContext.snapshotId,
+              workflow_id: workflowId,
+              workflow_revision: workflowRevision,
+            };
+            workflowRef.current = cursor;
+            writeWorkflowCursor(cursor);
+          }
+        }
         setMessages((previous) => [
           ...previous,
           { id: crypto.randomUUID(), role: "assistant", text: accepted.assistant_text ?? "" },
@@ -214,9 +294,18 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
   const submitText = useCallback(
     (rawText: string) => {
       const inputText = rawText.trim();
-      return runTurn(inputText, (turnContext, signal) =>
-        api.postAgentTurn(turnContext.token, { input_text: inputText, snapshot_id: turnContext.snapshotId }, signal),
-      );
+      return runTurn(inputText, (turnContext, signal) => {
+        const cursor = workflowRef.current;
+        const workflowFields =
+          cursor?.session_id === turnContext.sessionId && cursor.snapshot_id === turnContext.snapshotId
+            ? { workflow_id: cursor.workflow_id, workflow_revision: cursor.workflow_revision }
+            : {};
+        return api.postAgentTurn(
+          turnContext.token,
+          { input_text: inputText, snapshot_id: turnContext.snapshotId, ...workflowFields },
+          signal,
+        );
+      });
     },
     [runTurn],
   );
@@ -274,6 +363,8 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
     };
     eventStateRef.current = next;
     setEventState(next);
+    workflowRef.current = null;
+    writeWorkflowCursor(null);
     setBusy(false);
     voice.setProcessing(false);
   }, [sessionId, snapshotId, voice.setProcessing]);

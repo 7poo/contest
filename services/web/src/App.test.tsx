@@ -69,6 +69,28 @@ it("offers a retry when the profile request fails, then shows the greeting", asy
   expect(fetchMock).toHaveBeenCalledTimes(5);
 });
 
+it("keeps profile, ledger, seed selection, and manual test controls off the main product surface", async () => {
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ session_id: "s1", snapshot_id: "snap1", version: 1, token: "secret" }),
+    })
+    .mockResolvedValueOnce({ ok: true, json: async () => PROFILE_BODY })
+    .mockResolvedValueOnce({ ok: true, json: async () => PLANS_BODY });
+  vi.stubGlobal("fetch", fetchMock);
+  const user = userEvent.setup();
+  render(<App />);
+
+  await user.click(screen.getByRole("button", { name: "Tạo phiên demo" }));
+  await screen.findByText("Chào bạn, mình có thể giúp gì về tài chính hôm nay?");
+
+  expect(screen.queryByRole("heading", { name: /Hồ sơ của bạn|Lịch sử thu chi mô phỏng/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Sửa hồ sơ|Đổi bộ dữ liệu demo|Thử nghiệm trực tiếp|Mô phỏng mua|Thử scenario/ })).toBeNull();
+  expect(screen.queryByText(/seed_version|ledger_transactions|snapshot_id/i)).toBeNull();
+  expect(screen.getAllByText("Dữ liệu demo")).toHaveLength(1);
+});
+
 it("routes a suggestion through /agent/turns and renders only the server text and accepted workspace event", async () => {
   const agentTurnBody = {
     schema_version: 1,
@@ -292,9 +314,106 @@ it("shows an agent-created draft preview and waits for an explicit idempotent co
 
   await user.click(screen.getByRole("button", { name: "Xác nhận lưu kế hoạch" }));
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(7));
+  expect(screen.getByRole("heading", { name: "Kế hoạch đã được lưu" })).toBeTruthy();
+  expect(screen.getByText(/Xác nhận thành công/)).toBeTruthy();
   const [confirmUrl, confirmCall] = fetchMock.mock.calls[4] as [string, RequestInit];
   expect(confirmUrl).toContain("/plans/agent-draft1/confirm");
   expect(confirmCall.headers).toMatchObject({ "Idempotency-Key": storedDraft.idempotencyKey });
+});
+
+it("keeps the confirmation receipt visible while the committed plan refetch is in flight", async () => {
+  const draftResponse = {
+    draft_id: "agent-draft-refetch",
+    status: "pending",
+    base_snapshot_id: "snap1",
+    base_version: 1,
+    preview: {
+      scenario_id: "scenario-refetch",
+      scenario_kind: "purchase",
+      assumptions: { amount_vnd: 25_000_000, payment_type: "cash", purchase_date: "2026-11-28", horizon_date: "2027-11-28" },
+      result: {
+        snapshot_id: "snap1",
+        payment_type: "cash",
+        amount_vnd: 25_000_000,
+        total_cost_vnd: 25_000_000,
+        fees_vnd: 0,
+        minimum_balance_vnd: 10_000_000,
+        reserve_shortfall_vnd: 5_000_000,
+        schedule: [{ date: "2026-11-28", amount_vnd: 25_000_000 }],
+        series: [{ date: "2026-11-28", balance_vnd: 10_000_000, reserve_gap_vnd: -5_000_000 }],
+      },
+      note: "",
+    },
+  };
+  const receipt = {
+    plan_id: "plan-refetch",
+    draft_id: "agent-draft-refetch",
+    status: "committed",
+    version: 2,
+    committed_at: "2026-11-28T00:00:00Z",
+  };
+  let resolveProfileRefresh!: (value: unknown) => void;
+  let resolvePlansRefresh!: (value: unknown) => void;
+  const profileRefreshStarted = new Promise<unknown>((resolve) => {
+    resolveProfileRefresh = resolve;
+  });
+  const plansRefreshStarted = new Promise<unknown>((resolve) => {
+    resolvePlansRefresh = resolve;
+  });
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ session_id: "s1", snapshot_id: "snap1", version: 1, token: "secret" }),
+    })
+    .mockResolvedValueOnce({ ok: true, json: async () => PROFILE_BODY })
+    .mockResolvedValueOnce({ ok: true, json: async () => PLANS_BODY })
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        schema_version: 1,
+        session_id: "s1",
+        turn_id: 1,
+        snapshot_id: "snap1",
+        assistant_text: "Đã chuẩn bị bản nháp.",
+        events: [
+          {
+            schema_version: 1,
+            session_id: "s1",
+            turn_id: 1,
+            tool_call_id: "tool-refetch",
+            snapshot_id: "snap1",
+            type: "ui.draft",
+            payload: draftResponse,
+          },
+        ],
+      }),
+    })
+    .mockResolvedValueOnce({ ok: true, json: async () => receipt })
+    .mockImplementationOnce(() => profileRefreshStarted)
+    .mockImplementationOnce(() => plansRefreshStarted);
+  vi.stubGlobal("fetch", fetchMock);
+  const user = userEvent.setup();
+  render(<App />);
+
+  await user.click(screen.getByRole("button", { name: "Tạo phiên demo" }));
+  await screen.findByText("Chào bạn, mình có thể giúp gì về tài chính hôm nay?");
+  await user.type(screen.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" }), "Tạo bản nháp mua laptop");
+  await user.click(screen.getByRole("button", { name: "Gửi" }));
+  await screen.findByRole("heading", { name: /Xem trước kế hoạch/ });
+
+  await user.click(screen.getByRole("button", { name: "Xác nhận lưu kế hoạch" }));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(7));
+  expect(screen.getByRole("heading", { name: "Kế hoạch đã được lưu" })).toBeTruthy();
+  expect(screen.getByText(/Xác nhận thành công/)).toBeTruthy();
+
+  await act(async () => {
+    resolveProfileRefresh({ ok: true, json: async () => PROFILE_BODY });
+    resolvePlansRefresh({ ok: true, json: async () => PLANS_BODY });
+  });
+  await waitFor(() => expect(screen.getByText("Kế hoạch đã lưu")).toBeTruthy());
+  expect(screen.getByRole("heading", { name: "Kế hoạch đã được lưu" })).toBeTruthy();
+  expect(screen.getByText(/Xác nhận thành công/)).toBeTruthy();
 });
 
 /**

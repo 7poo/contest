@@ -81,7 +81,7 @@ from typing import Literal
 
 from sqlalchemy import Connection, Engine, and_, select
 
-from .db_schema import drafts, plans
+from .db_schema import drafts, idempotency, plans
 
 # --- tunable constants (documented, not magic) ------------------------------
 
@@ -114,17 +114,34 @@ class DraftHistoryEntry:
     plan_id: str | None = None
 
 
+PREFERENCE_VERSION = "confirmed_plan_choices_v1"
+PREFERENCE_SIGNAL_SOURCE = "confirmed_plan_receipts"
+
+
+@dataclass(frozen=True)
+class PriorityPreference:
+    """Versioned preference result with its confirmed-signal explanation."""
+
+    version: str
+    signal_source: Literal["confirmed_plan_receipts"]
+    confirmed_signal_count: int
+    priority_hint: dict[str, float]
+    explanation: str
+    explanations: dict[str, str]
+
+
 def fetch_draft_history(
     engine_or_connection: Engine | Connection, *, session_id: str
 ) -> list[DraftHistoryEntry]:
-    """Read confirmed plan/restore drafts with their persisted plan rows,
+    """Read confirmed plan/restore drafts with their plan rows and receipt,
     oldest commit first. The join follows the existing atomic lifecycle:
     `confirm_plan()` writes the plan, marks the draft committed, and stores
     an idempotency receipt in one transaction. A replay returns the stored
-    receipt and does not create another plan; `draft_id`/`plan_id` therefore
-    identify a confirmation without querying receipt payloads. This is
-    read-only and uses no new table or repository API. Both joined tables
-    are filtered to the requested session."""
+    receipt and does not create another plan. All three persisted lifecycle
+    rows are required so a committed-looking orphan draft or plan is not
+    treated as a confirmed preference signal. This is read-only and uses no
+    new table or repository API. Every join is scoped to the requested
+    session."""
 
     def _run(connection: Connection) -> list[DraftHistoryEntry]:
         rows = connection.execute(
@@ -134,6 +151,8 @@ def fetch_draft_history(
                 drafts.c.status,
                 drafts.c.result_json,
                 plans.c.id.label("plan_id"),
+                plans.c.version.label("plan_version"),
+                idempotency.c.receipt_json,
             )
             .select_from(
                 drafts.join(
@@ -142,11 +161,19 @@ def fetch_draft_history(
                         plans.c.session_id == drafts.c.session_id,
                         plans.c.draft_id == drafts.c.id,
                     ),
+                ).join(
+                    idempotency,
+                    and_(
+                        idempotency.c.session_id == drafts.c.session_id,
+                        idempotency.c.draft_id == drafts.c.id,
+                    ),
                 )
             )
             .where(
                 drafts.c.session_id == session_id,
                 plans.c.session_id == session_id,
+                idempotency.c.session_id == session_id,
+                idempotency.c.draft_id == drafts.c.id,
                 drafts.c.kind.in_(("plan", "restore")),
                 drafts.c.status == "committed",
             )
@@ -155,16 +182,28 @@ def fetch_draft_history(
         # `plans.draft_id` is unique, so the join yields at most one row for
         # each confirmation. In-memory replay records are deduplicated by
         # these IDs in `compute_priority_hint()`.
-        return [
-            DraftHistoryEntry(
-                draft_id=row.draft_id,
-                plan_id=row.plan_id,
-                kind=row.kind,
-                status=row.status,
-                result=row.result_json,
+        history: list[DraftHistoryEntry] = []
+        for row in rows:
+            receipt = row.receipt_json
+            if (
+                not isinstance(receipt, dict)
+                or receipt.get("status") != "committed"
+                or receipt.get("draft_id") != row.draft_id
+                or receipt.get("plan_id") != row.plan_id
+                or type(receipt.get("version")) is not int
+                or receipt["version"] != row.plan_version
+            ):
+                continue
+            history.append(
+                DraftHistoryEntry(
+                    draft_id=row.draft_id,
+                    plan_id=row.plan_id,
+                    kind=row.kind,
+                    status=row.status,
+                    result=row.result_json,
+                )
             )
-            for row in rows
-        ]
+        return history
 
     if isinstance(engine_or_connection, Connection):
         return _run(engine_or_connection)
@@ -229,7 +268,7 @@ def _classify(entry: DraftHistoryEntry) -> _Decision | None:
     return None
 
 
-def compute_priority_hint(history: Sequence[DraftHistoryEntry]) -> dict[str, float]:
+def _compute_priority_hint(history: Sequence[DraftHistoryEntry]) -> dict[str, float]:
     """IL04.2/IL04.3's `priority_hint`. Pure and deterministic: the same
     `history` sequence always produces the same `dict` (no randomness, no
     clock) -- see this module's docstring for the behavioral signal.
@@ -301,3 +340,72 @@ def compute_priority_hint(history: Sequence[DraftHistoryEntry]) -> dict[str, flo
         goal_id: max(-_HINT_CLAMP, min(_HINT_CLAMP, tilt + goal_net.get(goal_id, 0.0)))
         for goal_id in sorted(observed_goal_ids)
     }
+
+
+def compute_priority_preference(
+    history: Sequence[DraftHistoryEntry],
+) -> PriorityPreference:
+    """Build an explainable preference from distinct committed plan receipts.
+
+    This is pure and deterministic. Only recognized entries whose persisted
+    lifecycle is committed contribute. `fetch_draft_history()` additionally
+    requires a matching plan and idempotency receipt in the same session.
+    No transcript, pending draft, expired draft, or free-text field is read.
+    """
+    seen_draft_ids: set[str] = set()
+    seen_plan_ids: set[str] = set()
+    decisions: list[_Decision] = []
+    for entry in history:
+        if entry.status != "committed":
+            continue
+        if entry.draft_id is not None and entry.draft_id in seen_draft_ids:
+            continue
+        if entry.plan_id is not None and entry.plan_id in seen_plan_ids:
+            continue
+        if entry.draft_id is not None:
+            seen_draft_ids.add(entry.draft_id)
+        if entry.plan_id is not None:
+            seen_plan_ids.add(entry.plan_id)
+        decision = _classify(entry)
+        if decision is not None:
+            decisions.append(decision)
+
+    priority_hint = _compute_priority_hint(history)
+    safety_count = sum(decision.style in _SAFETY_STYLES for decision in decisions)
+    spend_count = sum(decision.style in _SPEND_STYLES for decision in decisions)
+    funded_by_goal: dict[str, int] = {}
+    unmet_by_goal: dict[str, int] = {}
+    for decision in decisions:
+        for goal_id in decision.funded_goal_ids:
+            funded_by_goal[goal_id] = funded_by_goal.get(goal_id, 0) + 1
+        for goal_id in decision.unmet_goal_ids:
+            unmet_by_goal[goal_id] = unmet_by_goal.get(goal_id, 0) + 1
+
+    explanations = {
+        goal_id: (
+            f"{funded_by_goal.get(goal_id, 0)} confirmed optimization choice(s) funded this goal; "
+            f"{unmet_by_goal.get(goal_id, 0)} left it unmet. The score also includes "
+            f"{safety_count} confirmed defer/optimization and {spend_count} confirmed "
+            f"cash/installment choice(s). Preference version: {PREFERENCE_VERSION}."
+        )
+        for goal_id in sorted(priority_hint)
+    }
+    explanation = (
+        f"Derived from {len(decisions)} distinct confirmed plan receipt(s): "
+        f"{safety_count} defer/optimization and {spend_count} cash/installment choice(s). "
+        f"Pending, expired, unrecognized, and transcript-only signals are excluded. "
+        f"Preference version: {PREFERENCE_VERSION}."
+    )
+    return PriorityPreference(
+        version=PREFERENCE_VERSION,
+        signal_source=PREFERENCE_SIGNAL_SOURCE,
+        confirmed_signal_count=len(decisions),
+        priority_hint=priority_hint,
+        explanation=explanation,
+        explanations=explanations,
+    )
+
+
+def compute_priority_hint(history: Sequence[DraftHistoryEntry]) -> dict[str, float]:
+    """Backward-compatible optimizer input derived from the versioned result."""
+    return compute_priority_preference(history).priority_hint

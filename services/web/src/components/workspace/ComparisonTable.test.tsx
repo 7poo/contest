@@ -93,6 +93,53 @@ const OPTIMIZER_COMPARISON_PAYLOAD = {
   ],
 };
 
+const PLANNING_FORECAST = {
+  source: "ledger_transactions",
+  source_table: "ledger_transactions",
+  basis: "synthetic",
+  cutoff: "2026-10-31",
+  seed_version: "demo-ledger-v2",
+  model_version: "rolling_median_3m_v1",
+  method: "median_last_3_complete_months",
+  training_months: ["2026-08", "2026-09", "2026-10"],
+};
+
+const PLANNING_COMPARISON_PAYLOAD = {
+  snapshot_id: "snap-1",
+  horizon_date: "2027-10-01",
+  assumptions_note: "Two planning options from the current workflow.",
+  workflow_id: "workflow-1",
+  workflow_revision: 1,
+  options: [
+    {
+      scenario_id: "internal-scenario-a",
+      assumptions: { horizon_date: "2027-10-01", goal_ids: ["goal-1", "goal-2"], forecast: PLANNING_FORECAST },
+      created_at: "2026-11-28T00:00:00Z",
+      result: {
+        feasible: true,
+        reason: null,
+        reserve_vnd: 15_000_000,
+        minimum_balance_vnd: 18_000_000,
+        allocation: { "goal-1": 10_000_000, "goal-2": 1_000_000 },
+        unmet_goals: [],
+      },
+    },
+    {
+      scenario_id: "internal-scenario-b",
+      assumptions: { horizon_date: "2027-10-01", goal_ids: ["goal-1", "goal-2"], forecast: PLANNING_FORECAST },
+      created_at: "2026-11-28T00:00:00Z",
+      result: {
+        feasible: true,
+        reason: null,
+        reserve_vnd: 15_000_000,
+        minimum_balance_vnd: 18_000_000,
+        allocation: { "goal-1": 7_000_000, "goal-2": 4_000_000 },
+        unmet_goals: [],
+      },
+    },
+  ],
+};
+
 describe("F04.4 ui.comparison table", () => {
   it("renders total fees, minimum balance and the reserve-violation warning for a cash vs installment comparison", () => {
     render(<ComparisonTable payload={PURCHASE_COMPARISON_PAYLOAD} />);
@@ -116,6 +163,32 @@ describe("F04.4 ui.comparison table", () => {
     // Optimizer row: fee column not applicable.
     expect(rows[2].textContent).toContain("–");
     expect(rows[2].textContent).toContain("projected cashflow already breaches the reserve floor");
+  });
+
+  it("shows forecast provenance for a planning comparison without exposing internal scenario IDs", () => {
+    render(<ComparisonTable payload={PLANNING_COMPARISON_PAYLOAD} />);
+    const provenance = screen.getByRole("note", { name: "Nguồn dự báo" });
+    expect(provenance.textContent).toContain("Dữ liệu dự báo là tổng hợp");
+    expect(provenance.textContent).toContain("2026-10-31");
+    expect(provenance.textContent).toContain("2026-08, 2026-09, 2026-10");
+    expect(provenance.textContent).toContain("chưa được hiệu chỉnh bằng dữ liệu thực");
+    expect(screen.queryByText("internal-scenario-a", { exact: false })).toBeNull();
+  });
+
+  it("rejects planning comparison provenance outside the typed forecast shape", () => {
+    render(
+      <ComparisonTable
+        payload={{
+          ...PLANNING_COMPARISON_PAYLOAD,
+          options: PLANNING_COMPARISON_PAYLOAD.options.map((option, index) =>
+            index === 0
+              ? { ...option, assumptions: { ...option.assumptions, forecast: { ...PLANNING_FORECAST, basis: "historical" } } }
+              : option,
+          ),
+        }}
+      />,
+    );
+    expect(screen.getByRole("alert").textContent).toContain("không hợp lệ");
   });
 
   it("rejects a payload shape that doesn't match CompareOptionsEventPayload", () => {

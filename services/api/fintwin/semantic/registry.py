@@ -43,13 +43,19 @@ Design choices worth stating explicitly (judgment calls, not given facts
   so this is a correctness choice, not a performance shortcut.
 - **Float arithmetic is confined to `savings_rate`.** It is a ratio, never
   a money amount -- `AGENTS.md`'s "no float arithmetic on money" is about
-  VND, not ratios; `net_cashflow`/`actual_expense` stay pure-integer VND
-  throughout (see `_sum_amount`). `savings_rate` is clamped to `[0, 1]` per
-  its own spec ("as a ratio 0..1") and reported as `0.0` when income is 0
-  for the period (no income to save any fraction of) rather than raising
-  -- a product judgment call, not a mathematical necessity, worth a second
-  opinion if a future session disagrees. Ledger transactions are already
-  dated facts and are summed directly in the requested inclusive window.
+  VND, not ratios; `net_cashflow`/`actual_expense`/`cash_outflow` stay
+  pure-integer VND throughout. Metric `v1` preserves the legacy savings-rate
+  clamp `[0, 1]` and returns `0.0` when income is zero. Metric `v2` reports
+  `(income - expense) / income`, permits a negative result, and returns
+  `None` for a zero denominator; comparisons then return a null delta if
+  either side is undefined. Ledger transactions are already dated facts
+  and are summed directly in the requested inclusive window.
+- **Grouping is intentionally narrow.** `group_by` applies only to
+  `actual_expense` on the authenticated ledger source, accepts `date` or
+  `category`, and cannot be combined with `compare`. The returned integer
+  VND groups use the same expense/refund predicates as the scalar metric,
+  so their sum equals `value`, including an empty period or a negative net
+  group after refunds.
 - **`actual_expense` (source="ledger") filters by canonical `transaction_type`,
   not plain `direction`.** A `direction="expense"` row is not automatically
   consumption expense -- `internal_transfer` (either direction),
@@ -61,8 +67,11 @@ Design choices worth stating explicitly (judgment calls, not given facts
   `docs/architecture-intelligence-layers.md`'s metric table and
   `_matching_ledger_rows_by_type()` below). The netting is not floored at
   0 -- a period/category where refunds exceed matching expense can report a
-  negative `actual_expense`; this was a judgment call, flagged rather than
-  silently resolved (see HANDOFF.md).
+  negative `actual_expense`; a committed `ledger_bill_splits` sidecar is the
+  narrow exception for an ordinary expense row and subtracts its
+  `receivable_vnd` exactly once, leaving the payer's share. This changes
+  personal consumption only; `cash_outflow` still uses the full source
+  amount. The refund netting is not floored at 0 (see HANDOFF.md).
 - **`session_id` is trusted as already authenticated by the caller** --
   the same convention `repository.py`'s functions already use (they take
   `session_id` from `app.py`'s `current_session()` and never re-derive it).
@@ -81,7 +90,7 @@ from typing import Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, and_, select
 from sqlalchemy.engine import Connection
 
 from ..db_schema import (
@@ -89,6 +98,7 @@ from ..db_schema import (
     cashflow_items,
     demo_datasets,
     financial_snapshots,
+    ledger_bill_splits,
     ledger_extended_transaction_semantics,
     ledger_transaction_semantics,
     ledger_transactions,
@@ -199,6 +209,7 @@ class _MetricRequestShape(BaseModel):
     period: str
     compare: str | None = None
     source: Literal["planned", "ledger"] = "planned"
+    metric_version: Literal["v1", "v2"] = "v1"
     group_by: Literal["date", "category"] | None = None
 
 
@@ -243,6 +254,7 @@ def _validate_request(
     period: str,
     compare: str | None,
     source: Literal["planned", "ledger"],
+    metric_version: Literal["v1", "v2"],
     group_by: Literal["date", "category"] | None,
 ) -> MetricDefinition:
     """Domain-specific checks beyond plain shape/type: metric membership,
@@ -310,8 +322,9 @@ class MetricResult:
     session_id: str
     snapshot_id: str
     metric: str
-    value: int | float
+    value: int | float | None
     unit: Literal["vnd", "ratio"]
+    metric_version: Literal["v1", "v2"]
     period: str
     period_start: str
     period_end: str
@@ -339,7 +352,8 @@ def _compute(
     category: str | None,
     period_start: date,
     period_end: date,
-) -> int | float:
+    metric_version: Literal["v1", "v2"],
+) -> int | float | None:
     if definition.name == "net_cashflow":
         income = _sum_amount(
             rows, kind="income", period_start=period_start, period_end=period_end, category=None
@@ -352,6 +366,10 @@ def _compute(
         return _sum_amount(
             rows, kind="expense", period_start=period_start, period_end=period_end, category=category
         )
+    if definition.name == "cash_outflow":
+        return _sum_amount(
+            rows, kind="expense", period_start=period_start, period_end=period_end, category=None
+        )
     if definition.name == "savings_rate":
         income = _sum_amount(
             rows, kind="income", period_start=period_start, period_end=period_end, category=None
@@ -360,8 +378,9 @@ def _compute(
             rows, kind="expense", period_start=period_start, period_end=period_end, category=None
         )
         if income == 0:
-            return 0.0
-        return max(0.0, min(1.0, 1 - (expense / income)))
+            return 0.0 if metric_version == "v1" else None
+        rate = (income - expense) / income
+        return max(0.0, min(1.0, rate)) if metric_version == "v1" else rate
     raise UnknownMetricError(f"unknown metric {definition.name!r}")  # unreachable: _METRICS-sourced
 
 
@@ -478,7 +497,7 @@ def _ledger_actual_expense_total(
     period_end: date,
 ) -> int:
     expense_total = sum(
-        int(row.amount_vnd)
+        int(row.amount_vnd) - int(getattr(row, "bill_receivable_vnd", None) or 0)
         for row in _matching_ledger_rows_by_type(
             rows,
             transaction_type="expense",
@@ -507,7 +526,8 @@ def _compute_ledger(
     category: str | None,
     period_start: date,
     period_end: date,
-) -> int | float:
+    metric_version: Literal["v1", "v2"],
+) -> int | float | None:
     if definition.name == "net_cashflow":
         return sum(
             int(row.amount_vnd) if row.direction == "income" else -int(row.amount_vnd)
@@ -524,6 +544,16 @@ def _compute_ledger(
             category=category,
             period_start=period_start,
             period_end=period_end,
+        )
+    if definition.name == "cash_outflow":
+        # Gross external outflow includes debt principal and paid-on-behalf;
+        # a refund is incoming cash and does not rewrite gross outflow.
+        return sum(
+            int(row.amount_vnd)
+            for row in rows
+            if row.direction == "expense"
+            and row.transaction_type != "internal_transfer"
+            and period_start <= row.transaction_date <= period_end
         )
     if definition.name == "savings_rate":
         income = sum(
@@ -544,8 +574,9 @@ def _compute_ledger(
             period_end=period_end,
         )
         if income == 0:
-            return 0.0
-        return max(0.0, min(1.0, 1 - (expense / income)))
+            return 0.0 if metric_version == "v1" else None
+        rate = (income - expense) / income
+        return max(0.0, min(1.0, rate)) if metric_version == "v1" else rate
     raise UnknownMetricError(f"unknown metric {definition.name!r}")  # unreachable: _METRICS-sourced
 
 
@@ -578,7 +609,10 @@ def _group_ledger_expenses(
     )
     for row in expense_rows:
         key = row.transaction_date.isoformat() if group_by == "date" else row.category
-        totals[key] = totals.get(key, 0) + int(row.amount_vnd)
+        payer_share_vnd = int(row.amount_vnd) - int(
+            getattr(row, "bill_receivable_vnd", None) or 0
+        )
+        totals[key] = totals.get(key, 0) + payer_share_vnd
     refund_rows = _matching_ledger_rows_by_type(
         rows,
         transaction_type="refund",
@@ -601,6 +635,7 @@ def query_metric(
     compare: str | None = None,
     *,
     source: Literal["planned", "ledger"] = "planned",
+    metric_version: Literal["v1", "v2"] = "v1",
     group_by: Literal["date", "category"] | None = None,
 ) -> MetricResult:
     """The L3 registry's one public entry point (IL01.2).
@@ -632,6 +667,7 @@ def query_metric(
             period=period,
             compare=compare,
             source=source,
+            metric_version=metric_version,
             group_by=group_by,
         )
     except ValidationError as exc:
@@ -643,6 +679,7 @@ def query_metric(
         shape.period,
         shape.compare,
         shape.source,
+        shape.metric_version,
         shape.group_by,
     )
 
@@ -673,6 +710,7 @@ def query_metric(
                     ledger_transactions.c.transaction_date,
                     ledger_transactions.c.category,
                     canonical_transaction_type_expression().label("transaction_type"),
+                    ledger_bill_splits.c.receivable_vnd.label("bill_receivable_vnd"),
                 )
                 .select_from(
                     ledger_transactions.outerjoin(
@@ -682,6 +720,13 @@ def query_metric(
                         ledger_extended_transaction_semantics,
                         ledger_extended_transaction_semantics.c.transaction_id
                         == ledger_transactions.c.id,
+                    ).outerjoin(
+                        ledger_bill_splits,
+                        and_(
+                            ledger_bill_splits.c.session_id == ledger_transactions.c.session_id,
+                            ledger_bill_splits.c.dataset_id == ledger_transactions.c.dataset_id,
+                            ledger_bill_splits.c.source_row_key == ledger_transactions.c.row_key,
+                        ),
                     )
                 )
                 .where(
@@ -708,16 +753,22 @@ def query_metric(
                 category=category,
                 period_start=period_start,
                 period_end=period_end,
+                metric_version=shape.metric_version,
             )
 
         compare_period = compare_value = delta = None
         if shape.compare is not None:
             cmp_start, cmp_end = _resolve_period(shape.compare, as_of)
             compare_value = compute(
-                definition, rows, category=category, period_start=cmp_start, period_end=cmp_end
+                definition,
+                rows,
+                category=category,
+                period_start=cmp_start,
+                period_end=cmp_end,
+                metric_version=shape.metric_version,
             )
             compare_period = shape.compare
-            delta = value - compare_value
+            delta = value - compare_value if value is not None and compare_value is not None else None
 
         return MetricResult(
             session_id=session_id,
@@ -725,6 +776,7 @@ def query_metric(
             metric=definition.name,
             value=value,
             unit=definition.unit,
+            metric_version=shape.metric_version,
             period=shape.period,
             period_start=period_start.isoformat(),
             period_end=period_end.isoformat(),

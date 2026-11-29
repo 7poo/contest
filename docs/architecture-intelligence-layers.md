@@ -8,13 +8,13 @@ Theo dõi mốc triển khai ở [checklist Intelligence](release-plan-intellige
 
 | # | Tầng | Vai trò | Trạng thái | Ở đâu trong repo |
 | --- | --- | --- | --- | --- |
-| L1 | Data Ingestion & Integration | Chuẩn hóa đầu vào và giữ provenance | **Seed tái lập theo phiên.** Bốn profile classic có 365 ngày lịch sử và 3–5 giao dịch/ngày. Template bất biến chuẩn bị trước là bước tiếp theo. | `seed.py`, `db_schema.py` |
-| L2 | Financial Data Platform | Quản lý trạng thái nghiệp vụ và analytical model | **Mock ledger classic và expanded.** Phiên expanded có tài khoản, cặp chuyển, hoàn tiền và phải thu. Mart hiện dùng CTE. | `db_schema.py`, migrations `0002`–`0005`, `seed.py`, `ledger.py` |
-| L3 | Financial Semantic Layer | Entity, dimension, measure và metric có định nghĩa nghiệp vụ dùng chung | **Ba metric, hai nguồn.** Chi tiêu ledger hỗ trợ tổng hợp theo ngày hoặc danh mục. | `semantic/registry.py`, `semantic/metrics.yaml`, `app.py` (IL01) |
-| L4 | Predictive Intelligence | Baseline forecast và kiểm định theo thời gian | Trung vị tháng với walk-forward. Đối chứng Last Value theo tháng và Seasonal Naive theo ngày. Forecast artifact có phiên bản và kiểm định trên dữ liệu thật là các bước mở. | `forecasting.py`, `ledger_forecast.py`, `semantic/daily_baselines.py` |
-| L5 | Financial Profile & Preferences | Hồ sơ có nguồn và ưu tiên đã xác nhận | **Hint theo plan đã xác nhận.** Reader nối draft committed với plan đã lưu trong cùng session. Hồ sơ xây từ nhiều nguồn và hỏi bổ sung trong hội thoại là phần tiếp theo. | `personalization.py`, `optimizer.py`, `app.py` (IL04) |
+| L1 | Data Ingestion & Integration | Chuẩn hóa đầu vào và giữ provenance | **Seed tái lập theo phiên.** Bốn profile classic có 365 ngày lịch sử và 3–5 giao dịch/ngày; CSV/OCR không nằm trong demo. Chưa có bảng template dùng chung. | `seed.py`, `db_schema.py` |
+| L2 | Financial Data Platform | Quản lý trạng thái nghiệp vụ và analytical model | **Mock ledger classic/expanded.** Phiên expanded có tài khoản, cặp chuyển, hoàn tiền, phải thu và bill sidecar. CTE mart vẫn là logic đọc; PostgreSQL có DWH vật lý. Workflow state và bill draft/confirm lần lượt ở 0007/0008. | `db_schema.py`, migrations `0002`–`0008`, `seed.py`, `ledger.py`, `agent/workflows.py` |
+| L3 | Financial Semantic Layer | Entity, dimension, measure và metric có định nghĩa nghiệp vụ dùng chung | **Bốn metric, hai nguồn, hai version savings rate.** Chi tiêu ledger hỗ trợ tổng hợp theo ngày hoặc danh mục; bill sidecar làm giảm actual expense nhưng không giảm gross cash outflow. | `semantic/registry.py`, `semantic/metrics.yaml`, `app.py` (IL01) |
+| L4 | Predictive Intelligence | Baseline forecast và kiểm định theo thời gian | Trung vị tháng với walk-forward/holdout, artifact có cutoff/basis/seed/model provenance. Feature pipeline, cache và model ML vẫn mở. | `forecasting.py`, `ledger_forecast.py`, `semantic/daily_baselines.py` |
+| L5 | Financial Profile & Preferences | Hồ sơ có nguồn và ưu tiên đã xác nhận | **Preference versioned từ plan receipts.** Reader chỉ nhận committed draft+plan+receipt cùng session; explicit preference controls/UI chưa có. | `personalization.py`, `optimizer.py`, `app.py` (IL04) |
 | L6 | Financial Decision Intelligence | Mô phỏng, tối ưu và kiểm tra reserve | Lõi VND nguyên, optimizer LP hai pha và kiểm stress synthetic. Tạo draft tối ưu phải kiểm lại phân bổ trên planned và stress. | `finance.py`, `optimizer.py`, `forecast_risk.py`, `app.py` |
-| L7 | Agent & Workflow Orchestration | Hội thoại nhiều lượt theo nhiệm vụ | Text gateway, tool đọc nội bộ và mic → text fallback đã qua Chromium. Workflow nhiều lượt và voice là các bước tích hợp tiếp theo. | `agent/`, `app.py`, `services/web/` |
+| L7 | Agent & Workflow Orchestration | Hội thoại nhiều lượt theo nhiệm vụ | Text planning workflow đã có revision/CAS, stale guard và browser E2E tới receipt/reload. Tool read dùng bearer; mic hiện fallback text. Voice/provider/HTTPS vẫn mở. | `agent/`, `app.py`, `events.py`, `services/web/` |
 
 Các tầng là trách nhiệm logic cùng chạy trong backend API. L3 và L4 đọc trạng thái L2. L5 đưa hint vào L6. L6 dùng planned và stress để kiểm tra quyết định. L7 gọi tool đã được xác thực và nhận kết quả để giải thích hoặc hiển thị.
 
@@ -80,6 +80,10 @@ L2 giữ ba trạng thái riêng. Actual synthetic nằm trong `ledger_transacti
 
 `semantic/transaction_mart.py` tạo mart logic trong câu truy vấn bằng SQLAlchemy CTE. `fact_transaction` giữ một dòng mỗi giao dịch nguồn theo session, gồm ID, ngày, category, dataset, chiều, loại nghiệp vụ, số tiền và dòng tiền theo dấu. `dim_date`, `dim_category`, `dim_profile` nối theo ngày, category và dataset key. Profile dimension mang archetype, basis và seed version. Ledger nguồn vẫn giữ vai trò đối soát.
 
+PostgreSQL migration `0006_dwh_star_schema` materializes the same logical grain as `dwh.fact_transaction`: **one cash-movement leg from `ledger_transactions`**. An internal transfer therefore has two fact rows (one outgoing and one incoming), and `cash_movement_vnd` is gross direction-signed cash, not personal `actual_expense`. `dwh.refresh()` rebuilds all sessions manually; it resets surrogate dataset/account keys, so every consumer must filter `dwh.dim_dataset.session_id` and must not persist those surrogate keys as business IDs. The date dimension stores calendar `year` and `iso_week` but no `iso_year`; do not group ISO weeks by calendar year at the year boundary.
+
+Migration `0008_structured_bill_split` keeps bill allocations in a one-row-per-committed-source sidecar (`ledger_bill_splits`) with nested participant/item JSON. It must not fan out that JSON into `fact_transaction`. For semantic personal expense, join the sidecar one-to-one and subtract `receivable_vnd` from the source expense; gross `cash_outflow` remains the original source amount. The database checks the sidecar scalar reconciliation, while source-total and allocation JSON reconciliation remain service-level invariants enforced by the typed route/tests.
+
 Để tránh trộn hạt dữ liệu, mỗi mart/fact cần có grain riêng:
 
 | Fact mục tiêu | Grain đề xuất | Measures / quy tắc |
@@ -95,7 +99,7 @@ Mart logic dùng khóa tự nhiên từ nguồn hiện có. Mở rộng `dim_tra
 
 ## 4. L3 — Financial Semantic Layer (module nội bộ đã có)
 
-`POST /tools/query-metric` dùng `semantic/registry.py` và `semantic/metrics.yaml`. Nguồn planned đọc cashflow khai báo, với category khớp nhãn. Nguồn ledger đọc giao dịch synthetic theo session, với category chuẩn hóa. Ba metric hiện hành là `net_cashflow`, `actual_expense` và `savings_rate`. Chi tiêu ledger hỗ trợ `group_by` theo ngày hoặc category. Các nhóm và kết quả scalar dùng chung bộ lọc ngày, hướng và category.
+`POST /tools/query-metric` dùng `semantic/registry.py` và `semantic/metrics.yaml`. Nguồn planned đọc cashflow khai báo, với category khớp nhãn. Nguồn ledger đọc giao dịch synthetic theo session, với category chuẩn hóa. Bốn metric hiện hành là `net_cashflow`, `actual_expense`, `cash_outflow` và `savings_rate`. Chi tiêu ledger hỗ trợ `group_by` theo ngày hoặc category. Khi source có bill allocation sidecar, `actual_expense` giữ payer share bằng cách trừ `receivable_vnd` một lần; `cash_outflow` vẫn giữ gross cash movement. Các nhóm và kết quả scalar dùng chung bộ lọc ngày, hướng và category.
 
 Ý tưởng gốc: định nghĩa sẵn entity/dimension/measure/metric, cho phép "truy vấn theo ngữ nghĩa" thay vì để model tự viết SQL — tương tự cách tiếp cận của dbt MetricFlow.
 
@@ -111,7 +115,7 @@ Mart logic dùng khóa tự nhiên từ nguồn hiện có. Mở rộng `dim_tra
 | Metric | Hiện trạng trong repo | Định nghĩa cần khóa trước khi mở rộng |
 | --- | --- | --- |
 | `net_cashflow` | Đang có; tổng thu trừ chi theo source và period | Phân biệt net cash movement với net income/expense; nêu rõ account/profile scope và transfer treatment. |
-| `actual_expense` | Nguồn ledger tính chi tiêu tiêu dùng trừ hoàn tiền theo kỳ ghi nhận. Chuyển, trả gốc, chi hộ và thu hồi phải thu không tính vào chi tiêu. | Contract theo phiên bản metric nằm trong kế hoạch L3.3. |
+| `actual_expense` | Nguồn ledger tính chi tiêu tiêu dùng trừ hoàn tiền theo kỳ ghi nhận. Chuyển, trả gốc, chi hộ và thu hồi phải thu không tính vào chi tiêu. Với source có `ledger_bill_splits`, trừ phần `receivable_vnd` một lần để giữ payer share; không đổi `cash_outflow`. | Contract theo phiên bản metric nằm trong kế hoạch L3.3 và bill sidecar tại `docs/api-contract.md`. |
 | `savings_rate` | Đang có; mẫu số 0 hiện trả 0, clamp 0..1 | PDF đề xuất `(income - expense) / income`, null khi mẫu số 0; cần chốt thêm có cho phép tỷ lệ âm trước khi đổi contract. |
 | `total_income` | Chưa có metric riêng | Chốt category/type được tính là income và source planned hay actual. |
 | `cash_inflow` / `cash_outflow` | Có trong tổng hợp tháng của `/ledger/history` expanded. | Catalog `query-metric` và version cho các metric mới nằm ở kế hoạch L3.3. |
@@ -177,7 +181,7 @@ Tool mua hàng và tool tối ưu dùng cùng snapshot khi so sánh. Optimizer p
 
 ## 8. L7 — Agent & Interaction (text-only, realtime còn là mục tiêu)
 
-Text gateway hiện hỗ trợ summary, purchase, plan draft và hỏi tổng chi tiêu lịch sử. Backend xác thực bearer và kiểm tra snapshot trước khi gọi tool. Registry đọc nội bộ có hồ sơ tóm tắt, metric và forecast synthetic có provenance. Context cho provider sau này lấy kết quả gọn từ các tool này và giữ ledger đầy đủ ở backend.
+Text gateway hiện hỗ trợ summary, purchase, plan draft, hỏi tổng chi tiêu lịch sử và planning nhiều lượt. Planning state giữ goal/date/forecast/scenario/draft theo session trong `agent_workflows`; revision/CAS và snapshot guard làm preview cũ trả 409. Backend xác thực bearer và kiểm tra snapshot trước khi gọi tool. Registry đọc nội bộ có hồ sơ tóm tắt, metric và forecast synthetic có provenance. Context cho provider sau này lấy kết quả gọn từ các tool này và giữ ledger đầy đủ ở backend.
 
 Capability registry trong PDF là **đề xuất**, không phải danh sách đã nối: đọc profile/state, query metric, forecast, preferences, simulation/optimization/risk và create draft. Phân quyền mục tiêu là read/compute/draft; commit chỉ qua xác nhận UI và transaction server. Không tạo `confirm` tool cho model. Mọi event workspace phải gắn session/turn/snapshot/request version và chỉ render component allowlist; voice interruption không tự hủy một tool đã chạy.
 

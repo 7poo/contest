@@ -71,8 +71,23 @@ def test_ledger_forecast_requires_bearer_and_reports_chronological_holdout(tmp_p
     )
     assert response.status_code == 200
     result = response.json()
+    history = api.get("/ledger/history", headers=_auth(first)).json()
     assert result["basis"] == "synthetic"
     assert result["forecast_month"] == "2026-11"
+    artifact = result["artifact"]
+    assert artifact["source"] == "ledger"
+    assert artifact["source_table"] == "ledger_transactions"
+    assert artifact["basis"] == "synthetic"
+    assert artifact["seed_version"] == history["dataset"]["seed_version"]
+    assert artifact["model_version"] == "rolling_median_3m_v1"
+    assert artifact["cutoff"] == "2026-10-31"
+    assert artifact["horizon_start"] == "2026-11-01"
+    assert artifact["horizon_end"] == "2026-11-30"
+    assert artifact["coverage_start"] == "2025-11-01"
+    assert artifact["coverage_end"] == "2026-10-31"
+    assert artifact["training_months"] == ["2026-08", "2026-09", "2026-10"]
+    assert artifact["backtest_fold_count"] == 9
+    assert artifact["holdout"]["fold_count"] == 3
     assert result["predicted_net_vnd"] == (
         result["predicted_income_vnd"] - result["predicted_expense_vnd"]
     )

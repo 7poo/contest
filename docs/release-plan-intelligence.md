@@ -24,11 +24,12 @@ Checklist này theo dõi các năng lực kỹ thuật của v1.1. Phạm vi dem
 
 ### Mốc tích hợp cho demo hoạch định
 
-- [ ] Chuẩn bị template synthetic theo seed version. Hai phiên dùng chung template và ghi trạng thái riêng. Đối chiếu số sau khi một phiên commit và phiên kia vẫn dùng dữ liệu của mình.
-- [ ] Nối một hội thoại planning nhiều lượt qua text. Agent đọc hồ sơ, hỏi dữ kiện còn thiếu, nhận mục tiêu và ràng buộc, rồi giữ trạng thái nhiệm vụ theo revision.
-- [ ] Tính và so hai phương án cùng snapshot/kỳ. Ghi provenance của forecast, kiểm reserve và các giới hạn cứng. Khi người dùng đổi điều kiện, tính lại và từ chối preview đã cũ.
-- [ ] Chạy từ preview đến click xác nhận, replay cùng receipt và reload còn plan. Giữ trạng thái demo rõ trên workspace.
-- [ ] Nối cùng workflow qua voice khi có adapter đã kiểm thử. Nghiệm thu chia bill với dữ liệu có cấu trúc và phải thu trong một luồng riêng.
+- [x] Dùng seed synthetic deterministic theo seed version. Bốn profile/session có dataset riêng nhưng cùng facts seed; test đối chiếu 12 tháng, 3–5 giao dịch/ngày, opening + thu − chi = snapshot và session isolation. Chưa có bảng template dùng chung; đây không phải blocker cho demo local.
+- [x] Nối một hội thoại planning nhiều lượt qua text. Agent đọc profile/ledger bằng typed tools, hỏi dữ kiện còn thiếu, nhận mục tiêu và ràng buộc, rồi giữ state theo workflow revision/CAS trong DB.
+- [x] Tính và so hai phương án cùng snapshot/kỳ. Forecast artifact mang cutoff/basis/seed/model provenance, stress/reserve được kiểm; đổi điều kiện tạo revision mới và preview/option cũ trả 409.
+- [x] Chạy từ preview đến click xác nhận, replay cùng receipt và reload còn plan. Playwright Chromium happy + stale/failure chạy qua FastAPI/Vite thật; UI chỉ hiện conversation/result/draft/confirm/receipt/history.
+- [ ] Nối planning workflow qua voice khi có adapter đã kiểm thử; cần provider credential, HTTPS và đánh giá tiếng Việt.
+- [ ] Nối workspace bill flow cho structured input → preview → UI confirm → receipt; API/backend slice hiện có được theo dõi riêng ở L6.2.
 
 ### Checklist năng lực kỹ thuật
 
@@ -39,14 +40,15 @@ Mỗi dòng có một đầu ra có thể review riêng. Tick sau khi code đã 
 - [x] **L2.2 — Chuyển nội bộ, hoàn tiền và phải thu.** Phiên `ledger_variant=expanded` có cặp chuyển cùng mã, hai tài khoản, hoàn tiền gắn khoản chi gốc và khoản phải thu có các lần thu hồi. Khóa scope ngăn liên kết khác dataset hoặc phiên. Đã kiểm tra phải thu thu một phần, thu đủ, từ chối thu vượt và đọc SQLite trước migration.
 - [x] **L3.1 — Tổng hợp theo nhóm.** `actual_expense` từ ledger hỗ trợ `group_by=date|category`. Kiểm tra HTTP đối chiếu tổng nhóm với nguồn, session scope, kỳ rỗng và nhóm ngoài allowlist.
 - [x] **L3.2 — Mart phân tích logic.** `build_transaction_mart()` tạo fact và dimensions ngày/category/profile theo session. Kiểm tra một dòng mỗi giao dịch, không orphan hoặc nhân bản khi join, tổng thu/chi khớp ledger và đọc được phiên cũ.
-- [ ] **L3.3 — Metric có phiên bản.** Chốt danh mục và quy tắc chia cho 0 trước khi đổi API cho savings rate và các metric mới.
+- [x] **L3.3 — Metric có phiên bản.** `/tools/query-metric` nhận/trả `metric_version` (`v1` mặc định, `v2` có tỷ lệ âm và null khi thu bằng 0), thêm `cash_outflow` và hợp đồng group-by chỉ cho ledger `actual_expense`. V1 giữ công thức cũ. Route tests kiểm tra null serialization và shape group; `tests/test_semantic_ledger.py` đối chiếu VND nguyên, refunds và các loại giao dịch expanded.
 - [x] **L4.1 — Baseline đối chứng.** `evaluate_ledger_baselines()` so Last Value và Rolling Median trên cùng các kỳ walk-forward, báo MAE/WAPE và skill, gồm ba kỳ holdout. Kiểm tra fold, mẫu số 0, sai số chưa làm tròn và API hiện có trong lượt 9 tests đạt.
 - [x] **L4.2a — Đối chứng chuỗi ngày.** `evaluate_daily_expense_baselines()` so Last Value và Seasonal Naive 7 ngày bằng MAE/WAPE trên 28 ngày holdout, giữ ngày chi bằng 0 và ghi cutoff cùng seed version.
-- [ ] **L4.2b — Forecast artifact.** Dùng kết quả đối chứng để quyết định có thử Ridge hay không. Artifact kèm cutoff, version và nguồn dữ liệu.
+- [x] **L4.2b — Forecast artifact.** `/tools/forecast-ledger` trả artifact có source/table, dataset/snapshot, synthetic basis, seed/model version, cutoff trước horizon, horizon/coverage, training months và số fold/holdout MAE. Backtest chỉ dùng tháng trước target; `test_partial_current_and_future_transactions_do_not_change_forecast` xác nhận dòng hiện tại/tương lai không đổi forecast. Ridge chưa được thêm: 12 synthetic months/profile không đủ bằng chứng để chọn model mới.
 - [x] **L5.1 — Tín hiệu đã xác nhận.** Pending/expired trung lập, cold start giữ hành vi mặc định, replay tính một lần và mỗi phiên dùng lịch sử riêng. Optimizer giữ nguyên mức ưu tiên đã khai báo trong pha mục tiêu hạn cứng.
-- [ ] **L5.2 — Ưu tiên do người dùng đặt.** Preference có giải thích, phiên bản và tín hiệu xác nhận, không nới các ràng buộc cứng.
+- [x] **L5.2 — Preference có giải thích.** `/tools/optimize-goals` dùng preference v1 từ committed plan receipts, trả và lưu version/source/count/hint/explanation trong scenario assumptions. Replay không nhân đôi; pending, expired, profile draft và receipt không khớp bị loại; hard-deadline phase và risk gate giữ nguyên. Explicit preference controls/UI là khả năng mở rộng riêng.
 - [x] **L6.1a — Kiểm tra rủi ro theo tháng.** `compare_monthly_forecast_risk()` so planned với stress của tháng tương lai trọn vẹn, lấy reserve từ cùng snapshot. Đã kiểm tra recurrence ngoài tháng, VND nguyên và từ chối tháng đã bắt đầu.
 - [x] **L6.1b — Nối optimizer và draft.** `/tools/optimize-goals` có stress theo tháng tùy chọn. `/plans/drafts` bắt buộc stress trước khi lưu draft của mọi scenario tối ưu. Backend kiểm lại phân bổ VND nguyên trên planned và stress, kiểm lại snapshot/version trước khi lưu và yêu cầu UI confirm để commit. Thiếu forecast hoặc horizon chưa hết tháng trả 422, vi phạm reserve trả 409. Stress dùng ước lượng tháng điển hình synthetic.
+- [x] **L6.2 — Structured bill split backend.** `/bills/drafts` nhận item/participant ownership có cấu trúc, chia mỗi item bằng `divmod` VND nguyên và yêu cầu exact match với existing ordinary expense trong expanded ledger. `/bills/drafts/{id}/confirm` ghi `ledger_bill_splits` + `ledger_receivables` trong transaction idempotent, giữ nguyên source cash movement; metric actual expense giữ payer share còn cash outflow không tăng lần hai. `tests/test_bill_splitting.py` — 3 passed: fixture 900k/4 + 300k/3, integer remainder, scope/stale/source conflict, replay, unchanged transaction count/outflow, actual expense and partial/full collection. OCR, product UI and external payment-request sending are not in this slice.
 - [x] **L7.1a — Registry tool đọc ở backend.** Profile, metric và forecast dùng schema cố định và context đã xác thực. Test từ chối ID từ tool args, snapshot cũ và tool ghi.
 - [x] **L7.1b — Hội thoại hỏi chi tiêu.** Text gateway lấy số từ tool metric của phiên và ghi nguồn synthetic. Đã smoke qua web proxy với tháng 10/2026, tổng nhóm và câu trả lời đều khớp 18.000.000 VND trên profile standard.
 - [ ] **L7.2 — Realtime và nghiệm thu tích hợp.** Nối provider sau khi có cấu hình, đo tiếng Việt và ngắt lời, kiểm tra event cũ, xác nhận UI và lưu plan trên HTTPS.
@@ -89,13 +91,13 @@ Kịch bản nghiệm thu xuyên tầng
 
 **Tiến độ đã review: HOÀN TẤT ở mức module nội bộ.**
 
-Phạm vi hiện tại gồm ba metric, hai source planned/ledger, validate, SQL tham số hóa và nhóm theo ngày/danh mục cho chi tiêu ledger. Mở rộng catalog và loại nghiệp vụ ngoài thu/chi cơ bản nằm trong checklist v1.1.
+Phạm vi hiện tại gồm bốn metric (`net_cashflow`, `actual_expense`, `cash_outflow`, `savings_rate`), hai source planned/ledger, hai version savings rate, validate, SQL tham số hóa và nhóm ledger theo ngày/category cho chi tiêu. Mở rộng group-by sang loại giao dịch/hồ sơ nằm ngoài contract hiện tại.
 
 - [x] IL01.1–IL01.4: ba metric YAML, registry SQLAlchemy tham số hoá, validate filter/period và đối chiếu tay trên fixture.
 - [x] Bằng chứng: `tests/test_semantic.py` — 16 passed; full suite tại lần review IL01 — 76 passed/7 skipped; Ruff sạch.
 - [x] Route `POST /tools/query-metric` đã nối vào `app.py`; `tests/test_api.py` có case route-level. Provider-backed tool registry chưa gọi route này; local deterministic text route chưa có metric intent/tool.
-- [x] IL01 ledger extension: `source="ledger"` đọc metric từ `ledger_transactions` theo session và category chuẩn hóa, có `basis`/`seed_version`; `source="planned"` mặc định giữ kết quả cũ. `tests/test_semantic_ledger.py` đối chiếu bốn profile, category/compare/isolation; route test trong `tests/test_ledger_tool_routes.py`.
-- [ ] Mở rộng metric version và quy tắc mẫu số 0 của `savings_rate`. Thêm nhóm theo loại giao dịch hoặc hồ sơ khi semantics và quyền truy cập được chốt.
+- [x] IL01 ledger extension: `source="ledger"` đọc metric từ `ledger_transactions` theo session và category chuẩn hóa, có `basis`/`seed_version`; `source="planned"` mặc định giữ kết quả cũ. `tests/test_semantic_ledger.py` đối chiếu profile, category/compare/isolation; public route tests trong `tests/test_api.py` và `tests/test_grouped_ledger_metrics.py`.
+- [x] L3.3: metric version v1/v2, zero-denominator/null comparison, `cash_outflow`, và group-by ledger `actual_expense` đã được nối tới HTTP contract. Group-by theo loại giao dịch hoặc hồ sơ vẫn chưa mở.
 
 **Phụ thuộc:** B03/B04 (schema + repository đã có). **File dự kiến:** `services/api/fintwin/semantic/metrics.yaml`, `services/api/fintwin/semantic/registry.py`, `tests/test_semantic.py`.
 
@@ -111,7 +113,7 @@ Phạm vi hiện tại gồm ba metric, hai source planned/ledger, validate, SQL
 **Tiến độ: MỘT PHẦN — baseline trên lịch sử giả đã có, chưa phải model cho dữ liệu thật.**
 
 - [x] IL02.2 phần prototype: `forecast_cashflow(snapshot, horizon_date)` trả median từ `finance.cashflow()` cùng p10/p90 tổng hợp; `basis` luôn là `synthetic`.
-- [x] IL02 baseline ledger: `forecast_ledger()` dự báo thu/chi tháng kế từ trung vị 3 tháng hoàn chỉnh, 9 fold walk-forward và 3 fold cuối là holdout; có MAE VND và evidence từng fold. Route `/tools/forecast-ledger` chỉ đọc và ghi `basis="synthetic"`/`seed_version`.
+- [x] IL02 baseline ledger: `forecast_ledger()` dự báo thu/chi tháng kế từ trung vị 3 tháng hoàn chỉnh, 9 fold walk-forward và 3 fold cuối là holdout; có MAE VND và evidence từng fold. Route `/tools/forecast-ledger` chỉ đọc. Artifact mang source/table, dataset/snapshot, basis/seed/model version, cutoff, horizon/coverage, training months và holdout evidence.
 - [x] IL02.1 phần đối chứng tháng gồm Last Value và Rolling Median trên cùng folds.
 - [x] IL02.1 phần đối chứng ngày đã chạy Seasonal Naive 7 ngày và Last Value. Kết quả seed v2 chưa đủ để đưa seasonal model vào phục vụ.
 - [ ] IL02.3–IL02.4: chưa có feature engineering/regression, precompute hoặc cache theo snapshot. `/tools/forecast-cashflow` vẫn chiếu cashflow khai báo theo ngày; baseline ledger theo tháng là output riêng.
@@ -132,12 +134,13 @@ Parser CSV/validator và unit tests còn trong repo từ một prototype cũ; ro
 
 ## IL04 — Personalization tối thiểu (behavioral scoring)
 
-**Tiến độ: hint từ plan đã xác nhận đã nối optimizer. Preference có phiên bản và ưu tiên tường minh đang mở.**
+**Tiến độ: versioned preference từ plan đã xác nhận đã nối optimizer; explicit preference controls/UI chưa có.**
 
 - [x] Helper đọc lịch sử plan đã xác nhận và tính `priority_hint` xác định. Optimizer nhận hint ở pha mục tiêu mềm.
-- [x] Route wiring `fetch_draft_history()` → `compute_priority_hint()` → optimizer đã được review; `POST /tools/optimize-goals` gọi thật các helper này.
+- [x] Route wiring `fetch_draft_history()` → `compute_priority_preference()` → optimizer đã được review; route dùng `.priority_hint` để giữ cùng phép tính, trả `preference` và lưu cùng object tại `scenario.assumptions.preference`.
 - [x] Kiểm tra route, neutral pending/expired, replay receipt và pha mục tiêu hạn cứng trong `tests/test_personalization.py` và `tests/test_optimizer.py`. Kết quả lượt cuối xem [HANDOFF](../HANDOFF.md).
-- [ ] Preference có nguồn và version, lưu lựa chọn tường minh của người dùng và dùng làm input có giải thích cho optimizer.
+- [x] `compute_priority_preference()` trả version/source/count, hint và giải thích tổng/theo goal từ receipt + plan đã xác nhận; `compute_priority_hint()` giữ tương thích caller cũ. API test kiểm tra cold start, receipt-backed plan, invalid receipt, replay dedupe và hard-deadline allocation.
+- Explicit preference controls/UI chưa có; preference hiện hành là suy ra từ quyết định plan đã được xác nhận, không yêu cầu schema mới.
 
 **Phụ thuộc:** B06 (optimizer nhận trọng số goal), B07 (draft/plan lifecycle). **File dự kiến:** `services/api/fintwin/personalization.py`, `tests/test_personalization.py`.
 

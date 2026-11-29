@@ -45,13 +45,14 @@ Quy trình tạo và xem dữ liệu demo tổng hợp (4 hồ sơ, 12 tháng le
 
 ## Docker demo slice
 
-Docker Compose currently builds the FastAPI API and React web workspace. Open `http://127.0.0.1:8080/`; the web container proxies `/api` to the API container. The local stack uses SQLite in a named Docker volume. PostgreSQL schema and migrations exist, but the main Compose stack is not yet wired to them. Live voice and public deployment remain release work.
+Docker Compose builds PostgreSQL 16, an Alembic `migrate` step, the FastAPI API and the React web workspace. Open `http://127.0.0.1:8080/`; the web container proxies `/api` to the API container. Set `FINTWIN_DEV_DB_PASSWORD` first (shell or the git-ignored `.env`). Postgres is published on `127.0.0.1:5433` (user/db `fintwin`) for local DB tools. Live voice and public deployment remain release work.
 
 ```powershell
+$env:FINTWIN_DEV_DB_PASSWORD = "<local password>"   # or put it in .env
 docker compose up --build -d
 docker compose ps
 docker compose --profile test run --rm --build api-tests
 docker compose down
 ```
 
-The demo uses the `fintwin_data_v2` SQLite volume because the pre-B04 raw-sqlite schema is incompatible and is not auto-migrated. The older `fintwin_data` volume is retained, but its rows are not copied into v2. `docker compose down` keeps the current volume. Do not use `down -v` unless you intentionally want to discard the current demo data.
+Demo data lives in the `fintwin_pg_data` volume; seed it with `POST /api/demo/session` (optionally `profile_id`, `ledger_variant`). Schema `dwh` holds a star schema (`fact_transaction` + date/category/type/dataset/account dimensions) for analytics; rebuild it after seeding with `docker compose exec db psql -U fintwin -d fintwin -c "SELECT dwh.refresh();"`. Earlier SQLite demo data stays in the unreferenced `fintwin_data_v2` volume and is not copied over. `compose.pgtest.yaml` also publishes `5433`, so stop one stack before starting the other. `docker compose down` keeps the volume. Do not use `down -v` unless you intentionally want to discard the current demo data.

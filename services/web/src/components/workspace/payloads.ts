@@ -9,7 +9,7 @@
  * registry (`registry.tsx`): a payload that doesn't match is rejected, never
  * rendered with a best-effort guess.
  */
-import type { CashPoint } from "../../api";
+import type { AgentWorkflowForecast, CashPoint } from "../../api";
 
 export interface CashflowEventSummary {
   as_of: string;
@@ -171,6 +171,32 @@ export interface CompareOptionsEventPayload {
   horizon_date: string;
   assumptions_note: string;
   options: CompareOptionsEventOption[];
+  /** Present for a server-owned multi-turn planning comparison. */
+  workflow_id?: string;
+  workflow_revision?: number;
+}
+
+/** Runtime boundary for the typed forecast artifact carried by planning options. */
+export function isAgentWorkflowForecast(value: unknown): value is AgentWorkflowForecast {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const forecast = value as Record<string, unknown>;
+  const isIsoDate = (candidate: unknown): candidate is string =>
+    typeof candidate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(candidate);
+  const isMonth = (candidate: unknown): candidate is string =>
+    typeof candidate === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(candidate);
+  return (
+    forecast.source === "ledger_transactions" &&
+    forecast.basis === "synthetic" &&
+    isIsoDate(forecast.cutoff) &&
+    typeof forecast.seed_version === "string" &&
+    forecast.seed_version.length > 0 &&
+    typeof forecast.model_version === "string" &&
+    forecast.model_version.length > 0 &&
+    forecast.method === "median_last_3_complete_months" &&
+    Array.isArray(forecast.training_months) &&
+    forecast.training_months.length === 3 &&
+    forecast.training_months.every(isMonth)
+  );
 }
 
 export function isPurchaseOptionResult(value: unknown): value is PurchaseOptionResult {
@@ -212,7 +238,9 @@ function isCompareOptionsEventOption(value: unknown): value is CompareOptionsEve
   if (typeof value !== "object" || value === null) return false;
   const option = value as Record<string, unknown>;
   if (typeof option.scenario_id !== "string" || option.scenario_id === "") return false;
-  if (typeof option.assumptions !== "object" || option.assumptions === null) return false;
+  if (typeof option.assumptions !== "object" || option.assumptions === null || Array.isArray(option.assumptions)) return false;
+  const assumptions = option.assumptions as Record<string, unknown>;
+  if (assumptions.forecast !== undefined && !isAgentWorkflowForecast(assumptions.forecast)) return false;
   if (typeof option.created_at !== "string") return false;
   return isPurchaseOptionResult(option.result) || isOptimizationOptionResult(option.result);
 }
@@ -229,6 +257,18 @@ export function isCompareOptionsEventPayload(value: unknown): value is CompareOp
   if (typeof payload.snapshot_id !== "string" || payload.snapshot_id === "") return false;
   if (!isIsoDateString(payload.horizon_date)) return false;
   if (typeof payload.assumptions_note !== "string") return false;
+  const hasWorkflowId = payload.workflow_id !== undefined;
+  const hasWorkflowRevision = payload.workflow_revision !== undefined;
+  if (
+    hasWorkflowId !== hasWorkflowRevision ||
+    (hasWorkflowId && (typeof payload.workflow_id !== "string" || payload.workflow_id === "")) ||
+    (hasWorkflowRevision &&
+      (typeof payload.workflow_revision !== "number" ||
+        !Number.isSafeInteger(payload.workflow_revision) ||
+        payload.workflow_revision < 0))
+  ) {
+    return false;
+  }
   if (!Array.isArray(payload.options) || payload.options.length < 2 || payload.options.length > 5) return false;
   return payload.options.every(isCompareOptionsEventOption);
 }

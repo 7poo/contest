@@ -46,10 +46,20 @@ export class TextFallbackAdapter implements VoiceProviderAdapter {
 
   async sendUserTurn(input: VoiceUserTurnInput, signal?: AbortSignal): Promise<VoiceTurnResult> {
     if (!this.context) throw new Error("TextFallbackAdapter.sendUserTurn called before connect()");
-    const { token, snapshotId } = this.context;
+    const { token, snapshotId, workflowId, workflowRevision } = this.context;
     this.emit({ type: "turn.started", text: input.text });
     this.emit({ type: "transcript.final", text: input.text });
-    const response = await api.postAgentTurn(token, { input_text: input.text, snapshot_id: snapshotId }, signal);
+    const response = await api.postAgentTurn(
+      token,
+      {
+        input_text: input.text,
+        snapshot_id: snapshotId,
+        ...(workflowId && workflowRevision !== undefined
+          ? { workflow_id: workflowId, workflow_revision: workflowRevision }
+          : {}),
+      },
+      signal,
+    );
     this.emit({ type: "tool.completed", turnId: response.turn_id });
     return response;
   }

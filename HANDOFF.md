@@ -1,6 +1,63 @@
 # Handoff log
 
+Newest entry on top. See `AGENTS.md` ("Handoff log") for what belongs here. Each entry: what changed, the exact test/lint command you ran and its result, what's left or blocked. <!-- header -->
+
+## 2026-11-30 — Structured bill split backend and ledger reconciliation
+
+Added the structured, no-OCR bill slice. `POST /bills/drafts` accepts only bounded participant/item IDs and integer VND amounts, requires an existing ordinary `expense` in an expanded ledger with an assigned account, and returns an exact integer allocation preview. `POST /bills/drafts/{id}/confirm` follows draft → explicit confirmation → idempotent transaction → receipt: it creates one `ledger_bill_splits` sidecar plus one `ledger_receivables` row, never inserts or mutates the source cash movement, rejects stale/foreign/source-conflict requests, and returns the same receipt on replay. Existing receivable collection links support partial then full collection. `actual_expense` subtracts only the sidecar `receivable_vnd`; gross `cash_outflow` stays unchanged. `/ledger/history` exposes committed `bill_splits[]` for backend/QA only. Migration `0008_structured_bill_split` follows workflow migration 0007; SQLite creates the same tables through metadata.
+
+Evidence:
+
+- `uv run --frozen --extra dev python -m pytest -q tests/test_bill_splitting.py` → **3 passed**, 1 existing Starlette/httpx warning.
+- `uv run --frozen --extra dev python -m pytest -q tests/test_bill_splitting.py tests/test_ledger_links.py tests/test_semantic_ledger.py tests/test_grouped_ledger_metrics.py` → **30 passed**, 1 warning.
+- `uv run --frozen --extra dev python -m pytest -q` → **262 passed, 9 skipped**, 1 warning.
+- `uv run --frozen --extra dev ruff check .` → **All checks passed**; `git diff --check` is clean apart from Git line-ending notices.
+
+Remaining: no structured bill card/workspace trigger yet, no OCR or external payment-request sending, and migration 0008 has not been rerun in a real PostgreSQL container in this session. The API contract, architecture, codemap and Intelligence release plan record this backend/UI boundary.
+
 Newest entry on top. See `AGENTS.md` ("Handoff log") for what belongs here. Each entry: what changed, the exact test/lint command run and its result, what's left or blocked.
+
+## 2026-11-30 — Planning workflow browser E2E and receipt persistence
+
+Added `services/web/e2e/planning-workflow.spec.mjs` and wired it into `npm run test:e2e` plus `npm run test:e2e:planning`. The browser starts a real session through Vite's `/api` proxy, selects the existing `steady_salary` synthetic fixture so the workflow can change between its two goals, and then exercises clarification → comparison with visible forecast provenance → changed priority → stale workflow 409 → superseded option 409 → current draft → explicit UI confirm → receipt → reload with saved plan. Financial responses are never stubbed. Comparison rendering validates forecast provenance and keeps internal scenario IDs out of the product UI; the reducer also drops comparison/draft events whose workflow revision differs from the enclosing response. A deferred-refetch regression test covers the receipt staying mounted while `GET /profile` and `GET /plans` run after commit. Same-session refetch now keeps the ready workspace mounted; initial loads and full reloads still show the splash until the profile has loaded.
+
+The first real run found two integration issues: the planning scenario's `goal_ids` order differed from the plan-draft validator's canonical profile order, and post-confirm refetch unmounted the receipt before it could render. The backend route owner aligned scenario goal ordering; the frontend now preserves the receipt during the refetch.
+
+Evidence: backend started against a temporary SQLite DB with `$env:FINTWIN_DB_PATH = Join-Path $env:TEMP 'fintwin-planning-e2e.sqlite'; uv run --frozen --extra dev uvicorn fintwin.app:app --app-dir services/api --host 127.0.0.1 --port 8000`; Vite started with `npm run dev -- --host 127.0.0.1 --port 5173` (existing `/api` proxy targets the backend). From `services/web`, `$env:WEB_URL = 'http://127.0.0.1:5173/'; npm run test:e2e:planning` → **pass twice**, each printed `planning browser flow: clarification, forecast provenance, constraint revision, stale workflow/option 409, draft/confirm/receipt/reload passed`. `$env:WEB_URL = 'http://127.0.0.1:5173/'; npm run test:e2e` → **pass**, printing text gateway, planning browser flow and mic fallback/offline/recovery pass. `npm test` → **10 files, 58 passed**; `npm run typecheck` → pass; `npm run build` → pass with the existing chunk-size warning (701.75 kB JS).
+
+Remaining: these are local HTTP/SQLite and synthetic fixture results. No public HTTPS, second-device, provider voice, public deployment, or clean-checkout CI/PostgreSQL E2E evidence was produced. The production bundle still emits a chunk-size warning.
+
+## 2026-11-30 — L5.2 versioned preference in optimizer response and scenario provenance
+
+`POST /tools/optimize-goals` now calls `compute_priority_preference()` once. Its `.priority_hint` is passed to the same optimizer argument as before; the full six-field object (`version`, `signal_source`, `confirmed_signal_count`, `priority_hint`, `explanation`, `explanations`) is returned at `preference` and stored at `assumptions.preference`. It contains only derived counts, goal IDs and template explanations; no transcript or free text. The separate planning route retains the backward-compatible `compute_priority_hint()` wrapper. The API test creates a real optimization scenario, confirms its draft, replays the same idempotency key, verifies a single receipt-backed signal, corrupts receipt version and verifies the hint returns to cold start, and checks hard-deadline allocation is unchanged.
+
+- `uv run --frozen --extra dev python -m pytest -q tests/test_semantic_ledger.py tests/test_api.py tests/test_grouped_ledger_metrics.py tests/test_ledger_forecast.py tests/test_ledger_tool_routes.py tests/test_agent_read_tools.py tests/test_personalization.py tests/test_agent_planning.py tests/test_optimizer.py` → **144 passed**, 1 existing Starlette/httpx deprecation warning.
+- `uv run --frozen --extra dev python -m pytest -q` → **259 passed, 9 skipped**, 1 existing Starlette/httpx deprecation warning.
+- `uv run --frozen --extra dev ruff check .` → **All checks passed**. `git diff --check` → exit 0 (only Git line-ending notices).
+
+Remaining: explicit preference controls/UI are not implemented; the current preference is derived from confirmed plan choices. Existing optimizer/draft route tests continue to cover risk/reserve checks.
+
+## 2026-11-30 — L3.3 contracts, L4.2b provenance, L5.2 confirmed preference review
+
+Reviewed the semantic, forecast and preference changes against README, architecture, API contract and codemap. `/tools/query-metric` now documents the deployed version field, v1 compatibility, v2 nullable savings rate, `cash_outflow`, and grouped `actual_expense` rules; the scalar-shape test checks the additive `metric_version`. The route test now verifies JSON null for a zero-income value and comparison delta. `fetch_draft_history()` requires a session-scoped committed draft, matching plan, and idempotency receipt whose draft/plan/status/version match; duplicate receipts collapse by draft/plan ID. The versioned preference explanation stays helper-level because the optimizer route does not return or persist it. Codemap/release-plan record that limitation.
+
+- `uv run --frozen --extra dev python -m pytest -q tests/test_semantic_ledger.py tests/test_api.py tests/test_grouped_ledger_metrics.py tests/test_ledger_forecast.py tests/test_ledger_tool_routes.py tests/test_agent_read_tools.py tests/test_personalization.py` → **125 passed**, 1 existing Starlette/httpx deprecation warning. The first run overlapped a planning-route syntax edit and failed collection; reran after that owner resolved the syntax, without editing `app.py`.
+- `uv run --frozen --extra dev python -m pytest -q` → **255 passed, 9 skipped**, 1 existing Starlette/httpx deprecation warning.
+- `uv run --frozen --extra dev ruff check .` → **All checks passed**. `git diff --check -- docs/api-contract.md docs/release-plan-intelligence.md docs/codemap.md HANDOFF.md services/api/fintwin/semantic/registry.py services/api/fintwin/personalization.py tests/test_api.py tests/test_grouped_ledger_metrics.py tests/test_personalization.py` → pass.
+
+Remaining: L5.2 route output/assumptions still need version and explanation metadata, and explicit user-set preferences are not persisted. Forecast evidence is synthetic (12 monthly observations/profile); Ridge was not added. No claim about real-user forecast accuracy.
+
+## 2026-11-29 — DWH star schema `dwh` trên PostgreSQL
+
+Theo yêu cầu chủ dự án: migration `0006_dwh_star_schema` thêm schema `dwh` (`fact_transaction` một dòng/giao dịch; `dim_date`, `dim_category`, `dim_transaction_type` tĩnh; `dim_dataset`, `dim_account` có surrogate key) và hàm `dwh.refresh()` nạp lại toàn bộ trong một transaction, cùng luật suy loại với `canonical_transaction_type_expression()`. API không đọc/ghi `dwh`; bảng OLTP `public` không đổi. Codemap, README cập nhật.
+
+Kiểm chứng: DB tạm `fintwin_test` trên Postgres compose → `alembic upgrade head`, `downgrade -1`, `upgrade head` sạch; `FINTWIN_POSTGRES_URL=… uv run --frozen --extra dev python -m pytest -q tests/test_postgres_dwh.py tests/test_db.py tests/test_postgres_schema.py tests/test_transaction_mart.py` → 13 passed (đã xoá DB tạm). DB demo: `fact_transaction` 8.725 = `ledger_transactions` 8.725. `uv run --frozen --extra dev python -m pytest -q` → 249 passed, 9 skipped (Postgres-gated); `ruff check .` → All checks passed. Còn mở: refresh chạy tay (chưa tự động sau `POST /demo/session`); chưa có bảng fact snapshot số dư theo ngày/tài khoản; role Finance nên review mapping tên category/loại tiếng Việt.
+
+## 2026-11-29 — Stack demo Compose chuyển sang PostgreSQL
+
+Theo yêu cầu chủ dự án: `compose.yaml` thêm `db` (postgres:16-alpine, publish `127.0.0.1:5433`), `migrate` (Alembic lên `0005_ledger_links`) và trỏ `api` qua `FINTWIN_POSTGRES_URL`; mật khẩu lấy từ `FINTWIN_DEV_DB_PASSWORD` (shell hoặc `.env` bị git-ignore). `compose.pgtest.yaml` cũng publish `127.0.0.1:5433` để dùng DB tool; hai stack không chạy cùng lúc. Dữ liệu SQLite cũ còn ở volume `fintwin_data_v2`, không được chép sang. README cập nhật mục Docker.
+
+Kiểm chứng: `docker compose up --build -d` → db/api healthy, migrate exit 0; seed 4 profile classic + `standard` expanded qua `POST /api/demo/session` → 7.285 dòng `ledger_transactions`, 2 `ledger_accounts`; `GET /api/profile` và `/api/ledger/history` bằng bearer → 200. `uv run --frozen --extra dev ruff check .` → All checks passed; `docker compose config -q` → OK. Chưa chạy pytest (không đổi Python). Còn mở: CI/E2E vẫn dùng SQLite; `docs/release-gates.md` chưa ghi gate Postgres cho stack demo; role Integration/QA cần review hai file compose.
 
 ## 2026-11-29 — Đặt lại kiến trúc theo workflow demo
 

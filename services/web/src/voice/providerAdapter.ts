@@ -47,6 +47,9 @@ export interface AdapterConnectContext {
   sessionId: string;
   snapshotId: string;
   token: string;
+  /** Local fallback forwards the server-issued planning cursor with text turns. */
+  workflowId?: string;
+  workflowRevision?: number;
   signal?: AbortSignal;
 }
 

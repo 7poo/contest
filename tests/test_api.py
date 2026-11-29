@@ -12,11 +12,13 @@ from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
 
 import fintwin.app as app_module
+import pytest
 from fastapi.testclient import TestClient
 from fintwin.app import create_app
 from fintwin.db_schema import (
     demo_datasets,
     drafts,
+    idempotency,
     ledger_transactions,
     scenarios,
 )
@@ -1442,6 +1444,7 @@ def test_query_metric_matches_hand_verified_fixture(tmp_path):
     assert net_body["filters"] == {}
     assert net_body["compare_period"] is None
     assert "snapshot_id" in net_body
+    assert net_body["metric_version"] == "v1"
 
     category = api.post(
         "/tools/query-metric",
@@ -1467,6 +1470,52 @@ def test_query_metric_matches_hand_verified_fixture(tmp_path):
     assert compared["compare_period"] == "current_month"
     assert compared["compare_value"] == -8_000_000
     assert compared["delta"] == 16_000_000
+
+
+def test_query_metric_exposes_versioned_v2_cash_outflow_and_zero_income_rule(tmp_path):
+    api = client(tmp_path)
+    _, headers = session(api)
+
+    legacy = api.post(
+        "/tools/query-metric",
+        headers=headers,
+        json={
+            "metric": "savings_rate",
+            "source": "ledger",
+            "period": "2026-11-01:2026-11-30",
+        },
+    )
+    versioned = api.post(
+        "/tools/query-metric",
+        headers=headers,
+        json={
+            "metric": "savings_rate",
+            "source": "ledger",
+            "metric_version": "v2",
+            "period": "2026-11-01:2026-11-30",
+            "compare": "previous_month",
+        },
+    )
+    cash_outflow = api.post(
+        "/tools/query-metric",
+        headers=headers,
+        json={
+            "metric": "cash_outflow",
+            "source": "ledger",
+            "metric_version": "v2",
+            "period": "2026-10-01:2026-10-31",
+        },
+    )
+
+    assert legacy.status_code == versioned.status_code == cash_outflow.status_code == 200
+    assert legacy.json()["metric_version"] == "v1"
+    assert legacy.json()["value"] == 0.0
+    assert versioned.json()["metric_version"] == "v2"
+    assert versioned.json()["value"] is None
+    assert versioned.json()["compare_value"] == pytest.approx(0.1)
+    assert versioned.json()["delta"] is None
+    assert cash_outflow.json()["metric_version"] == "v2"
+    assert cash_outflow.json()["value"] == 18_000_000
 
 
 def test_query_metric_rejects_unknown_metric_category_and_malformed_period(tmp_path):
@@ -1596,27 +1645,44 @@ def test_query_metric_and_forecast_cashflow_are_session_isolated(tmp_path):
     assert second_forecast["series"][-1]["p10_vnd"] < second_forecast["series"][-1]["median_vnd"]
 
 
-# --- IL04/v0.3: priority_hint wired into POST /tools/optimize-goals ---------
+# --- IL04/L5.2: confirmed preference wired into POST /tools/optimize-goals -
 
 
 def test_optimize_goals_route_matches_direct_call_with_no_hint_for_fresh_session(tmp_path):
     """IL04 wiring: the route now calls fetch_draft_history()/
-    compute_priority_hint() internally, but a session with no optimize-style
+    compute_priority_preference() internally, but a session with no optimize-style
     draft history yet must produce byte-identical output to calling
     optimizer.optimize_goals() directly with no hint at all -- empty
     priority_hint ({}) takes the same `not priority_hint` branch as None in
     optimizer._apply_priority_hint, so this is not merely an equivalent
     result, it is the same code path. This session has created zero drafts
     of any kind, so fetch_draft_history() returns [] and
-    compute_priority_hint([]) returns {}."""
+    compute_priority_preference([]) returns an empty hint and a cold-start
+    explanation."""
     api = client(tmp_path)
     _, headers = session(api)
     profile = api.get("/profile", headers=headers).json()
     horizon = "2027-11-28"  # the demo fixture goal's own deadline (seed.py)
 
-    route_result = api.post(
+    route_response = api.post(
         "/tools/optimize-goals", headers=headers, json={"horizon_date": horizon}
-    ).json()["result"]
+    ).json()
+    route_result = route_response["result"]
+    preference = route_response["preference"]
+    assert preference == route_response["assumptions"]["preference"]
+    assert set(preference) == {
+        "version",
+        "signal_source",
+        "confirmed_signal_count",
+        "priority_hint",
+        "explanation",
+        "explanations",
+    }
+    assert preference["version"] == "confirmed_plan_choices_v1"
+    assert preference["signal_source"] == "confirmed_plan_receipts"
+    assert preference["confirmed_signal_count"] == 0
+    assert preference["priority_hint"] == {}
+    assert "0 distinct confirmed plan receipt" in preference["explanation"]
 
     # Independently rebuild the same Snapshot/GoalSpec objects
     # `_finance_snapshot()`/the route build internally, from the same
@@ -1654,12 +1720,133 @@ def test_optimize_goals_route_matches_direct_call_with_no_hint_for_fresh_session
     assert route_result == direct_result
 
 
+def test_optimize_goals_preference_is_receipt_backed_deduped_and_keeps_hard_deadline(
+    tmp_path,
+):
+    api = client(tmp_path)
+    data, headers = session(api)
+    initial_profile = api.get("/profile", headers=headers).json()
+    setup = api.post(
+        "/profile/drafts",
+        headers=headers,
+        json=profile_draft_body(
+            initial_profile,
+            balance_vnd=50_000_000,
+            reserve_vnd=10_000_000,
+            items=[],
+            goals=[
+                {
+                    "name": "Hard deadline goal",
+                    "target_vnd": 10_000_000,
+                    "funded_vnd": 0,
+                    "deadline": "2027-01-01",
+                    "priority": 1,
+                    "hard_deadline": True,
+                },
+                {
+                    "name": "Soft goal A",
+                    "target_vnd": 30_000_000,
+                    "funded_vnd": 0,
+                    "deadline": "2027-11-28",
+                    "priority": 3,
+                    "hard_deadline": False,
+                },
+                {
+                    "name": "Soft goal B",
+                    "target_vnd": 30_000_000,
+                    "funded_vnd": 0,
+                    "deadline": "2027-11-28",
+                    "priority": 3,
+                    "hard_deadline": False,
+                },
+            ],
+        ),
+    )
+    assert setup.status_code == 200
+    api.post(
+        f"/profile/drafts/{setup.json()['draft_id']}/confirm",
+        headers=headers | {"Idempotency-Key": "preference-hard-goals-profile"},
+    )
+    profile = api.get("/profile", headers=headers).json()
+    hard_goal_id = next(goal["id"] for goal in profile["goals"] if goal["hard_deadline"])
+    horizon = "2027-11-28"
+
+    cold_start = api.post(
+        "/tools/optimize-goals", headers=headers, json={"horizon_date": horizon}
+    ).json()
+    cold_hard_allocation = cold_start["result"]["allocation"][hard_goal_id]
+    plan_draft = api.post(
+        "/plans/drafts",
+        headers=headers,
+        json=plan_draft_body(cold_start, profile),
+    )
+    assert plan_draft.status_code == 200
+    confirm_headers = headers | {"Idempotency-Key": "preference-plan-confirm"}
+    first_receipt = api.post(
+        f"/plans/{plan_draft.json()['draft_id']}/confirm", headers=confirm_headers
+    )
+    replay_receipt = api.post(
+        f"/plans/{plan_draft.json()['draft_id']}/confirm", headers=confirm_headers
+    )
+    assert first_receipt.status_code == replay_receipt.status_code == 200
+    assert replay_receipt.json() == first_receipt.json()
+
+    # Give the active ledger an unmistakable reserve breach and request the
+    # optional forecast gate together with the learned preference.
+    _set_ledger_monthly_totals(
+        tmp_path, data["session_id"], [0] * 12, [100_000_000] * 12
+    )
+    confirmed = api.post(
+        "/tools/optimize-goals",
+        headers=headers,
+        json={"horizon_date": horizon, "forecast_month_start": "2026-12-01"},
+    ).json()
+    preference = confirmed["preference"]
+    assert preference == confirmed["assumptions"]["preference"]
+    assert preference["confirmed_signal_count"] == 1
+    assert preference["signal_source"] == "confirmed_plan_receipts"
+    assert preference["priority_hint"]
+    assert "1 distinct confirmed plan receipt" in preference["explanation"]
+    assert confirmed["result"]["forecast_risk_checked"] is True
+    assert confirmed["result"]["forecast_stress_breach"] is True
+    assert confirmed["result"]["feasible"] is False
+    assert all("transcript" not in key.lower() for key in preference)
+    assert confirmed["result"]["allocation"][hard_goal_id] == cold_hard_allocation
+    assert hard_goal_id not in {
+        item["goal_id"] for item in confirmed["result"]["unmet_goals"]
+    }
+
+    # A committed-looking plan without a matching receipt is not a signal.
+    with create_engine(_db_url(tmp_path)).begin() as connection:
+        receipt = connection.execute(
+            select(idempotency.c.receipt_json).where(
+                idempotency.c.session_id == data["session_id"],
+                idempotency.c.request_key == "preference-plan-confirm",
+            )
+        ).scalar_one()
+        connection.execute(
+            update(idempotency)
+            .where(
+                idempotency.c.session_id == data["session_id"],
+                idempotency.c.request_key == "preference-plan-confirm",
+            )
+            .values(receipt_json={**receipt, "version": receipt["version"] + 1})
+        )
+    invalid_receipt = api.post(
+        "/tools/optimize-goals", headers=headers, json={"horizon_date": horizon}
+    ).json()
+    assert invalid_receipt["preference"]["confirmed_signal_count"] == 0
+    assert invalid_receipt["preference"]["priority_hint"] == {}
+    assert invalid_receipt["result"] == cold_start["result"]
+
+
 def test_optimize_goals_unaffected_by_unrelated_profile_draft_history(tmp_path):
     """A regression check at the fixture already hand-verified in
     test_optimize_goals_returns_scenario_and_matches_hand_verified_allocation:
     that test's own session has one kind='profile' draft (the setup draft
     establishing the custom goal) in its history by construction, which
-    compute_priority_hint() must still score as {} (a 'profile'-kind draft
+    compute_priority_preference() must still produce an empty hint (a
+    'profile'-kind draft
     carries no payment_type/allocation shape, see
     personalization._classify()) -- so the allocation must match exactly
     the same hand-verified number as before this slice's change."""

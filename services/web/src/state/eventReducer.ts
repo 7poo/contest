@@ -215,6 +215,28 @@ export function acceptAgentTurnResponse(state: EventReducerState, requestId: num
   }
 
   let next: EventReducerState = { ...state, active_turn_id: response.turn_id, events: [] };
-  for (const event of response.events) next = acceptUiEvent(next, event);
+  for (const event of response.events) {
+    if (!matchesResponseWorkflow(event, response)) continue;
+    next = acceptUiEvent(next, event);
+  }
   return { state: next, accepted: true, assistant_text: response.assistant_text };
+}
+
+/** Planning comparison/draft events must belong to the workflow revision
+ * echoed on their enclosing response. This keeps an old workflow preview out
+ * of the workspace even if a malformed or raced response has a fresh turn
+ * envelope. Legacy v0.6 events remain valid without workflow metadata. */
+function matchesResponseWorkflow(event: unknown, response: Partial<AgentTurnResponse>): boolean {
+  if (!isRecord(event) || (event.type !== "ui.comparison" && event.type !== "ui.draft")) return true;
+  if (!isRecord(event.payload)) return true; // The normal payload validator drops malformed events next.
+  const payload = event.payload;
+  const responseHasWorkflow = response.workflow_id != null || response.workflow_revision != null;
+  const eventHasWorkflow = payload.workflow_id !== undefined || payload.workflow_revision !== undefined;
+  if (!responseHasWorkflow && !eventHasWorkflow) return true;
+  return (
+    responseHasWorkflow &&
+    eventHasWorkflow &&
+    payload.workflow_id === response.workflow_id &&
+    payload.workflow_revision === response.workflow_revision
+  );
 }

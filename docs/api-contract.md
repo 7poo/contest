@@ -44,7 +44,7 @@ Ba track triển khai theo [`release-plan-be.md`](release-plan-be.md), [`release
 | POST | `/profile/drafts/{draft_id}/confirm` | Header `Idempotency-Key`; transaction kiểm owner/version → receipt `profile_snapshot_id`, `version`, `status=committed`. Replay cùng key cùng draft trả cùng receipt; draft cũ/key khác draft → 409. |
 | POST | `/tools/financial-summary` | `horizon_date` → `snapshot_id`, `as_of`, `balance_vnd`, `reserve_vnd`, `available_vnd`, `shortfall_vnd`, `minimum_balance_vnd`, `series`. Dùng cùng engine `safe_to_spend`. |
 | POST | `/tools/compare-options` | `scenario_ids[]` (tối thiểu 2) + `horizon_date` → `snapshot_id`, các phương án và đánh đổi. Từ chối scenario ngoài session/khác snapshot hoặc horizon. |
-| POST | `/tools/optimize-goals` | `goal_ids[]`, ràng buộc/deadline typed → `snapshot_id`, `feasible`, `allocation`, `unmet_goals`, `reason`; không âm thầm hạ reserve. |
+| POST | `/tools/optimize-goals` | Dùng goals của snapshot hiện tại và `horizon_date` → scenario/result như hiện hành, cộng `preference` có version/source/count/hint/explanations. Cùng object được ghi trong `assumptions.preference`; chỉ hint tác động objective mềm, không thay đổi hard-deadline hay risk/reserve gate. |
 | POST | `/plans/{plan_id}/restore-drafts` | **Đã triển khai (B07.3).** Tạo draft (`kind='restore'`) từ plan cũ thuộc session hiện tại; 404 nếu plan thuộc phiên khác hoặc không tồn tại, không tiết lộ cái nào. Không sửa plan cũ. Dùng lại `POST /plans/{draft_id}/confirm` sau click UI để append phiên bản mới (`plans.previous_plan_id` trỏ về plan cũ). |
 | POST | `/realtime/session` | Bearer app session + `sdp_offer` → `sdp_answer` và ID phiên nội bộ; backend trao đổi SDP với provider và giữ API key gốc. Rate limit/quota. Tên field provider cụ thể nằm trong adapter, không lộ qua contract này. |
 | POST | `/agent/turns` | Text fallback (wire shape khóa ở v0.6 bên dưới): `{input_text, snapshot_id}` → server-minted `turn_id`, `assistant_text`, `events[]` schema v1; bearer xác định session. Không nhận `session_id`/`user_id` từ body. |
@@ -74,6 +74,21 @@ Các object dưới đây dùng `snake_case` nguyên dạng trên wire. Trườn
 
 `POST /tools/simulate-purchase` v0.2 giữ request v0.1 và trả `ScenarioResult`; `POST /tools/compare-options` nhận `scenario_ids` (2..5) và `horizon_date`, từ chối scenario khác session/snapshot/horizon bằng 404 hoặc 409 như bảng lỗi dưới. `POST /tools/optimize-goals` trả `scenario_id` cho kết quả tối ưu để dùng chung PlanDraftRequest. `GET /profile` trả snapshot đang hiệu lực gồm `items[]`, `goals[]` và `version`.
 
+### Bill split có cấu trúc (Backend đã triển khai; UI chưa nối)
+
+Lát đầu nhận cấu trúc đã xác nhận bởi người dùng; không nhận ảnh, OCR hoặc transcript. Hóa đơn phải khớp chính xác với một giao dịch expense đã có trong ledger expanded của bearer session. Hệ thống liên kết giao dịch đó thay vì thêm cash movement thứ hai. Split sidecar lưu phân bổ từng người và mở một receivable cho tổng phần của mọi người trừ payer; collection tiếp tục dùng `ledger_receivable_collections` và giao dịch thu tiền hiện có.
+
+| Method | Path | Request → response / lỗi quan trọng |
+| --- | --- | --- |
+| POST | `/bills/drafts` | `{source_transaction_id, payer_participant_id, participants[], items[], base_snapshot_id, base_version}` → `bill_draft_id`, `status=pending`, `base_snapshot_id`, `base_version`, `preview`. Chỉ chấp nhận giao dịch `expense` cùng session/dataset, đúng tổng `items[].amount_vnd`, chưa được liên kết với receivable, và ledger variant `expanded`; `session_id`/`dataset_id` chỉ từ bearer. Route không ghi ledger. |
+| POST | `/bills/drafts/{bill_draft_id}/confirm` | Header `Idempotency-Key`; click-confirm rõ ràng → một transaction tạo bill allocation sidecar và `ledger_receivables` link tới giao dịch gốc. Không chèn/sửa giao dịch ledger, nên gross `cash_outflow` không tăng lần nữa. Trả cùng receipt nguyên cả khi replay cùng key/draft; key đã dùng cho draft khác, draft đã hết hạn, source đã được split, hoặc snapshot/version stale → 409. |
+
+`BillParticipantInput` có một `participant_id` opaque, 1–40 ký tự ASCII chữ/số/`_`/`-`; không truyền hoặc lưu tên, điện thoại, địa chỉ hay ghi chú tự do. `BillItemInput` có `item_id`, integer `amount_vnd > 0` và 1–32 `owner_participant_ids` duy nhất. Mỗi participant phải được dùng bởi ít nhất một item; payer phải nằm trong participants. Tổng item không vượt `MAX_VND` và phải bằng nguyên số tiền của giao dịch nguồn. Không nhận số thực hoặc chuỗi số.
+
+Server chia từng item đều cho các owner theo VND nguyên: `divmod(amount_vnd, owner_count)`, phần dư một đồng phân cho owner theo `participant_id` tăng dần. Preview chứa `items[].shares[]`, tổng share của từng participant, `payer_share_vnd`, `receivable_vnd = total_vnd - payer_share_vnd`, và `cash_movement_added=false`. Mỗi item và toàn bộ bill phải đối soát chính xác; share không âm và không bỏ phần dư. Người dùng xác nhận preview bằng `POST /bills/drafts/{bill_draft_id}/confirm`; receipt thêm `receivable_id`, source transaction, tổng, payer share và phân bổ participant. UI phải dùng đúng thao tác xác nhận tường minh như các draft hiện hữu.
+
+Commit giữ nguyên giao dịch source và tổng gross cash outflow. `ledger_bill_splits` lưu phân bổ item/participant, payer share và phần receivable; chỉ sidecar bill này làm giảm source expense trong metric `actual_expense`, nên expense cá nhân còn đúng payer share. Sidecar không đổi semantics gốc; thu hồi không đổi phân bổ gốc. `ledger_receivables` là nguồn số dư phải thu và collection tiếp tục giảm outstanding theo link hiện có. `bill_split_drafts`, receivable, allocation, source và idempotency đều scope cùng session + dataset; ID thuộc session khác trả 404. Input/ownership/source type/tổng sai hoặc thiếu account assignment trả 422; source đã có receivable, snapshot/version cũ, draft hết hạn/đã commit hoặc idempotency key xung đột trả 409. |
+
 | Trường hợp | HTTP | Ý nghĩa |
 | --- | --- | --- |
 | Không có/sai/hết hạn bearer | 401 | Không tạo draft, không gọi provider. |
@@ -84,13 +99,13 @@ Các object dưới đây dùng `snake_case` nguyên dạng trên wire. Trườn
 
 `GET /readyz` chỉ trả `{"status":"ready"}` khi DB kết nối và migration ở version code yêu cầu; nếu không trả 503. `GET /health` tiếp tục là liveness không phụ thuộc DB. Các route này không trả thông tin secret, tên bảng hay dữ liệu tài chính.
 
-## Đề xuất v0.3 — tầng mở rộng (CHƯA triển khai)
+## Đề xuất v0.3 — tầng mở rộng (contract được triển khai một phần)
 
-Theo kế hoạch ở [`docs/release-plan-intelligence.md`](release-plan-intelligence.md) và kiến trúc ở [`docs/architecture-intelligence-layers.md`](architecture-intelligence-layers.md) (IL01/IL02/IL03). Khóa trước ở đây để Finance/Backend-data/AI không tự phát minh shape khác nhau khi mỗi bên bắt đầu code song song; bảng v0.1/v0.2 phía trên vẫn là hiện trạng/đề xuất đã chốt trước đó, không đổi gì ở đó.
+Theo kế hoạch ở [`docs/release-plan-intelligence.md`](release-plan-intelligence.md) và kiến trúc ở [`docs/architecture-intelligence-layers.md`](architecture-intelligence-layers.md) (IL01/IL02/IL03). Bảng này ghi contract trước khi các phần được nối; trạng thái mới nhất ở từng row và ở v0.5. Bảng v0.1/v0.2 phía trên vẫn là hiện trạng/đề xuất đã chốt trước đó.
 
 | Method | Path dự kiến | Request → response / lỗi quan trọng |
 | --- | --- | --- |
-| POST | `/tools/query-metric` | **Đã triển khai (Backend/data — route wiring vào `app.py`).** `metric` (str), `filters` (dict[str,str], mặc định `{}`), `period`, `compare?` (str, tuỳ chọn) → toàn bộ field của `semantic.registry.MetricResult`: `session_id`, `snapshot_id`, `metric`, `value`, `unit` (`vnd` hoặc `ratio`), `period`, `period_start`, `period_end`, `filters`, `compare_period`, `compare_value`, `delta`. Response thực tế rộng hơn 5 field tóm tắt ở trên (được giữ nguyên làm tài liệu lịch sử) vì `compare`/`delta` không có chỗ trả về nếu chỉ dùng đúng 5 field đó — xem `docs/codemap.md`'s mục `app.py` cho ghi chú lệch này. Semantic Layer nội bộ (IL01) sinh SQL tham số hoá; route này là **tool allowlist mới cho model**, không phải lối tắt SQL — input không hợp lệ (metric/category lạ, period sai định dạng) → 422 (`SemanticLayerError` → `HTTPException`), không âm thầm bỏ qua filter. `session_id` chỉ lấy từ bearer (`current_session()`), không nhận từ body. Đọc-chỉ (`engine.connect()`), không ghi `audit_events`, không có tool confirm. Test: `tests/test_api.py` (`test_query_metric_matches_hand_verified_fixture`, `test_query_metric_rejects_unknown_metric_category_and_malformed_period`, `test_query_metric_requires_bearer`, `test_query_metric_and_forecast_cashflow_are_session_isolated`). |
+| POST | `/tools/query-metric` | **Đã triển khai.** `metric`, `filters` (mặc định `{}`), `period`, `compare?`, `source?` (mặc định `planned`), `metric_version?` (`v1` mặc định), `group_by?` → metric result. Route trả `metric_version` luôn, kể cả khi dùng default v1; đây là field bổ sung, phép tính v1 vẫn giữ nguyên. `session_id` chỉ lấy từ bearer (`current_session()`), không nhận từ body. Input không hợp lệ → 422; session thiếu ledger khi source là ledger → 404. Đọc-chỉ, không ghi audit hay commit. Quy tắc phiên bản, nullable và group-by xem mục v0.5 bên dưới. |
 | POST | `/tools/forecast-cashflow` | **Đã triển khai (Backend/data — route wiring vào `app.py`).** `horizon_date` → `snapshot_id`, `as_of`, `horizon_date`, `basis`, `series[]` mỗi điểm có `date`, `median_vnd`, `p10_vnd`, `p90_vnd`. Không bao giờ trả một con số duy nhất không kèm khoảng bất định (IL02). `basis` hôm nay luôn `"synthetic"` (chưa có đường code tạo `"historical"` — xem `forecasting.py`'s module docstring); FE/voice phải hiển thị/nói khác nhau tuỳ `basis`, không trình bày synthetic như đã đo thật. `session_id` chỉ lấy từ bearer. Đọc-chỉ, **không lưu scenario/plan nào** (khác `/tools/simulate-purchase`) — kết quả chỉ để hiển thị/giải thích, không tham chiếu lại bằng id. horizon trước `as_of` → 422. Test: `tests/test_api.py` (`test_forecast_cashflow_series_band_contains_median_and_rejects_past_horizon`, `test_forecast_cashflow_requires_bearer`, `test_query_metric_and_forecast_cashflow_are_session_isolated`). |
 | POST | `/ingestion/csv-drafts` | **Đề xuất cũ, hoãn ngoài phạm vi mock:** không triển khai route hoặc UI upload. Module parser CSV còn trong repo nhưng không tham gia quy trình hiện tại; xem [mock-data.md](mock-data.md). |
 
@@ -132,20 +147,24 @@ Contract được ghi trước khi IL01/IL02 làm song song. Cả hai chỉ đ�
 
 | Method | Path | Request → response / lỗi quan trọng |
 | --- | --- | --- |
-| POST | `/tools/query-metric` | Thêm body `source?: "planned" \| "ledger"`, mặc định `planned` để giữ kết quả route cũ. `source="ledger"` tổng hợp `net_cashflow`, `actual_expense`, `savings_rate` từ `ledger_transactions` của session, dùng category chuẩn hóa của ledger; period và compare giữ cách hiểu cũ theo snapshot `as_of`. Response thêm `source`, `basis` và `seed_version` (hai trường sau có giá trị với ledger). Category/filter lạ → 422; session không có ledger → 404; kỳ ngoài lịch sử có tổng 0, không tự lấy cashflow dự kiến bù vào. |
-| POST | `/tools/forecast-ledger` | Body không có ID. Backend đọc 12 tháng ledger đã hoàn chỉnh của session, tính baseline cho thu/chi tháng kế bằng trung vị **3 tháng hoàn chỉnh gần nhất** (VND nguyên), trả `forecast_month`, `predicted_income_vnd`, `predicted_expense_vnd`, `predicted_net_vnd`, `basis="synthetic"`, `seed_version` và `backtest` với các fold walk-forward theo thứ tự thời gian, MAE VND và số fold. Backtest dùng đúng các tháng trước mỗi tháng kiểm tra, không đọc tháng tương lai; ít hơn 4 tháng hoàn chỉnh → 422; session không có ledger → 404. Route chỉ đọc; không thay đổi projection theo ngày của `/tools/forecast-cashflow` vì hai đầu ra có đơn vị thời gian khác nhau. |
+| POST | `/tools/query-metric` | Body `source?: "planned" \| "ledger"` (mặc định `planned`), `metric_version?: "v1" \| "v2"` (mặc định `v1`), `group_by?: "date" \| "category"`. Metric là `net_cashflow`, `actual_expense`, `cash_outflow` hoặc `savings_rate`. `session_id` chỉ lấy từ bearer; ledger source chỉ đọc dataset cùng session và trả `basis`/`seed_version`. Version `v1` giữ nguyên công thức savings rate cũ (clamp `[0,1]`, zero income → `0.0`); v2 cho tỷ lệ âm và trả `null` khi income bằng 0. `value`, `compare_value`, `delta` được serialize thành JSON `null` khi không xác định; `delta` là null nếu một trong hai giá trị so sánh null. `cash_outflow` ledger gồm các dòng tiền ra ngoài, kể cả trả gốc/chi hộ; loại chuyển nội bộ, không trừ refund. `actual_expense` là chi tiêu tiêu dùng ròng refund, không gồm trả gốc/chi hộ/thu hồi phải thu; source expense có `ledger_bill_splits` dùng payer share (source amount trừ receivable sidecar) đúng một lần. Grouping chỉ hợp lệ cho `source="ledger"`, `metric="actual_expense"`, không có `compare`; từng group là VND nguyên, key ngày ISO hoặc category, được sắp xếp theo key, và tổng group luôn bằng scalar `value` (kể cả kỳ rỗng hoặc net refund âm). Bỏ `group_by` giữ response scalar; `metric_version` là field additive. Category/filter/version/grouping sai → 422; session không có ledger → 404. |
+| POST | `/tools/forecast-ledger` | Body không có ID. Backend đọc ledger của session, tính baseline thu/chi tháng kế bằng trung vị **3 tháng hoàn chỉnh gần nhất** (VND nguyên), trả `forecast_month`, `predicted_income_vnd`, `predicted_expense_vnd`, `predicted_net_vnd`, `basis="synthetic"`, `seed_version`, `backtest` và `artifact`. Artifact có `source="ledger"`, `source_table="ledger_transactions"`, dataset/snapshot, `model_version="rolling_median_3m_v1"`, cutoff trước horizon, horizon start/end, coverage, tháng train, số fold backtest và MAE holdout. Mỗi fold dùng ba tháng hoàn chỉnh đứng trước target; query bỏ dòng từ/ sau `as_of`, nên giao dịch hiện tại/tương lai không lọt vào history. Đây là provenance của baseline trên dữ liệu synthetic, không phải bằng chứng dự báo người dùng thật. Ít hơn 4 tháng hoàn chỉnh → 422; session không có ledger → 404. Route chỉ đọc; không thay đổi projection theo ngày của `/tools/forecast-cashflow`. |
 
 Không đưa hai route này vào UI dưới dạng nút QA. Ledger metric có thể được khai báo trong agent tool allowlist khi gateway hoàn thành. `/tools/forecast-ledger` hiện là baseline và báo cáo backtest cho QA/pipeline; chỉ đưa con số dự báo tháng vào hội thoại khi đã có cách biểu diễn bất định được kiểm chứng và component allowlist phù hợp.
 
-Registry hiện có ba metric. `savings_rate` trả `0.0` khi tổng thu bằng 0 và giới hạn kết quả vào `[0,1]`. PDF đề xuất null khi mẫu số bằng 0. Quy tắc cho tỷ lệ âm và phiên bản metric đang mở.
+Registry hiện có `net_cashflow`, `actual_expense`, `cash_outflow` và `savings_rate`. Endpoint HTTP đã nhận/forward `metric_version` và luôn trả version có hiệu lực. Mặc định v1 bảo toàn công thức legacy; version không biết bị từ chối.
 
-### Phiên bản metric v2 (đề xuất cho L3.3)
+### Phiên bản metric và grouping
 
-`POST /tools/query-metric` nhận `metric_version?: "v1" | "v2"` và giữ mặc định `v1`. V2 công bố `metric_version` trong kết quả. `savings_rate` dùng `(income - expense) / income` và giữ tỷ lệ âm khi chi vượt thu. Thu nhập bằng 0 trả `null`. Nếu một trong hai kỳ so sánh trả `null`, `delta` cũng là `null`. V2 ledger loại chuyển nội bộ và thu hồi phải thu khỏi thu nhập và chi tiêu, đồng thời ghi giảm chi khi hoàn tiền được ghi nhận. Bảng ánh xạ loại nghiệp vụ sẽ được chốt cùng L2.2. Khi bỏ qua version, giữ response hiện hành của route.
+Request `metric_version` nhận `"v1"` hoặc `"v2"`, mặc định `"v1"`; response luôn có version. V1 giữ nguyên công thức legacy cho `savings_rate`: `1 - expense/income`, clamp `[0,1]`, income bằng 0 trả `0.0`. V2 dùng `(recognized_income - actual_expense) / recognized_income`, cho phép tỷ lệ âm và income bằng 0 trả JSON `null`. Nếu `value` hoặc `compare_value` là `null`, `delta` là `null`. Tiền vẫn là VND nguyên; float chỉ dùng cho tỷ lệ.
 
-### Ưu tiên tường minh cho mục tiêu mềm (đề xuất cho L5.2)
+Với ledger, `cash_outflow` là tổng gross các dòng tiền ra ngoài: gồm expense, trả gốc và chi hộ; bỏ qua vế chuyển nội bộ, không trừ refund (refund là cash inflow). `actual_expense` là tiêu dùng: loại chuyển, trả gốc, chi hộ và thu hồi phải thu; refund trừ vào chi phí theo ngày/category ghi nhận. Nếu một expense source có bill split, `ledger_bill_splits.receivable_vnd` được trừ một lần trong metric để chỉ giữ payer share; nguồn movement vẫn giữ tổng tiền đầy đủ cho `cash_outflow`. `net_cashflow` là chuyển động tiền thuần bên ngoài, loại vế internal transfer. Planned `cash_outflow` là tổng cashflow item `kind=expense`.
 
-Preference đi qua luồng profile draft và xác nhận UI. Backend lưu lựa chọn đã xác nhận cùng snapshot hoặc phiên bản hồ sơ, giữ lựa chọn khi caller cũ gửi draft mà bỏ qua trường mới. Chế độ mặc định dùng tín hiệu đã xác nhận. Người dùng có thể chọn chỉ dùng ưu tiên khai báo của các goal. Kết quả tối ưu ghi nguồn và phiên bản lựa chọn đã dùng để giải thích. Pha deadline cứng tiếp tục dùng mức ưu tiên khai báo.
+`group_by` chỉ hỗ trợ `actual_expense` với `source="ledger"`; chiều là `date` hoặc `category`. Không kết hợp `compare`. Response thêm `group_by` và `groups: [{key, value}]`; mỗi `value` là VND nguyên, key được sắp xếp, và tổng các nhóm bằng `value` scalar. Refund được trừ trong group tương ứng, nên một group có thể âm. Kỳ không có dòng trả `value=0` và `groups=[]`. Khi bỏ qua `group_by`, response chỉ có scalar metric fields (cộng version field luôn trả).
+
+### Preference từ lựa chọn đã xác nhận (L5.2 đã triển khai)
+
+Preference v1 (`confirmed_plan_choices_v1`) chỉ dùng `drafts.kind IN ('plan','restore')` có `status='committed'`, plan row cùng session và idempotency receipt khớp `draft_id`/`plan_id`/`status`/`version`. Pending, expired, receipt sai, profile draft, shape không nhận biết và transcript không phải tín hiệu. `POST /tools/optimize-goals` gọi `compute_priority_preference()` đúng một lần; object `preference` có `version`, `signal_source`, `confirmed_signal_count`, `priority_hint`, `explanation`, `explanations`, được trả trực tiếp và lưu trong `assumptions.preference` của scenario. Chỉ `priority_hint` đi vào objective optimizer hiện có; hard-deadline phase và risk/reserve checks không đổi. Object chỉ chứa version, counts, goal IDs và lời giải thích template; không chứa transcript hay free text. Caller cũ vẫn có thể dùng `compute_priority_hint()` wrapper. Preference explicit do người dùng đặt riêng chưa có API/UI.
 
 ### Loại giao dịch nội bộ của ledger
 
@@ -175,7 +194,7 @@ Backend dùng cả planned và stress trên cùng snapshot/horizon. Ràng buộc
 
 ### Registry nội bộ của các tool đọc
 
-`agent/read_tools.py` bind context từ session đã xác thực và snapshot của lượt hội thoại. `profile.read` nhận object rỗng và trả snapshot, ngày chụp, số dư và reserve. `metric.query` nhận metric, source tường minh, kỳ và bộ lọc theo allowlist. Với ledger, cả kỳ phải nằm trong manifest. `forecast.monthly_ledger` nhận object rỗng và trả tổng dự báo tháng cùng basis synthetic, seed version, snapshot nguồn và ngày cuối của lịch sử hoàn chỉnh đã dùng. Registry chỉ nhận các tên tool trên và từ chối trường dư. Hồ sơ chi tiết và ledger đầy đủ được đọc ở backend. Provider realtime sẽ đăng ký tool khi adapter được triển khai.
+`agent/read_tools.py` bind context từ session đã xác thực và snapshot của lượt hội thoại. `profile.read` nhận object rỗng và trả snapshot, ngày chụp, số dư, reserve và goal descriptors. `metric.query` nhận metric, source, period, filter và `metric_version?: "v1"|"v2"` theo allowlist; mặc định v1. Với ledger, cả kỳ phải nằm trong manifest. `forecast.monthly_ledger` nhận object rỗng và trả tổng dự báo tháng cùng provenance artifact gồm basis, seed/model version, cutoff, horizon, coverage, training months và holdout evidence. Registry chỉ nhận các tên tool trên và từ chối trường dư. Hồ sơ chi tiết và ledger đầy đủ được đọc ở backend. Provider realtime sẽ đăng ký tool khi adapter được triển khai.
 
 ## Realtime WebRTC (đề xuất cho L7.2)
 
@@ -246,3 +265,68 @@ Lượt hỏi chi tiêu lịch sử nhận mẫu như “Tổng chi tiêu thực
 - Text khác hoặc không parse được yêu cầu clarification; không tự chọn horizon, amount, payment type, SQL, URL hay tool khác. Các số cuối chỉ lấy từ response tool BE đã xác minh. Transcript không lưu.
 
 Bearer sai/hết hạn → 401; stale `snapshot_id` → 409; request body sai shape/giới hạn → 422; vượt `FINTWIN_AGENT_TURN_RATE_LIMIT` trong `FINTWIN_AGENT_TURN_RATE_WINDOW_S` → 429; tool validation/ownership errors giữ status 4xx của route BE tương ứng. Nếu snapshot đổi trong lúc xử lý, gateway trả 409 và không phát event cho snapshot cũ. `turn_id` và rate limit hiện dùng trạng thái process-local; triển khai nhiều worker cần shared turn sequencing/rate limiting trước public release.
+
+## v0.7 — Multi-turn planning workflow (`POST /agent/turns`)
+
+The existing v0.6 text and purchase intents remain compatible. Planning is a deterministic allowlist workflow over the authenticated session's existing goals; the request never supplies financial identity, SQL, tool names, forecast values, scenario IDs or confirmation commands.
+
+### Request additions
+
+```json
+{
+  "input_text": "Ưu tiên mục tiêu Emergency fund, đến ngày 2027-10-01",
+  "snapshot_id": "snapshot-id-từ-GET-profile",
+  "workflow_id": "workflow-id-do-server-cấp",
+  "workflow_revision": 0
+}
+```
+
+`workflow_id` and `workflow_revision` are both omitted to start a planning task. The server creates the workflow ID and derives its owner exclusively from the bearer session. On every follow-up, the browser echoes both values from the preceding response. The ID is only a correlation check and all database reads/updates still include the authenticated `session_id`; a foreign, unknown, or superseded workflow returns 409. Omitting one of the two fields or passing a negative/non-integer revision returns 422. A stale revision returns 409 before any scenario or draft side effect.
+
+Workflow state is persisted in `agent_workflows`, one active task per session, with `snapshot_id`, `base_version`, optimistic `revision`, status and allowlisted JSON fields. It stores goal IDs, dates, current scenario IDs, forecast provenance and a draft ID; it does not store the input text, transcript or arbitrary user notes. A snapshot/version change invalidates the task and returns 409.
+
+### Supported conversation
+
+1. Start with `Lập kế hoạch tài chính của tôi`. The assistant reads `profile.read` and asks for the exact name of an existing goal and a horizon date. The response lists typed goal descriptors without exposing ledger rows. The start response has revision 0; each accepted follow-up advances it once.
+2. Reply `Ưu tiên mục tiêu Emergency fund, đến ngày YYYY-MM-DD`. The server requires a unique exact goal-name match and one canonical ISO date. The horizon must include every goal deadline in the current snapshot and the full eligible stress month; otherwise the assistant asks for a valid date without running the optimizer.
+3. The server reads the latest fully covered month from the typed `metric.query` tool (`net_cashflow`, ledger source, v2) and reads the typed monthly ledger forecast artifact. `forecast.horizon_start/end` retain the artifact's model horizon. The same rolling-median totals are applied as a typical month to the first complete calendar month after the current snapshot; `forecast.risk_month_start/end` identify that month, and `risk_uses_rolling_baseline=true` makes the reuse explicit. The server then creates two optimizer scenarios: current profile priorities and a second option that raises the explicitly selected soft goal above other soft goals while hard-deadline priority rules remain unchanged. Both options carry identical forecast provenance under `assumptions.forecast` and are evaluated with the same forecast stress gate. The result is a current-session `ui.comparison` event.
+4. A follow-up such as `Ưu tiên mục tiêu Annual travel` updates the structured priority goal, increments revision, recomputes scenarios, and replaces the current option IDs. The previous scenario IDs are not valid draft sources after this revision; `POST /plans/drafts` returns 409 for a superseded workflow option.
+5. `Tạo bản nháp phương án 1` selects only from the current server-stored comparison, calls the existing `POST /plans/drafts` flow and returns `ui.draft`. It never confirms or commits. The UI must still explicitly confirm; the existing idempotent route returns the receipt, `GET /plans` proves the saved plan after reload, and confirming the workflow's exact draft marks that workflow complete.
+
+The top-level response adds `workflow_id`, `workflow_revision` and `workflow` (all null for non-planning v0.6 turns). Planning responses carry the server-created workflow ID and current revision both at top level and in the structured workflow object:
+
+```json
+{
+  "workflow_id": "server-id",
+  "workflow_revision": 1,
+  "workflow": {
+    "status": "comparison_ready",
+    "snapshot_id": "current-snapshot",
+    "base_version": 1,
+    "missing_fields": [],
+    "available_goals": [{"goal_id": "server-id", "name": "Emergency fund", "target_vnd": 50000000, "funded_vnd": 15000000, "deadline": "2027-10-01", "priority": 5, "hard_deadline": false}],
+    "selected_goal_id": "server-id",
+    "horizon_date": "2027-10-01",
+    "forecast": {
+      "source": "ledger_transactions",
+      "basis": "synthetic",
+      "cutoff": "2026-10-31",
+      "seed_version": "demo-ledger-v2",
+      "model_version": "rolling_median_3m_v1",
+      "method": "median_last_3_complete_months",
+      "training_months": ["2026-08", "2026-09", "2026-10"],
+      "horizon_start": "2026-11-01",
+      "horizon_end": "2026-11-30",
+      "risk_month_start": "2026-12-01",
+      "risk_month_end": "2026-12-31",
+      "risk_uses_rolling_baseline": true
+    },
+    "scenario_ids": ["server-scenario-1", "server-scenario-2"],
+    "draft_id": null
+  }
+}
+```
+
+Statuses are `collecting`, `comparison_ready`, `awaiting_confirmation` and `completed`. `available_goals` and `forecast` are empty until their stage is reached. `workflow_revision` is server-owned and increases once per accepted follow-up; planning `ui.comparison`/`ui.draft` payloads also carry `workflow_id` and `workflow_revision`, in addition to the envelope's current session, turn and snapshot checks. The full forecast object carries model horizon, separately applied stress month, coverage, backtest and holdout metadata from the typed artifact. Today the basis is synthetic and the rolling median is not a calibrated forecast of real users.
+
+Clarification returns HTTP 200 with `events=[]` and updated workflow state. Stale `workflow_id`, `workflow_revision`, snapshot, version or superseded option returns 409. An unavailable ledger/forecast is reported without creating a scenario or draft. `/plans/drafts` continues to revalidate scenario ownership, snapshot, integer allocation and reserve stress; only the explicit UI confirmation endpoint can write the final plan and receipt.

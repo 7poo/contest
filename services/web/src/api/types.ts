@@ -407,6 +407,43 @@ export interface RealtimeSessionResponse {
 export interface AgentTurnRequest {
   input_text: string;
   snapshot_id: string;
+  /** Server-issued cursor for a multi-turn workflow; both fields travel together. */
+  workflow_id?: string;
+  workflow_revision?: number;
+}
+
+export interface AgentWorkflowGoal {
+  goal_id: string;
+  name: string;
+  target_vnd: number;
+  funded_vnd: number;
+  deadline: IsoDate;
+  priority: number;
+  hard_deadline: boolean;
+}
+
+export interface AgentWorkflowForecast {
+  source: string;
+  basis: "synthetic";
+  cutoff: IsoDate;
+  seed_version: string;
+  model_version: string;
+  method: string;
+  training_months: [string, string, string];
+  [key: string]: unknown;
+}
+
+export interface AgentWorkflowDetails {
+  status: "collecting" | "comparison_ready" | "awaiting_confirmation" | "completed";
+  snapshot_id: string;
+  base_version: number;
+  missing_fields: string[];
+  available_goals: AgentWorkflowGoal[];
+  selected_goal_id: string | null;
+  horizon_date: IsoDate | null;
+  forecast: AgentWorkflowForecast | null;
+  scenario_ids: string[];
+  draft_id: string | null;
 }
 
 export interface UiEventEnvelope {
@@ -426,6 +463,10 @@ export interface AgentTurnResponse {
   snapshot_id: string;
   assistant_text: string;
   events: UiEventEnvelope[];
+  /** Server-owned workflow cursor. Null for a non-planning v0.6 turn. */
+  workflow_id?: string | null;
+  workflow_revision?: number | null;
+  workflow?: AgentWorkflowDetails | null;
 }
 
 export interface ReadyzResponse {

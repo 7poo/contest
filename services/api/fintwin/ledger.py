@@ -16,6 +16,7 @@ from sqlalchemy.engine import Connection
 
 from .db_schema import (
     ledger_accounts,
+    ledger_bill_splits,
     ledger_extended_transaction_semantics,
     ledger_receivable_collections,
     ledger_receivables,
@@ -229,6 +230,75 @@ def create_receivable(
             dataset_id=dataset_id,
             paid_on_behalf_row_key=paid.row_key,
             amount_vnd=paid.amount_vnd,
+        )
+    )
+    return resolved_id
+
+
+def create_bill_receivable(
+    connection: Connection,
+    *,
+    session_id: str,
+    dataset_id: str,
+    source_transaction_id: str,
+    bill_draft_id: str,
+    total_vnd: int,
+    payer_share_vnd: int,
+    allocations: dict,
+    receivable_id: str | None = None,
+) -> str:
+    """Attach a structured bill allocation to an existing expense movement.
+
+    Unlike `create_receivable()`, this path keeps an ordinary `expense`
+    transaction's semantic row intact. The sidecar records the other
+    participants' amount as a receivable and the payer's share for consumption
+    metrics. It never inserts or edits a cash movement.
+    """
+    source = _transaction(connection, session_id, dataset_id, source_transaction_id)
+    if _transaction_type(connection, source_transaction_id) != "expense":
+        raise LedgerLinkError("bill source must have ordinary expense transaction type")
+    if source.direction != "expense":
+        raise LedgerLinkError("bill source must have expense direction")
+    if type(total_vnd) is not int or total_vnd <= 0 or type(payer_share_vnd) is not int:
+        raise LedgerLinkError("bill amounts must be positive integer VND values")
+    if source.amount_vnd != total_vnd:
+        raise LedgerLinkError("bill total must equal the source expense amount")
+    if not 0 <= payer_share_vnd < total_vnd:
+        raise LedgerLinkError("payer share must be non-negative and less than the bill total")
+    if not isinstance(allocations, dict):
+        raise LedgerLinkError("bill allocations must be a structured object")
+
+    existing_receivable = connection.execute(
+        select(ledger_receivables.c.id).where(
+            ledger_receivables.c.session_id == session_id,
+            ledger_receivables.c.dataset_id == dataset_id,
+            ledger_receivables.c.paid_on_behalf_row_key == source.row_key,
+        )
+    ).first()
+    if existing_receivable is not None:
+        raise LedgerLinkError("source expense already has a receivable")
+
+    resolved_id = receivable_id or str(uuid4())
+    connection.execute(
+        ledger_receivables.insert().values(
+            id=resolved_id,
+            session_id=session_id,
+            dataset_id=dataset_id,
+            paid_on_behalf_row_key=source.row_key,
+            amount_vnd=total_vnd - payer_share_vnd,
+        )
+    )
+    connection.execute(
+        ledger_bill_splits.insert().values(
+            bill_draft_id=bill_draft_id,
+            session_id=session_id,
+            dataset_id=dataset_id,
+            source_row_key=source.row_key,
+            receivable_id=resolved_id,
+            total_vnd=total_vnd,
+            payer_share_vnd=payer_share_vnd,
+            receivable_vnd=total_vnd - payer_share_vnd,
+            allocations_json=allocations,
         )
     )
     return resolved_id

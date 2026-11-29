@@ -1,6 +1,6 @@
 # Kế hoạch release — Role Frontend và Live Workspace
 
-**Trạng thái ngày 29/11:** F01–F04 và F06 có code theo evidence bên dưới. F05 reducer, lọc event stale và thay thế request text cũ đã có code/test; ngắt audio chưa có. F07 có đường text-only qua gateway deterministic local, chưa có provider voice. F08 mới có Docker demo local. Browser E2E trên Docker local/HTTP đã pass; F09 tổng thể vẫn mở vì chưa có HTTPS, thiết bị thật thứ hai hoặc public deploy. G4 vẫn PARTIAL, G5 đạt fallback local trên Chromium; các kết quả FE này không chứng minh voice/provider hoặc release. Theo quyết định sản phẩm mới, profile editor, bộ chọn profile, bảng ledger và các nút F04 gọi API thủ công đã được gỡ khỏi màn người dùng; mock dataset vẫn được seed và giữ trong DB. Web đã tồn tại dưới dạng React/Vite. Phone-frame chỉ là mockup để trình diễn trên desktop, chưa phải app native. Stack đã chọn: Vite + React + TypeScript, CSS tokens, Recharts; FE không tự tính kết quả tiền.
+**Trạng thái ngày 30/11:** F01–F04 và F06 có code theo evidence bên dưới. F05 reducer, lọc event stale và thay thế request text cũ đã có code/test; ngắt audio chưa có. F07 có đường text-only qua gateway deterministic local, chưa có provider voice. F08 mới có Docker demo local. Browser E2E gateway + planning nhiều lượt + mic fallback trên Docker/Vite local đã pass; F09 tổng thể vẫn mở vì chưa có HTTPS, thiết bị thật thứ hai hoặc public deploy. G4 vẫn PARTIAL, G5 đạt fallback local trên Chromium; các kết quả FE này không chứng minh voice/provider hoặc release. Theo quyết định sản phẩm mới, profile editor, bộ chọn profile, bảng ledger và các nút F04 gọi API thủ công đã được gỡ khỏi màn người dùng; mock dataset vẫn được seed và giữ trong DB. Chat là bề mặt chính; kết quả, draft, xác nhận, receipt và lịch sử dùng ngôn ngữ sản phẩm thay cho snapshot/plan IDs. Web đã tồn tại dạng React/Vite. Phone-frame chỉ là mockup để trình diễn trên desktop, chưa phải app native. Stack đã chọn: Vite + React + TypeScript, CSS tokens, Recharts; FE không tự tính kết quả tiền.
 
 **Phụ trách:** FE sở hữu services/web, Dockerfile.web, UI event reducer, browser E2E và kiểm tra thiết bị thật. BE sở hữu API/DB/Compose, AI sở hữu provider adapter và tool policy. Điểm giao diện giữa các role là [API contract](api-contract.md); đề xuất sửa contract trước khi hai bên code khác shape.
 
@@ -74,7 +74,7 @@
 
 - [x] F04.1–F04.4: closed registry, summary card, cashflow chart, comparison table và optimizer wiring.
 - [x] Nút manual test không còn được mount trong màn sản phẩm; giữ API/tool để agent và QA dùng.
-- [x] Text gateway nối summary/purchase/draft; [ ] compare/optimizer qua hội thoại và click-through browser còn mở ở F09.
+- [x] Text gateway nối summary/purchase/draft và planning comparison/optimizer qua hội thoại; click-through browser cho planning tới draft/confirm/receipt/reload đã có ở F09. Voice provider còn mở.
 
 **Phụ thuộc:** BE B05/B06; F03. **File dự kiến:** src/components/workspace/, registry.ts, chart/table.
 
@@ -105,9 +105,9 @@
 
 **Phụ thuộc:** BE B07; F04/F05. **File dự kiến:** DraftCard, ConfirmAction, PlanHistory.
 
-1. F06.1 DraftCard hiện phương án, phí, ngày, reserve impact, mục tiêu ảnh hưởng và base version; nút hủy và nút xác nhận tách rõ.
+1. F06.1 DraftCard hiện phương án, phí, ngày, ảnh hưởng đến reserve và mục tiêu; trạng thái dùng hồ sơ hiện tại thay cho snapshot ID/version nội bộ. Nút hủy và nút xác nhận tách rõ.
 2. F06.2 Tạo crypto.randomUUID() một lần cho từng draft, giữ trong state/sessionStorage để retry cùng key. Khóa nút khi đang gửi, nhưng vẫn xử lý response replay.
-3. F06.3 Sau click/tap gọi POST /plans/{draft_id}/confirm với bearer và Idempotency-Key; nhận receipt rồi GET /plans, hiển thị plan ID/version.
+3. F06.3 Sau click/tap gọi POST /plans/{draft_id}/confirm với bearer và Idempotency-Key; nhận receipt, báo xác nhận thành công và GET /plans để cập nhật lịch sử. Không hiển thị ID nội bộ.
 4. F06.4 Restore plan cũ đi qua restore-draft, preview và click confirm; 409 stale yêu cầu người dùng tính lại.
 
 **Kiểm tra:** double click, refresh giữa request, mất mạng rồi retry cùng key → một plan/receipt; model nói “lưu” không tạo request confirm. **Đạt khi:** mọi write có hành động UI rõ và plan history đọc từ DB.
@@ -145,16 +145,19 @@
 
 ## F09 — E2E, mobile và deploy
 
-**Trạng thái: local browser E2E đã pass; F09 tổng thể CHƯA HOÀN TẤT.** Browser flow chạy trên Docker web/API local qua HTTP/SQLite; không phải bằng chứng staging/public, HTTPS, thiết bị thứ hai hoặc voice. Phone-frame và viewport nhỏ không được tính là app native/điện thoại thật.
+**Trạng thái: local browser E2E đã pass; F09 tổng thể CHƯA HOÀN TẤT.** Gateway, planning nhiều lượt và mic fallback đã chạy trên API/Vite local qua HTTP/SQLite; đây không phải bằng chứng staging/public, HTTPS, thiết bị thứ hai hoặc voice provider. Phone-frame và viewport nhỏ không được tính là app native/điện thoại thật.
 
 **Phụ thuộc:** F01–F08; BE B09/B10; AI A07. **File dự kiến:** services/web/e2e/, CI config.
 
 1. [x] F09.1 Local browser E2E cho summary/horizon, stale và unsupported events, unsupported intent không gọi tool, snapshot conflict, session isolation, draft preview, không auto-commit, reload giữ draft/key và explicit confirm/receipt.
-2. [ ] F09.2 Chưa thử tay trên thiết bị thứ hai qua HTTPS với mic/loa/ngắt lời; viewport 375×812 trong Chromium không thay thế bước này.
-3. [ ] F09.3 Chưa có evidence cho CI chạy test:e2e cùng Docker/PostgreSQL integration trên checkout sạch.
-4. [ ] F09.4 Chưa kiểm CORS/HTTPS/CSP/quota/log trên public URL.
+2. [x] Planning multi-turn E2E: start workflow → hỏi mục tiêu/điều kiện → nhận so sánh có provenance → đổi điều kiện → stale workflow và option cũ đều trả 409, preview cũ không render → draft → click confirm → receipt → reload vẫn thấy kế hoạch. Script `services/web/e2e/planning-workflow.spec.mjs` dùng API/Vite proxy thật; chọn fixture synthetic `steady_salary` để có hai mục tiêu đổi qua lại, không stub phản hồi tài chính.
+3. [ ] F09.2 Chưa thử tay trên thiết bị thứ hai qua HTTPS với mic/loa/ngắt lời; viewport 375×812 trong Chromium không thay thế bước này.
+4. [ ] F09.3 Chưa có evidence cho CI chạy test:e2e cùng Docker/PostgreSQL integration trên checkout sạch.
+5. [ ] F09.4 Chưa kiểm CORS/HTTPS/CSP/quota/log trên public URL.
 
 **Evidence local đo ngày 29/11:** PowerShell tại `services/web`: `$env:WEB_URL='http://127.0.0.1:8080/'; npm run test:e2e` → exit 0; output `text gateway browser flow: summary/horizon, stale and unsupported events, session isolation, draft/confirm passed`. Playwright Core 1.65.1, headless Chromium dùng Chrome cài tại `C:/Program Files/Google/Chrome/Application/chrome.exe`, viewport 375×812, Docker web/API local qua HTTP/SQLite. E2E không kiểm voice, HTTPS, thiết bị thứ hai hoặc public deploy.
+
+**Evidence planning local đo ngày 30/11:** SQLite DB tạm qua `$env:FINTWIN_DB_PATH = Join-Path $env:TEMP 'fintwin-planning-e2e.sqlite'; uv run --frozen --extra dev uvicorn fintwin.app:app --app-dir services/api --host 127.0.0.1 --port 8000`; Vite dev server qua `npm run dev -- --host 127.0.0.1 --port 5173` (proxy `/api` → `127.0.0.1:8000`). Từ `services/web`, `$env:WEB_URL='http://127.0.0.1:5173/'; npm run test:e2e:planning` → pass **hai lần**; output `planning browser flow: clarification, forecast provenance, constraint revision, stale workflow/option 409, draft/confirm/receipt/reload passed`. Cùng URL, `npm run test:e2e` → exit 0 với ba output: text gateway pass, planning flow pass, mic fallback/offline/recovery pass. Confirmation test giữ receipt hiển thị trong lúc `GET /profile` và `GET /plans` sau commit còn đang chạy. Build vẫn có cảnh báo bundle JS 701.75 kB. Test này dùng local HTTP/SQLite, không kiểm public deploy, HTTPS, thiết bị thứ hai hoặc voice provider.
 
 **Đạt khi:** G4/G5 và phần FE của G6 có URL, thiết bị, trình duyệt, lệnh và kết quả thật; hiện E2E local chỉ là một phần bằng chứng, không đóng gate và không tính mock là release.
 

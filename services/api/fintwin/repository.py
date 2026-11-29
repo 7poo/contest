@@ -30,15 +30,20 @@ from sqlalchemy.engine import Connection
 
 from .db_schema import (
     audit_events,
+    bill_split_drafts,
+    bill_split_idempotency,
     cashflow_items,
+    demo_datasets,
     drafts,
     financial_snapshots,
     goals,
     idempotency,
+    ledger_transactions,
     plans,
     scenarios,
     sessions,
 )
+from .ledger import LedgerLinkError, create_bill_receivable
 
 # B07.4: every audit_events row in the app goes through write_audit_event()
 # below, which enforces this allowlist. Values must be short ids or short
@@ -170,6 +175,26 @@ class ScenarioMismatch(PlanConfirmationError):
     horizon (maps to 409, per docs/api-contract.md's error table)."""
 
 
+class BillSplitNotFound(Exception):
+    """Bill draft does not belong to the authenticated session."""
+
+
+class BillSplitNotPending(Exception):
+    """Bill draft is expired or already committed."""
+
+
+class BillSplitStale(Exception):
+    """The bill draft was created against an older financial snapshot."""
+
+
+class BillSplitIdempotencyConflict(Exception):
+    """Idempotency key has already been used for another bill draft."""
+
+
+class BillSplitSourceConflict(Exception):
+    """The source expense changed, was split already, or no longer matches."""
+
+
 @dataclass(frozen=True)
 class PlanReceipt:
     plan_id: str
@@ -187,6 +212,26 @@ class ProfileReceipt:
     version: int
     profile_snapshot_id: str
     committed_at: str  # ISO 8601; same replay-stability reasoning as above.
+
+
+@dataclass(frozen=True)
+class BillSplitReceipt:
+    bill_draft_id: str
+    status: str
+    version: int
+    source_transaction_id: str
+    receivable_id: str
+    total_vnd: int
+    payer_share_vnd: int
+    receivable_vnd: int
+    cash_movement_added: bool
+    participants: list[dict]
+    items: list[dict]
+    committed_at: str
+
+    @classmethod
+    def from_json(cls, value: dict) -> BillSplitReceipt:
+        return cls(**value)
 
 
 @dataclass(frozen=True)
@@ -486,6 +531,163 @@ def confirm_profile_draft(
         profile_snapshot_id=new_snapshot_id,
         committed_at=committed_at,
     )
+
+
+def confirm_bill_split(
+    connection: Connection,
+    *,
+    session_id: str,
+    bill_draft_id: str,
+    idempotency_key: str,
+    request_id: str,
+) -> BillSplitReceipt:
+    """Commit an allocation and receivable without another cash movement.
+
+    Locking the session row serializes first-time keys for this owner, so a
+    concurrent replay observes and returns the stable receipt rather than
+    encountering an already-committed draft. The source expense, receivable,
+    allocation sidecar, draft status, idempotency row, and audit event commit
+    or roll back together.
+    """
+    if not idempotency_key or len(idempotency_key) > 128:
+        raise ValueError("idempotency key must contain 1 to 128 characters")
+
+    owner = connection.execute(
+        select(sessions.c.version, sessions.c.current_snapshot_id)
+        .where(sessions.c.id == session_id)
+        .with_for_update()
+    ).first()
+    if owner is None:
+        raise BillSplitNotFound("bill draft not found for this session")
+
+    prior = connection.execute(
+        select(bill_split_idempotency).where(
+            bill_split_idempotency.c.session_id == session_id,
+            bill_split_idempotency.c.request_key == idempotency_key,
+        )
+    ).first()
+    if prior is not None:
+        if prior.bill_draft_id != bill_draft_id:
+            raise BillSplitIdempotencyConflict(
+                "idempotency key is already assigned to a different bill draft"
+            )
+        return BillSplitReceipt.from_json(prior.receipt_json)
+
+    draft = connection.execute(
+        select(bill_split_drafts)
+        .where(
+            bill_split_drafts.c.session_id == session_id,
+            bill_split_drafts.c.id == bill_draft_id,
+        )
+        .with_for_update()
+    ).first()
+    if draft is None:
+        raise BillSplitNotFound("bill draft not found for this session")
+    if draft.status != "pending":
+        raise BillSplitNotPending("bill draft is no longer pending")
+    expires_at = draft.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=UTC)
+    if expires_at <= datetime.now(UTC):
+        raise BillSplitNotPending("bill draft has expired")
+    if (
+        owner.current_snapshot_id != draft.base_snapshot_id
+        or owner.version != draft.base_version
+    ):
+        raise BillSplitStale("bill draft base snapshot/version is stale")
+
+    dataset = connection.execute(
+        select(demo_datasets.c.id).where(
+            demo_datasets.c.id == draft.dataset_id,
+            demo_datasets.c.session_id == session_id,
+        )
+    ).first()
+    if dataset is None:
+        raise BillSplitNotFound("bill draft not found for this session")
+    source = connection.execute(
+        select(ledger_transactions.c.id).where(
+            ledger_transactions.c.session_id == session_id,
+            ledger_transactions.c.dataset_id == draft.dataset_id,
+            ledger_transactions.c.row_key == draft.source_row_key,
+        )
+    ).first()
+    if source is None:
+        raise BillSplitNotFound("bill source not found for this session")
+
+    preview = draft.result_json
+    try:
+        receivable_id = create_bill_receivable(
+            connection,
+            session_id=session_id,
+            dataset_id=draft.dataset_id,
+            source_transaction_id=source.id,
+            bill_draft_id=draft.id,
+            total_vnd=preview["total_vnd"],
+            payer_share_vnd=preview["payer_share_vnd"],
+            allocations={
+                "payer_participant_id": preview["payer_participant_id"],
+                "participants": preview["participants"],
+                "items": preview["items"],
+            },
+        )
+    except LedgerLinkError as exc:
+        raise BillSplitSourceConflict(str(exc)) from exc
+
+    committed_at = datetime.now(UTC).isoformat()
+    receipt = BillSplitReceipt(
+        bill_draft_id=draft.id,
+        status="committed",
+        version=owner.version,
+        source_transaction_id=source.id,
+        receivable_id=receivable_id,
+        total_vnd=preview["total_vnd"],
+        payer_share_vnd=preview["payer_share_vnd"],
+        receivable_vnd=preview["receivable_vnd"],
+        cash_movement_added=False,
+        participants=preview["participants"],
+        items=preview["items"],
+        committed_at=committed_at,
+    )
+    receipt_json = {
+        "bill_draft_id": receipt.bill_draft_id,
+        "status": receipt.status,
+        "version": receipt.version,
+        "source_transaction_id": receipt.source_transaction_id,
+        "receivable_id": receipt.receivable_id,
+        "total_vnd": receipt.total_vnd,
+        "payer_share_vnd": receipt.payer_share_vnd,
+        "receivable_vnd": receipt.receivable_vnd,
+        "cash_movement_added": receipt.cash_movement_added,
+        "participants": receipt.participants,
+        "items": receipt.items,
+        "committed_at": receipt.committed_at,
+    }
+    connection.execute(
+        bill_split_drafts.update()
+        .where(
+            bill_split_drafts.c.session_id == session_id,
+            bill_split_drafts.c.id == draft.id,
+            bill_split_drafts.c.status == "pending",
+        )
+        .values(status="committed")
+    )
+    connection.execute(
+        bill_split_idempotency.insert().values(
+            session_id=session_id,
+            request_key=idempotency_key,
+            bill_draft_id=draft.id,
+            receipt_json=receipt_json,
+        )
+    )
+    write_audit_event(
+        connection,
+        session_id=session_id,
+        event_type="bill_split.confirmed",
+        request_id=request_id,
+        object_id=draft.id,
+        metadata={"reason": "structured_bill"},
+    )
+    return receipt
 
 
 def list_plans(connection: Connection, *, session_id: str) -> list[dict]:

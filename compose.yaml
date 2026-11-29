@@ -1,17 +1,46 @@
 name: fintwin
 
-# Local demo uses the shared SQLAlchemy schema on SQLite. PostgreSQL migration
-# remains isolated in compose.pgtest.yaml until a release stack is selected.
+# Local demo runs on PostgreSQL (schema via Alembic). The password comes from
+# FINTWIN_DEV_DB_PASSWORD (shell or the git-ignored .env); it is never committed.
 services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: fintwin
+      POSTGRES_DB: fintwin
+      POSTGRES_PASSWORD: ${FINTWIN_DEV_DB_PASSWORD:?Set FINTWIN_DEV_DB_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fintwin -d fintwin"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - fintwin_pg_data:/var/lib/postgresql/data
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+      target: runtime
+    environment:
+      FINTWIN_POSTGRES_URL: postgresql+psycopg://fintwin:${FINTWIN_DEV_DB_PASSWORD}@db:5432/fintwin
+    command: ["alembic", "-c", "alembic.ini", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+
   api:
     build:
       context: .
       dockerfile: Dockerfile.api
       target: runtime
     environment:
-      FINTWIN_DB_PATH: /data/fintwin.db
-    volumes:
-      - fintwin_data_v2:/data
+      FINTWIN_POSTGRES_URL: postgresql+psycopg://fintwin:${FINTWIN_DEV_DB_PASSWORD}@db:5432/fintwin
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     ports:
       - "127.0.0.1:8000:8000"
 
@@ -34,5 +63,5 @@ services:
       - "127.0.0.1:8080:8080"
 
 volumes:
-  # Use a fresh volume; the pre-B04 volume is kept outside this stack because its layout is incompatible.
-  fintwin_data_v2:
+  # The previous SQLite demo data stays in the unreferenced fintwin_data_v2 volume.
+  fintwin_pg_data:

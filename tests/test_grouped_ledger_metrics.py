@@ -59,6 +59,7 @@ def test_grouped_expense_routes_match_ledger_and_sort_keys(tmp_path, group_by):
     assert response.status_code == 200
     result = response.json()
     assert result["group_by"] == group_by
+    assert result["metric_version"] == "v1"
     assert result["groups"] == expected
     assert all(type(group["value"]) is int for group in result["groups"])
     assert [group["key"] for group in result["groups"]] == sorted(
@@ -169,6 +170,7 @@ def test_omitting_group_by_keeps_scalar_response_shape(tmp_path):
         "session_id",
         "snapshot_id",
         "metric",
+        "metric_version",
         "value",
         "unit",
         "period",
@@ -182,3 +184,4 @@ def test_omitting_group_by_keeps_scalar_response_shape(tmp_path):
         "basis",
         "seed_version",
     }
+    assert response.json()["metric_version"] == "v1"

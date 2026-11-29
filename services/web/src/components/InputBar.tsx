@@ -31,9 +31,9 @@ const STATE_LABEL: Record<string, string> = {
  * src/voice/providerAdapter.ts): pressing mic requests the real browser mic
  * permission, then always routes through `selectVoiceAdapter()`'s text
  * fallback (`onSubmitViaMic`), honestly reported via `voiceFallbackNotice`
- * rather than pretending voice was understood. The "Dữ liệu demo" label
- * keeps that explicit. Mic and send buttons meet the >=44x44px tap target
- * floor (F02.4).
+ * rather than pretending voice was understood. The app header identifies
+ * the synthetic-data demo once; the composer stays focused on input.
+ * Mic and send buttons meet the >=44x44px tap target floor (F02.4).
  */
 export default function InputBar({
   voice,
@@ -68,7 +68,6 @@ export default function InputBar({
 
   return (
     <div className="input-bar">
-      <span className="demo-badge input-bar-badge">Dữ liệu demo</span>
       <div className="input-bar-row">
         <label htmlFor={inputId} className="visually-hidden">
           Nhập câu hỏi cho trợ lý

@@ -88,7 +88,10 @@ export function useSession(): SessionState {
     if (!session) return;
     let live = true;
     const controller = new AbortController();
-    setConnection("connecting");
+    // A background refetch after commit must not unmount the workspace while
+    // its receipt is being shown. Initial session/profile loading still uses
+    // the splash screen because there is no profile to keep on screen yet.
+    if (!profile) setConnection("connecting");
     // F03.1: on load (and on any later refetch), read profile and plans
     // together — both calls fire before either settles, so a stale profile
     // never gets paired with plans from a different session/snapshot.

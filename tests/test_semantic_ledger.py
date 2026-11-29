@@ -119,6 +119,7 @@ def test_ledger_metrics_match_hand_summed_october_profile(
     assert type(expense.value) is int
     assert rate.value == pytest.approx(savings_rate)
     assert rate.unit == "ratio"
+    assert rate.metric_version == "v1"
     assert net.source == expense.source == rate.source == "ledger"
     assert net.basis == expense.basis == rate.basis == "synthetic"
     assert net.seed_version == expense.seed_version == rate.seed_version == SEED_VERSION
@@ -290,6 +291,15 @@ def test_actual_expense_excludes_transfer_and_debt_and_nets_refund(tmp_path):
     food_expense = query_metric(
         engine, session_id, "actual_expense", {"category": "food"}, _OCTOBER, source="ledger"
     )
+    cash_outflow = query_metric(
+        engine,
+        session_id,
+        "cash_outflow",
+        {},
+        _OCTOBER,
+        source="ledger",
+        metric_version="v2",
+    )
 
     # 18,000,000 (unaffected categories) - 500,000 refund. The transfer,
     # debt repayment, and paid-on-behalf rows contribute nothing either way.
@@ -303,6 +313,74 @@ def test_actual_expense_excludes_transfer_and_debt_and_nets_refund(tmp_path):
     # transfer leg is internal and does not appear as external in/out.
     # 2,000,000 baseline - 2,000,000 debt - 300,000 paid + 500,000 refund.
     assert net.value == 200_000
+    # Gross cash outflow includes principal repayment and the amount paid on
+    # behalf, but excludes the paired internal move and does not net a refund.
+    assert cash_outflow.value == 20_300_000
+    assert cash_outflow.metric_version == "v2"
+
+
+def test_metric_v2_allows_negative_savings_rate_and_v1_remains_compatible(tmp_path):
+    engine, session_ids = _engine_with_profiles(tmp_path, "standard")
+    session_id = session_ids["standard"]
+    with engine.begin() as connection:
+        _insert_extra_ledger_row(
+            connection,
+            session_id=session_id,
+            transaction_type="expense",
+            direction="expense",
+            amount_vnd=5_000_000,
+            transaction_date=date(2026, 10, 20),
+            category="food",
+            label="Additional consumption expense",
+        )
+
+    legacy = query_metric(
+        engine, session_id, "savings_rate", {}, _OCTOBER, source="ledger", metric_version="v1"
+    )
+    versioned = query_metric(
+        engine, session_id, "savings_rate", {}, _OCTOBER, source="ledger", metric_version="v2"
+    )
+
+    # Income is 20m and consumption expense is 23m. V1 preserves its clamp;
+    # v2 represents a 3m deficit as a -15% savings rate.
+    assert legacy.value == 0.0
+    assert legacy.metric_version == "v1"
+    assert versioned.value == pytest.approx(-0.15)
+    assert versioned.metric_version == "v2"
+
+
+def test_metric_v2_returns_null_for_zero_denominator_and_null_comparison_delta(tmp_path):
+    engine, session_ids = _engine_with_profiles(tmp_path, "standard")
+    result = query_metric(
+        engine,
+        session_ids["standard"],
+        "savings_rate",
+        {},
+        "current_month",
+        compare="previous_month",
+        source="ledger",
+        metric_version="v2",
+    )
+
+    # The ledger ends in October, so the current (November) period has no
+    # recognized income. `null` means undefined; it must not masquerade as 0%.
+    assert result.value is None
+    assert result.compare_value == pytest.approx(0.1)
+    assert result.delta is None
+
+
+def test_unknown_metric_version_is_rejected_before_reading_data(tmp_path):
+    engine, session_ids = _engine_with_profiles(tmp_path, "standard")
+    with pytest.raises(ValueError, match="malformed query_metric request"):
+        query_metric(
+            engine,
+            session_ids["standard"],
+            "savings_rate",
+            {},
+            _OCTOBER,
+            source="ledger",
+            metric_version="v99",
+        )
 
 
 def test_actual_expense_group_by_sums_to_value_with_new_transaction_types(tmp_path):

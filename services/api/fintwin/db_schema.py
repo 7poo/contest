@@ -406,6 +406,109 @@ ledger_receivable_collections = Table(
     CheckConstraint("amount_vnd > 0", name="ck_ledger_receivable_collections_amount"),
 )
 
+# Structured bill allocation is an additive sidecar to a pre-existing expense
+# movement. The source row remains untouched; the receivable portion and
+# payer's personal share are explicit so cash_outflow is not duplicated and
+# actual_expense can use the payer share. Participant/item IDs are opaque
+# validated codes; this JSON must never contain names or free-text notes.
+bill_split_drafts = Table(
+    "bill_split_drafts",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("session_id", String(36), nullable=False),
+    Column("dataset_id", String(36), nullable=False),
+    Column("source_row_key", String(100), nullable=False),
+    Column("base_snapshot_id", String(36), nullable=False),
+    Column("base_version", Integer, nullable=False),
+    Column("result_json", json_type, nullable=False),
+    Column("status", String(16), nullable=False, server_default="pending"),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+    UniqueConstraint("session_id", "id", name="uq_bill_split_drafts_owner_id"),
+    ForeignKeyConstraint(
+        ["session_id", "dataset_id"],
+        ["demo_datasets.session_id", "demo_datasets.id"],
+        name="fk_bill_split_drafts_dataset_owner",
+    ),
+    ForeignKeyConstraint(
+        ["session_id", "base_snapshot_id"],
+        ["financial_snapshots.session_id", "financial_snapshots.id"],
+        name="fk_bill_split_drafts_snapshot_owner",
+    ),
+    ForeignKeyConstraint(
+        ["dataset_id", "source_row_key"],
+        ["ledger_transactions.dataset_id", "ledger_transactions.row_key"],
+        name="fk_bill_split_drafts_source_row",
+    ),
+    CheckConstraint("base_version >= 1", name="ck_bill_split_drafts_base_version"),
+    CheckConstraint(
+        "status IN ('pending', 'committed', 'expired')", name="ck_bill_split_drafts_status"
+    ),
+)
+
+bill_split_idempotency = Table(
+    "bill_split_idempotency",
+    metadata,
+    Column("session_id", String(36), nullable=False),
+    Column("request_key", String(128), nullable=False),
+    Column("bill_draft_id", String(36), nullable=False),
+    Column("receipt_json", json_type, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    PrimaryKeyConstraint("session_id", "request_key", name="pk_bill_split_idempotency"),
+    ForeignKeyConstraint(
+        ["session_id", "bill_draft_id"],
+        ["bill_split_drafts.session_id", "bill_split_drafts.id"],
+        name="fk_bill_split_idempotency_draft_owner",
+    ),
+)
+
+ledger_bill_splits = Table(
+    "ledger_bill_splits",
+    metadata,
+    Column("bill_draft_id", String(36), primary_key=True),
+    Column("session_id", String(36), nullable=False),
+    Column("dataset_id", String(36), nullable=False),
+    Column("source_row_key", String(100), nullable=False),
+    Column("receivable_id", String(36), nullable=False),
+    Column("total_vnd", BigInteger, nullable=False),
+    Column("payer_share_vnd", BigInteger, nullable=False),
+    Column("receivable_vnd", BigInteger, nullable=False),
+    Column("allocations_json", json_type, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    ForeignKeyConstraint(
+        ["session_id", "dataset_id"],
+        ["demo_datasets.session_id", "demo_datasets.id"],
+        name="fk_ledger_bill_splits_dataset_owner",
+    ),
+    ForeignKeyConstraint(
+        ["session_id", "bill_draft_id"],
+        ["bill_split_drafts.session_id", "bill_split_drafts.id"],
+        name="fk_ledger_bill_splits_draft_owner",
+    ),
+    ForeignKeyConstraint(
+        ["dataset_id", "source_row_key"],
+        ["ledger_transactions.dataset_id", "ledger_transactions.row_key"],
+        name="fk_ledger_bill_splits_source_row",
+    ),
+    ForeignKeyConstraint(
+        ["session_id", "dataset_id", "receivable_id"],
+        ["ledger_receivables.session_id", "ledger_receivables.dataset_id", "ledger_receivables.id"],
+        name="fk_ledger_bill_splits_receivable_owner",
+    ),
+    UniqueConstraint(
+        "session_id", "dataset_id", "source_row_key", name="uq_ledger_bill_splits_source"
+    ),
+    UniqueConstraint(
+        "session_id", "dataset_id", "receivable_id", name="uq_ledger_bill_splits_receivable"
+    ),
+    CheckConstraint("total_vnd > 0", name="ck_ledger_bill_splits_total"),
+    CheckConstraint(
+        "payer_share_vnd >= 0 AND receivable_vnd > 0 "
+        "AND total_vnd = payer_share_vnd + receivable_vnd",
+        name="ck_ledger_bill_splits_reconciliation",
+    ),
+)
+
 ledger_refund_links = Table(
     "ledger_refund_links",
     metadata,
@@ -544,6 +647,35 @@ plans = Table(
         name="fk_plans_previous_owner",
     ),
     CheckConstraint("version >= 1", name="ck_plans_version"),
+)
+
+# Server-owned, session-scoped planning workflow state. Only normalized task
+# fields and current scenario references are stored here; raw user text and
+# transcripts must never be copied into this table.
+agent_workflows = Table(
+    "agent_workflows",
+    metadata,
+    Column("session_id", String(36), primary_key=True),
+    Column("workflow_id", String(36), nullable=False, unique=True),
+    Column("snapshot_id", String(36), nullable=False),
+    Column("base_version", Integer, nullable=False),
+    Column("revision", Integer, nullable=False, server_default="0"),
+    Column("status", String(24), nullable=False),
+    Column("state_json", json_type, nullable=False),
+    ForeignKeyConstraint(
+        ["session_id", "snapshot_id"],
+        ["financial_snapshots.session_id", "financial_snapshots.id"],
+        name="fk_agent_workflows_snapshot_owner",
+    ),
+    ForeignKeyConstraint(
+        ["session_id"], ["sessions.id"], name="fk_agent_workflows_session"
+    ),
+    CheckConstraint("base_version >= 1", name="ck_agent_workflows_base_version"),
+    CheckConstraint("revision >= 0", name="ck_agent_workflows_revision"),
+    CheckConstraint(
+        "status IN ('collecting', 'comparison_ready', 'awaiting_confirmation', 'completed')",
+        name="ck_agent_workflows_status",
+    ),
 )
 
 idempotency = Table(

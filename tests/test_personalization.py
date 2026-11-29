@@ -16,11 +16,12 @@ from fintwin.optimizer import GoalSpec, _apply_priority_hint, _HintedGoalView, o
 from fintwin.personalization import (
     DraftHistoryEntry,
     compute_priority_hint,
+    compute_priority_preference,
     fetch_draft_history,
 )
 from fintwin.repository import confirm_plan
 from fintwin.seed import seed_demo_session
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, update
 
 # --- IL04.3: two different histories -> different, reproducible hints -----
 
@@ -111,6 +112,40 @@ def test_pending_and_expired_drafts_are_neutral_not_negative_evidence():
         ),
     ]
     assert compute_priority_hint(history) == {}
+
+
+def test_preference_exposes_version_and_explanation_from_confirmed_signals_only():
+    history = [
+        DraftHistoryEntry(
+            kind="plan",
+            status="committed",
+            result={"allocation": {"g1": 100}, "unmet_goals": []},
+            draft_id="confirmed-draft",
+            plan_id="confirmed-plan",
+        ),
+        DraftHistoryEntry(
+            kind="plan",
+            status="pending",
+            result={"allocation": {"g1": 0}, "unmet_goals": [{"goal_id": "g1"}]},
+            draft_id="pending-draft",
+        ),
+        DraftHistoryEntry(
+            kind="plan",
+            status="expired",
+            result={"payment_type": "cash"},
+            draft_id="expired-draft",
+        ),
+    ]
+
+    preference = compute_priority_preference(history)
+
+    assert preference.version == "confirmed_plan_choices_v1"
+    assert preference.signal_source == "confirmed_plan_receipts"
+    assert preference.confirmed_signal_count == 1
+    assert preference.priority_hint == {"g1": 2.0}
+    assert preference.explanation.startswith("Derived from 1 distinct confirmed plan receipt")
+    assert "Pending, expired" in preference.explanation
+    assert "funded this goal" in preference.explanations["g1"]
 
 
 def test_replayed_confirmation_identity_is_counted_once():
@@ -418,11 +453,113 @@ def test_fetch_draft_history_is_session_scoped(tmp_path):
                 created_at=now,
             )
         )
+        connection.execute(
+            idempotency.insert().values(
+                session_id=other_session_id,
+                request_key="other-key",
+                draft_id="other-draft",
+                receipt_json={
+                    "draft_id": "other-draft",
+                    "plan_id": "other-plan",
+                    "status": "committed",
+                    "version": seed_result.version,
+                    "committed_at": now.isoformat(),
+                },
+                created_at=now,
+            )
+        )
 
     own = fetch_draft_history(engine, session_id=session_id)
     other = fetch_draft_history(engine, session_id=other_session_id)
     assert [entry.draft_id for entry in own] == ["draft-1", "draft-3"]
     assert [entry.draft_id for entry in other] == ["other-draft"]
+
+
+def test_fetch_draft_history_ignores_committed_plan_without_receipt(tmp_path):
+    engine = create_engine(f"sqlite+pysqlite:///{tmp_path / 'orphan-plan.db'}")
+    metadata.create_all(engine)
+    session_id = "orphan-plan-session"
+    with engine.begin() as connection:
+        seed_result = seed_demo_session(
+            connection, session_id=session_id, snapshot_id="orphan-plan-snapshot"
+        )
+        now = datetime.now(UTC)
+        connection.execute(
+            drafts.insert().values(
+                id="orphan-draft",
+                session_id=session_id,
+                base_snapshot_id=seed_result.snapshot_id,
+                base_version=seed_result.version,
+                kind="plan",
+                result_json={"allocation": {"goal-1": 100}, "unmet_goals": []},
+                status="committed",
+                created_at=now,
+                expires_at=now + timedelta(minutes=30),
+            )
+        )
+        connection.execute(
+            plans.insert().values(
+                id="orphan-plan",
+                session_id=session_id,
+                draft_id="orphan-draft",
+                previous_plan_id=None,
+                result_json={"allocation": {"goal-1": 100}, "unmet_goals": []},
+                version=seed_result.version,
+                created_at=now,
+            )
+        )
+
+    assert fetch_draft_history(engine, session_id=session_id) == []
+    with engine.begin() as connection:
+        connection.execute(
+            idempotency.insert().values(
+                session_id=session_id,
+                request_key="wrong-receipt-key",
+                draft_id="orphan-draft",
+                receipt_json={
+                    "draft_id": "another-draft",
+                    "plan_id": "orphan-plan",
+                    "status": "committed",
+                },
+            )
+        )
+    assert fetch_draft_history(engine, session_id=session_id) == []
+    with engine.begin() as connection:
+        connection.execute(
+            update(idempotency)
+            .where(
+                idempotency.c.session_id == session_id,
+                idempotency.c.request_key == "wrong-receipt-key",
+            )
+            .values(
+                receipt_json={
+                    "draft_id": "orphan-draft",
+                    "plan_id": "orphan-plan",
+                    "status": "committed",
+                    "version": seed_result.version + 1,
+                }
+            )
+        )
+    assert fetch_draft_history(engine, session_id=session_id) == []
+    with engine.begin() as connection:
+        connection.execute(
+            update(idempotency)
+            .where(
+                idempotency.c.session_id == session_id,
+                idempotency.c.request_key == "wrong-receipt-key",
+            )
+            .values(
+                receipt_json={
+                    "draft_id": "orphan-draft",
+                    "plan_id": "orphan-plan",
+                    "status": "committed",
+                    "version": seed_result.version,
+                }
+            )
+        )
+    [entry] = fetch_draft_history(engine, session_id=session_id)
+    assert entry.draft_id == "orphan-draft"
+    assert entry.plan_id == "orphan-plan"
 
 
 def test_idempotent_confirm_replay_returns_one_personalization_event(tmp_path):

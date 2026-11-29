@@ -9,7 +9,6 @@ no raw ledger rows and no write/confirmation operations.
 
 from __future__ import annotations
 
-import calendar
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
@@ -19,8 +18,12 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select
 from sqlalchemy.engine import Connection
 
-from ..db_schema import demo_datasets, financial_snapshots, sessions
-from ..ledger_forecast import _complete_months, forecast_ledger
+from ..db_schema import demo_datasets, financial_snapshots, goals, sessions
+from ..ledger_forecast import (
+    LEDGER_FORECAST_MODEL_VERSION,
+    LedgerBacktestMetrics,
+    forecast_ledger,
+)
 from ..semantic.registry import LedgerDatasetNotFound, query_metric
 
 
@@ -60,9 +63,10 @@ class _Arguments(BaseModel):
 
 
 class _MetricArguments(_Arguments):
-    metric: Literal["net_cashflow", "actual_expense", "savings_rate"]
+    metric: Literal["net_cashflow", "actual_expense", "savings_rate", "cash_outflow"]
     source: Literal["planned", "ledger"]
     period: str
+    metric_version: Literal["v1", "v2"] = "v1"
     filters: dict[str, str] = Field(default_factory=dict)
 
 
@@ -86,19 +90,32 @@ class AuthenticatedReadContext:
 
 
 @dataclass(frozen=True)
+class ProfileGoalReadResult:
+    goal_id: str
+    name: str
+    target_vnd: int
+    funded_vnd: int
+    deadline: date
+    priority: int
+    hard_deadline: bool
+
+
+@dataclass(frozen=True)
 class ProfileReadResult:
     snapshot_id: str
     as_of: date
     balance_vnd: int
     reserve_vnd: int
+    goals: tuple[ProfileGoalReadResult, ...]
 
 
 @dataclass(frozen=True)
 class MetricReadResult:
     snapshot_id: str
     metric: str
-    value: int | float
+    value: int | float | None
     unit: Literal["vnd", "ratio"]
+    metric_version: Literal["v1", "v2"]
     source: Literal["planned", "ledger"]
     period: str
     period_start: str
@@ -111,13 +128,23 @@ class MetricReadResult:
 @dataclass(frozen=True)
 class ForecastProvenance:
     source: Literal["ledger"]
+    source_table: Literal["ledger_transactions"]
     basis: Literal["synthetic"]
     seed_version: str
     ledger_snapshot_id: str
+    model_version: str
     method: Literal["median_last_3_complete_months"]
     training_months: tuple[str, str, str]
-    # Inclusive month-end of the newest complete observed month used as the
-    # forecast cutoff. Manifest history beyond this date is not used.
+    cutoff: date
+    horizon_start: date
+    horizon_end: date
+    coverage_start: date
+    coverage_end: date
+    complete_month_count: int
+    backtest_fold_count: int
+    holdout: LedgerBacktestMetrics
+    # Kept as an alias for existing internal callers; the public provenance
+    # field is `cutoff`.
     history_cutoff_date: date
 
 
@@ -231,11 +258,37 @@ class ReadToolRegistry:
         if row is None:
             raise StaleReadSnapshot("snapshot is no longer available")
 
+        goal_rows = context.connection.execute(
+            select(
+                goals.c.id,
+                goals.c.name,
+                goals.c.target_vnd,
+                goals.c.funded_vnd,
+                goals.c.deadline,
+                goals.c.priority,
+                goals.c.hard_deadline,
+            )
+            .where(goals.c.snapshot_id == context.snapshot_id)
+            .order_by(goals.c.priority, goals.c.name, goals.c.id)
+        ).all()
+
         return ProfileReadResult(
             snapshot_id=context.snapshot_id,
             as_of=row.as_of_date,
             balance_vnd=row.balance_vnd,
             reserve_vnd=row.reserve_vnd,
+            goals=tuple(
+                ProfileGoalReadResult(
+                    goal_id=goal.id,
+                    name=goal.name,
+                    target_vnd=goal.target_vnd,
+                    funded_vnd=goal.funded_vnd,
+                    deadline=goal.deadline,
+                    priority=goal.priority,
+                    hard_deadline=goal.hard_deadline,
+                )
+                for goal in goal_rows
+            ),
         )
 
     def _read_metric(self, arguments: _MetricArguments) -> MetricReadResult:
@@ -256,6 +309,7 @@ class ReadToolRegistry:
             dict(arguments.filters),
             arguments.period,
             source=arguments.source,
+            metric_version=arguments.metric_version,
         )
         if result.snapshot_id != context.snapshot_id:
             raise StaleReadSnapshot("metric result was calculated from a stale snapshot")
@@ -274,6 +328,7 @@ class ReadToolRegistry:
             metric=result.metric,
             value=result.value,
             unit=result.unit,
+            metric_version=result.metric_version,
             source=result.source,
             period=result.period,
             period_start=result.period_start,
@@ -288,34 +343,26 @@ class ReadToolRegistry:
         forecast = forecast_ledger(context.connection, context.session_id)
         dataset = context.connection.execute(
             select(
+                demo_datasets.c.id,
                 demo_datasets.c.snapshot_id,
                 demo_datasets.c.basis,
                 demo_datasets.c.seed_version,
-                demo_datasets.c.history_start,
-                demo_datasets.c.history_end,
-                demo_datasets.c.as_of_date,
             ).where(demo_datasets.c.session_id == context.session_id)
         ).first()
         if dataset is None:
             # `forecast_ledger()` normally raises first; retain an explicit
             # guard so this result cannot claim missing provenance.
             raise ReadContextError("authenticated session has no ledger provenance")
-        if dataset.seed_version != forecast.seed_version or dataset.basis != forecast.basis:
+        artifact = forecast.artifact
+        if (
+            dataset.id != artifact.dataset_id
+            or dataset.snapshot_id != artifact.snapshot_id
+            or dataset.seed_version != artifact.seed_version
+            or dataset.basis != artifact.basis
+            or artifact.source != "ledger"
+            or artifact.model_version != LEDGER_FORECAST_MODEL_VERSION
+        ):
             raise StaleReadSnapshot("ledger provenance changed while the forecast was computed")
-        complete_months = _complete_months(
-            dataset.history_start,
-            dataset.history_end,
-            dataset.as_of_date,
-        )
-        if len(complete_months) < 3:
-            raise ReadContextError("ledger history has no complete forecast training window")
-        training_months = tuple(month.strftime("%Y-%m") for month in complete_months[-3:])
-        last_training_month = complete_months[-1]
-        history_cutoff_date = date(
-            last_training_month.year,
-            last_training_month.month,
-            calendar.monthrange(last_training_month.year, last_training_month.month)[1],
-        )
         return MonthlyForecastReadResult(
             snapshot_id=context.snapshot_id,
             forecast_month=forecast.forecast_month,
@@ -324,11 +371,21 @@ class ReadToolRegistry:
             predicted_net_vnd=forecast.predicted_net_vnd,
             provenance=ForecastProvenance(
                 source="ledger",
+                source_table=artifact.source_table,
                 basis=forecast.basis,
                 seed_version=forecast.seed_version,
-                ledger_snapshot_id=dataset.snapshot_id,
+                ledger_snapshot_id=artifact.snapshot_id,
+                model_version=artifact.model_version,
                 method="median_last_3_complete_months",
-                training_months=training_months,
-                history_cutoff_date=history_cutoff_date,
+                training_months=artifact.training_months,
+                cutoff=artifact.cutoff,
+                horizon_start=artifact.horizon_start,
+                horizon_end=artifact.horizon_end,
+                coverage_start=artifact.coverage_start,
+                coverage_end=artifact.coverage_end,
+                complete_month_count=artifact.complete_month_count,
+                backtest_fold_count=artifact.backtest_fold_count,
+                holdout=artifact.holdout,
+                history_cutoff_date=artifact.cutoff,
             ),
         )
