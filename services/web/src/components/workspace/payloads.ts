@@ -6,7 +6,7 @@
  * for the workspace registry (`registry.tsx`): a payload that doesn't match is
  * rejected, never rendered with a best-effort guess.
  */
-import type { CashPoint } from "../../api";
+import type { AgentWorkflowForecast, CashPoint } from "../../api";
 
 export interface CashflowEventSummary {
   as_of: string;
@@ -32,17 +32,32 @@ export interface CashflowEventScenario {
  * wording treats both as "cashflow series" data for the same chart. Every
  * field here is copied verbatim from a server response; nothing is computed.
  */
-export interface CashflowEventPayload {
-  source: "financial_summary" | "simulate_purchase";
+interface CashflowEventBase {
   snapshot_id: string;
   reserve_vnd: number;
   series: CashPoint[];
-  summary?: CashflowEventSummary;
-  scenario?: CashflowEventScenario;
 }
 
+export interface FinancialSummaryEventPayload extends CashflowEventBase {
+  source: "financial_summary";
+  /** Requested tool horizon; series can end before this date. */
+  horizon_date: string;
+  summary: CashflowEventSummary;
+  scenario?: never;
+}
+
+export interface SimulatePurchaseEventPayload extends CashflowEventBase {
+  source: "simulate_purchase";
+  horizon_date?: never;
+  summary?: never;
+  scenario: CashflowEventScenario;
+}
+
+export type CashflowEventPayload = FinancialSummaryEventPayload | SimulatePurchaseEventPayload;
+
 function isFiniteNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value);
+  // Every numeric field in these UI payloads is an integer VND amount.
+  return typeof value === "number" && Number.isSafeInteger(value);
 }
 
 function isIsoDateString(value: unknown): value is string {
@@ -83,13 +98,16 @@ function isCashflowEventScenario(value: unknown): value is CashflowEventScenario
 export function isCashflowEventPayload(value: unknown): value is CashflowEventPayload {
   if (typeof value !== "object" || value === null) return false;
   const payload = value as Record<string, unknown>;
-  if (payload.source !== "financial_summary" && payload.source !== "simulate_purchase") return false;
   if (typeof payload.snapshot_id !== "string" || payload.snapshot_id === "") return false;
   if (!isFiniteNumber(payload.reserve_vnd)) return false;
   if (!Array.isArray(payload.series) || !payload.series.every(isCashPoint)) return false;
-  if (payload.summary !== undefined && !isCashflowEventSummary(payload.summary)) return false;
-  if (payload.scenario !== undefined && !isCashflowEventScenario(payload.scenario)) return false;
-  return true;
+  if (payload.source === "financial_summary") {
+    return isIsoDateString(payload.horizon_date) && isCashflowEventSummary(payload.summary) && payload.scenario === undefined;
+  }
+  if (payload.source === "simulate_purchase") {
+    return isCashflowEventScenario(payload.scenario) && payload.summary === undefined && payload.horizon_date === undefined;
+  }
+  return false;
 }
 
 export interface ToolFailedPayload {
@@ -150,6 +168,42 @@ export interface CompareOptionsEventPayload {
   horizon_date: string;
   assumptions_note: string;
   options: CompareOptionsEventOption[];
+  /** Present for a server-owned multi-turn planning comparison. */
+  workflow_id?: string;
+  workflow_revision?: number;
+}
+
+/** Runtime boundary for the typed forecast artifact carried by planning options. */
+export function isAgentWorkflowForecast(value: unknown): value is AgentWorkflowForecast {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const forecast = value as Record<string, unknown>;
+  const isIsoDate = (candidate: unknown): candidate is string =>
+    typeof candidate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(candidate);
+  const isMonth = (candidate: unknown): candidate is string =>
+    typeof candidate === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(candidate);
+  const validSourceTable =
+    forecast.source_table === undefined ||
+    forecast.source_table === "ledger_transactions" ||
+    forecast.source_table === "ledger_transactions+ledger_reconciliation_entries";
+  const validHistoryScope =
+    forecast.history_scope === undefined ||
+    forecast.history_scope === "seed_only" ||
+    forecast.history_scope === "seed_plus_confirmed_reconciliation";
+  return (
+    forecast.source === "ledger_transactions" &&
+    validSourceTable &&
+    validHistoryScope &&
+    forecast.basis === "synthetic" &&
+    isIsoDate(forecast.cutoff) &&
+    typeof forecast.seed_version === "string" &&
+    forecast.seed_version.length > 0 &&
+    typeof forecast.model_version === "string" &&
+    forecast.model_version.length > 0 &&
+    forecast.method === "median_last_3_complete_months" &&
+    Array.isArray(forecast.training_months) &&
+    forecast.training_months.length === 3 &&
+    forecast.training_months.every(isMonth)
+  );
 }
 
 export function isPurchaseOptionResult(value: unknown): value is PurchaseOptionResult {
@@ -191,7 +245,9 @@ function isCompareOptionsEventOption(value: unknown): value is CompareOptionsEve
   if (typeof value !== "object" || value === null) return false;
   const option = value as Record<string, unknown>;
   if (typeof option.scenario_id !== "string" || option.scenario_id === "") return false;
-  if (typeof option.assumptions !== "object" || option.assumptions === null) return false;
+  if (typeof option.assumptions !== "object" || option.assumptions === null || Array.isArray(option.assumptions)) return false;
+  const assumptions = option.assumptions as Record<string, unknown>;
+  if (assumptions.forecast !== undefined && !isAgentWorkflowForecast(assumptions.forecast)) return false;
   if (typeof option.created_at !== "string") return false;
   return isPurchaseOptionResult(option.result) || isOptimizationOptionResult(option.result);
 }
@@ -208,6 +264,18 @@ export function isCompareOptionsEventPayload(value: unknown): value is CompareOp
   if (typeof payload.snapshot_id !== "string" || payload.snapshot_id === "") return false;
   if (!isIsoDateString(payload.horizon_date)) return false;
   if (typeof payload.assumptions_note !== "string") return false;
+  const hasWorkflowId = payload.workflow_id !== undefined;
+  const hasWorkflowRevision = payload.workflow_revision !== undefined;
+  if (
+    hasWorkflowId !== hasWorkflowRevision ||
+    (hasWorkflowId && (typeof payload.workflow_id !== "string" || payload.workflow_id === "")) ||
+    (hasWorkflowRevision &&
+      (typeof payload.workflow_revision !== "number" ||
+        !Number.isSafeInteger(payload.workflow_revision) ||
+        payload.workflow_revision < 0))
+  ) {
+    return false;
+  }
   if (!Array.isArray(payload.options) || payload.options.length < 2 || payload.options.length > 5) return false;
   return payload.options.every(isCompareOptionsEventOption);
 }

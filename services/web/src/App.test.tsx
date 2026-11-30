@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "./App";
 
@@ -8,7 +8,26 @@ afterEach(() => {
   cleanup();
   sessionStorage.clear();
   vi.unstubAllGlobals();
+  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: undefined });
 });
+
+/**
+ * jsdom has no real microphone; these stand in for the browser's own
+ * getUserMedia outcome so the mic-button wiring (F07) can be exercised
+ * under each real permission state. "unavailable" is in fact jsdom's
+ * untouched default (no MediaDevices implementation at all).
+ */
+function stubMicPermission(outcome: "granted" | "denied" | "unavailable") {
+  if (outcome === "unavailable") {
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: undefined });
+    return;
+  }
+  const getUserMedia =
+    outcome === "granted"
+      ? vi.fn().mockResolvedValue({ getTracks: () => [] })
+      : vi.fn().mockRejectedValue(new DOMException("Permission denied", "NotAllowedError"));
+  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia } });
+}
 
 const PROFILE_BODY = {
   snapshot_id: "snap1",
@@ -41,7 +60,7 @@ it("offers a retry when the profile request fails, then shows the greeting", asy
   render(<App />);
 
   await user.click(screen.getByRole("button", { name: "Tạo phiên demo" }));
-  expect((await screen.findByRole("alert")).textContent).toContain("Không đọc được hồ sơ");
+  expect((await screen.findByRole("alert")).textContent).toContain("Không tải được dữ liệu phiên");
   await user.click(screen.getByRole("button", { name: "Thử lại" }));
 
   await waitFor(() =>
@@ -50,41 +69,41 @@ it("offers a retry when the profile request fails, then shows the greeting", asy
   expect(fetchMock).toHaveBeenCalledTimes(5);
 });
 
-function agentReply(events: unknown[]) {
-  return {
-    turn_id: 1,
-    assistant_text: "Tính đến 30/11/2026, bạn có thể chi an toàn tối đa 12.000.000 đ mà vẫn giữ quỹ dự phòng 15.000.000 đ.",
-    speech_text: "Tính đến ngày 30 tháng 11, bạn có thể chi an toàn tối đa 12 triệu đồng.",
-    events,
-    awaiting: [],
-    tools_called: ["get_financial_summary"],
-  };
-}
+it("creates a session from the selected synthetic person's financial profile", async () => {
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        session_id: "s-chi",
+        snapshot_id: "snap-chi",
+        version: 1,
+        token: "secret",
+        profile_id: "variable_income",
+        ledger_variant: "classic",
+      }),
+    })
+    .mockResolvedValueOnce({ ok: true, json: async () => PROFILE_BODY })
+    .mockResolvedValueOnce({ ok: true, json: async () => PLANS_BODY });
+  vi.stubGlobal("fetch", fetchMock);
+  const user = userEvent.setup();
+  render(<App />);
 
-const CASHFLOW_EVENT = {
-  schema_version: 1,
-  session_id: "s1",
-  turn_id: 1,
-  tool_call_id: "tc1",
-  snapshot_id: "snap1",
-  type: "ui.cashflow",
-  payload: {
-    source: "financial_summary",
-    snapshot_id: "snap1",
-    reserve_vnd: 15_000_000,
-    series: [{ date: "2026-11-28", balance_vnd: 35_000_000, reserve_gap_vnd: 20_000_000 }],
-    summary: {
-      as_of: "2026-11-28",
-      balance_vnd: 35_000_000,
-      available_vnd: 12_000_000,
-      shortfall_vnd: 0,
-      minimum_balance_vnd: 27_000_000,
-    },
-  },
-};
+  await user.selectOptions(screen.getByRole("combobox", { name: "Nhân vật demo" }), "variable_income");
+  await user.click(screen.getByRole("button", { name: "Tạo phiên demo" }));
+  await screen.findByText("Chào bạn, mình có thể giúp gì về tài chính hôm nay?");
 
-async function startSession(fetchMock: ReturnType<typeof vi.fn>) {
-  fetchMock
+  const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+  expect(url).toContain("/demo/session");
+  expect(JSON.parse(String(init.body))).toEqual({
+    profile_id: "variable_income",
+    ledger_variant: "classic",
+  });
+});
+
+it("keeps raw profile editing, ledger history, and QA controls off the active workspace", async () => {
+  const fetchMock = vi
+    .fn()
     .mockResolvedValueOnce({
       ok: true,
       json: async () => ({ session_id: "s1", snapshot_id: "snap1", version: 1, token: "secret" }),
@@ -94,88 +113,469 @@ async function startSession(fetchMock: ReturnType<typeof vi.fn>) {
   vi.stubGlobal("fetch", fetchMock);
   const user = userEvent.setup();
   render(<App />);
+
+  await user.click(screen.getByRole("button", { name: "Tạo phiên demo" }));
+  await screen.findByText("Chào bạn, mình có thể giúp gì về tài chính hôm nay?");
+
+  expect(screen.queryByRole("heading", { name: /Hồ sơ của bạn|Lịch sử thu chi mô phỏng/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Sửa hồ sơ|Đổi bộ dữ liệu demo|Thử nghiệm trực tiếp|Mô phỏng mua|Thử scenario/ })).toBeNull();
+  expect(screen.queryByText(/seed_version|ledger_transactions|snapshot_id/i)).toBeNull();
+  expect(screen.getAllByText("Dữ liệu demo")).toHaveLength(1);
+});
+
+it("routes a suggestion through /agent/turns and renders only the server text and accepted workspace event", async () => {
+  const agentTurnBody = {
+    schema_version: 1,
+    session_id: "s1",
+    turn_id: 1,
+    snapshot_id: "snap1",
+    assistant_text: "Theo hồ sơ hiện tại, bạn có thể chi an toàn 12.000.000 đ.",
+    events: [
+      {
+        schema_version: 1,
+        session_id: "s1",
+        turn_id: 1,
+        tool_call_id: "tool1",
+        snapshot_id: "snap1",
+        type: "ui.cashflow",
+        payload: {
+          source: "financial_summary",
+          snapshot_id: "snap1",
+          horizon_date: "2026-12-28",
+          reserve_vnd: 15_000_000,
+          series: [{ date: "2026-12-27", balance_vnd: 20_000_000, reserve_gap_vnd: 5_000_000 }],
+          summary: {
+            as_of: "2026-11-28",
+            balance_vnd: 35_000_000,
+            available_vnd: 12_000_000,
+            shortfall_vnd: 0,
+            minimum_balance_vnd: 20_000_000,
+          },
+        },
+      },
+    ],
+  };
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ session_id: "s1", snapshot_id: "snap1", version: 1, token: "secret" }),
+    })
+    .mockResolvedValueOnce({ ok: true, json: async () => PROFILE_BODY })
+    .mockResolvedValueOnce({ ok: true, json: async () => PLANS_BODY })
+    .mockResolvedValueOnce({ ok: true, json: async () => agentTurnBody });
+  vi.stubGlobal("fetch", fetchMock);
+  const user = userEvent.setup();
+  render(<App />);
+
+  await user.click(screen.getByRole("button", { name: "Tạo phiên demo" }));
+  await screen.findByText("Chào bạn, mình có thể giúp gì về tài chính hôm nay?");
+
+  await user.click(screen.getByRole("button", { name: /Mức chi an toàn 30 ngày tới/ }));
+
+  expect(await screen.findByText(agentTurnBody.assistant_text)).toBeTruthy();
+  await waitFor(() => expect(screen.getByText("12.000.000 đ")).toBeTruthy());
+  expect(screen.getByText("Tổng quan tài chính đến 2026-12-28")).toBeTruthy();
+  expect(screen.getByText("35.000.000 đ")).toBeTruthy();
+  expect(screen.getByText("15.000.000 đ")).toBeTruthy();
+
+  const [, , , safeSpendCall] = fetchMock.mock.calls as Array<[string, RequestInit]>;
+  expect(safeSpendCall[0]).toContain("/agent/turns");
+  expect(safeSpendCall[1]?.headers).toMatchObject({ Authorization: "Bearer secret" });
+  expect(JSON.parse(String(safeSpendCall[1]?.body))).toEqual({
+    input_text: "Mức chi an toàn đến ngày 2026-12-28.",
+    snapshot_id: "snap1",
+  });
+});
+
+it("lets a new text turn interrupt a slow request and ignores the old response when it arrives late", async () => {
+  let resolveFirst!: (value: unknown) => void;
+  const firstRequest = new Promise<unknown>((resolve) => {
+    resolveFirst = resolve;
+  });
+  const response = (turnId: number, assistantText: string) => ({
+    ok: true,
+    json: async () => ({
+      schema_version: 1,
+      session_id: "s1",
+      turn_id: turnId,
+      snapshot_id: "snap1",
+      assistant_text: assistantText,
+      events: [],
+    }),
+  });
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ session_id: "s1", snapshot_id: "snap1", version: 1, token: "secret" }),
+    })
+    .mockResolvedValueOnce({ ok: true, json: async () => PROFILE_BODY })
+    .mockResolvedValueOnce({ ok: true, json: async () => PLANS_BODY })
+    .mockImplementationOnce(() => firstRequest)
+    .mockResolvedValueOnce(response(2, "Đây là câu trả lời mới."));
+  vi.stubGlobal("fetch", fetchMock);
+  const user = userEvent.setup();
+  render(<App />);
+
+  await user.click(screen.getByRole("button", { name: "Tạo phiên demo" }));
+  await screen.findByText("Chào bạn, mình có thể giúp gì về tài chính hôm nay?");
+  await user.click(screen.getByRole("button", { name: /Mức chi an toàn 30 ngày tới/ }));
+  const input = screen.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" });
+  await user.type(input, "Mình muốn hỏi lại");
+  await user.click(screen.getByRole("button", { name: "Ngắt và gửi" }));
+
+  expect(await screen.findByText("Đây là câu trả lời mới.")).toBeTruthy();
+  await act(async () => {
+    resolveFirst(response(1, "Đây là câu trả lời cũ."));
+  });
+  expect(screen.queryByText("Đây là câu trả lời cũ.")).toBeNull();
+  expect(screen.getByText("Đây là câu trả lời mới.")).toBeTruthy();
+  expect(fetchMock.mock.calls[3]?.[1]?.signal?.aborted).toBe(true);
+});
+
+it("does not display assistant text or components from a malformed response envelope", async () => {
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ session_id: "s1", snapshot_id: "snap1", version: 1, token: "secret" }),
+    })
+    .mockResolvedValueOnce({ ok: true, json: async () => PROFILE_BODY })
+    .mockResolvedValueOnce({ ok: true, json: async () => PLANS_BODY })
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        schema_version: 1,
+        session_id: "another-session",
+        turn_id: 1,
+        snapshot_id: "snap1",
+        assistant_text: "Phản hồi sai phiên.",
+        events: [],
+      }),
+    });
+  vi.stubGlobal("fetch", fetchMock);
+  const user = userEvent.setup();
+  render(<App />);
+
+  await user.click(screen.getByRole("button", { name: "Tạo phiên demo" }));
+  await screen.findByText("Chào bạn, mình có thể giúp gì về tài chính hôm nay?");
+  await user.click(screen.getByRole("button", { name: /Mức chi an toàn 30 ngày tới/ }));
+
+  expect(await screen.findByText("Không nhận được phản hồi hợp lệ từ trợ lý. Hãy thử lại.")).toBeTruthy();
+  expect(screen.queryByText("Phản hồi sai phiên.")).toBeNull();
+});
+
+it("shows an agent-created draft preview and waits for an explicit idempotent confirmation click", async () => {
+  const draftResponse = {
+    draft_id: "agent-draft1",
+    status: "pending",
+    base_snapshot_id: "snap1",
+    base_version: 1,
+    preview: {
+      scenario_id: "scenario1",
+      scenario_kind: "purchase",
+      assumptions: { amount_vnd: 25_000_000, payment_type: "cash", purchase_date: "2026-11-28", horizon_date: "2027-11-28" },
+      result: {
+        snapshot_id: "snap1",
+        payment_type: "cash",
+        amount_vnd: 25_000_000,
+        total_cost_vnd: 25_000_000,
+        fees_vnd: 0,
+        minimum_balance_vnd: 10_000_000,
+        reserve_shortfall_vnd: 5_000_000,
+        schedule: [{ date: "2026-11-28", amount_vnd: 25_000_000 }],
+        series: [{ date: "2026-11-28", balance_vnd: 10_000_000, reserve_gap_vnd: -5_000_000 }],
+      },
+      note: "",
+    },
+  };
+  const receipt = {
+    plan_id: "plan1",
+    draft_id: "agent-draft1",
+    status: "committed",
+    version: 2,
+    committed_at: "2026-11-28T00:00:00Z",
+  };
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ session_id: "s1", snapshot_id: "snap1", version: 1, token: "secret" }),
+    })
+    .mockResolvedValueOnce({ ok: true, json: async () => PROFILE_BODY })
+    .mockResolvedValueOnce({ ok: true, json: async () => PLANS_BODY })
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        schema_version: 1,
+        session_id: "s1",
+        turn_id: 1,
+        snapshot_id: "snap1",
+        assistant_text: "Mình đã chuẩn bị bản nháp để bạn xem và xác nhận.",
+        events: [
+          {
+            schema_version: 1,
+            session_id: "s1",
+            turn_id: 1,
+            tool_call_id: "tool-draft1",
+            snapshot_id: "snap1",
+            type: "ui.draft",
+            payload: draftResponse,
+          },
+        ],
+      }),
+    })
+    .mockResolvedValueOnce({ ok: true, json: async () => receipt })
+    .mockResolvedValueOnce({ ok: true, json: async () => PROFILE_BODY })
+    .mockResolvedValueOnce({ ok: true, json: async () => PLANS_BODY });
+  vi.stubGlobal("fetch", fetchMock);
+  const user = userEvent.setup();
+  render(<App />);
+
+  await user.click(screen.getByRole("button", { name: "Tạo phiên demo" }));
+  await screen.findByText("Chào bạn, mình có thể giúp gì về tài chính hôm nay?");
+  await user.type(screen.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" }), "Tạo bản nháp mua laptop 25 triệu");
+  await user.click(screen.getByRole("button", { name: "Gửi" }));
+
+  expect(await screen.findByText(/Xem trước kế hoạch/)).toBeTruthy();
+  expect(screen.getByText("Mình đã chuẩn bị bản nháp để bạn xem và xác nhận.")).toBeTruthy();
+  expect(fetchMock).toHaveBeenCalledTimes(4);
+  const storedDraft = JSON.parse(sessionStorage.getItem("fintwin.planDraft") ?? "null") as { idempotencyKey: string };
+  expect(storedDraft.idempotencyKey).toBeTruthy();
+
+  await user.click(screen.getByRole("button", { name: "Xác nhận lưu kế hoạch" }));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(7));
+  expect(screen.getByRole("heading", { name: "Kế hoạch đã được lưu" })).toBeTruthy();
+  expect(screen.getByText(/Xác nhận thành công/)).toBeTruthy();
+  const [confirmUrl, confirmCall] = fetchMock.mock.calls[4] as [string, RequestInit];
+  expect(confirmUrl).toContain("/plans/agent-draft1/confirm");
+  expect(confirmCall.headers).toMatchObject({ "Idempotency-Key": storedDraft.idempotencyKey });
+});
+
+it("keeps the confirmation receipt visible while the committed plan refetch is in flight", async () => {
+  const draftResponse = {
+    draft_id: "agent-draft-refetch",
+    status: "pending",
+    base_snapshot_id: "snap1",
+    base_version: 1,
+    preview: {
+      scenario_id: "scenario-refetch",
+      scenario_kind: "purchase",
+      assumptions: { amount_vnd: 25_000_000, payment_type: "cash", purchase_date: "2026-11-28", horizon_date: "2027-11-28" },
+      result: {
+        snapshot_id: "snap1",
+        payment_type: "cash",
+        amount_vnd: 25_000_000,
+        total_cost_vnd: 25_000_000,
+        fees_vnd: 0,
+        minimum_balance_vnd: 10_000_000,
+        reserve_shortfall_vnd: 5_000_000,
+        schedule: [{ date: "2026-11-28", amount_vnd: 25_000_000 }],
+        series: [{ date: "2026-11-28", balance_vnd: 10_000_000, reserve_gap_vnd: -5_000_000 }],
+      },
+      note: "",
+    },
+  };
+  const receipt = {
+    plan_id: "plan-refetch",
+    draft_id: "agent-draft-refetch",
+    status: "committed",
+    version: 2,
+    committed_at: "2026-11-28T00:00:00Z",
+  };
+  let resolveProfileRefresh!: (value: unknown) => void;
+  let resolvePlansRefresh!: (value: unknown) => void;
+  const profileRefreshStarted = new Promise<unknown>((resolve) => {
+    resolveProfileRefresh = resolve;
+  });
+  const plansRefreshStarted = new Promise<unknown>((resolve) => {
+    resolvePlansRefresh = resolve;
+  });
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ session_id: "s1", snapshot_id: "snap1", version: 1, token: "secret" }),
+    })
+    .mockResolvedValueOnce({ ok: true, json: async () => PROFILE_BODY })
+    .mockResolvedValueOnce({ ok: true, json: async () => PLANS_BODY })
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        schema_version: 1,
+        session_id: "s1",
+        turn_id: 1,
+        snapshot_id: "snap1",
+        assistant_text: "Đã chuẩn bị bản nháp.",
+        events: [
+          {
+            schema_version: 1,
+            session_id: "s1",
+            turn_id: 1,
+            tool_call_id: "tool-refetch",
+            snapshot_id: "snap1",
+            type: "ui.draft",
+            payload: draftResponse,
+          },
+        ],
+      }),
+    })
+    .mockResolvedValueOnce({ ok: true, json: async () => receipt })
+    .mockImplementationOnce(() => profileRefreshStarted)
+    .mockImplementationOnce(() => plansRefreshStarted);
+  vi.stubGlobal("fetch", fetchMock);
+  const user = userEvent.setup();
+  render(<App />);
+
+  await user.click(screen.getByRole("button", { name: "Tạo phiên demo" }));
+  await screen.findByText("Chào bạn, mình có thể giúp gì về tài chính hôm nay?");
+  await user.type(screen.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" }), "Tạo bản nháp mua laptop");
+  await user.click(screen.getByRole("button", { name: "Gửi" }));
+  await screen.findByRole("heading", { name: /Xem trước kế hoạch/ });
+
+  await user.click(screen.getByRole("button", { name: "Xác nhận lưu kế hoạch" }));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(7));
+  expect(screen.getByRole("heading", { name: "Kế hoạch đã được lưu" })).toBeTruthy();
+  expect(screen.getByText(/Xác nhận thành công/)).toBeTruthy();
+
+  await act(async () => {
+    resolveProfileRefresh({ ok: true, json: async () => PROFILE_BODY });
+    resolvePlansRefresh({ ok: true, json: async () => PLANS_BODY });
+  });
+  await waitFor(() => expect(screen.getByText("Kế hoạch đã lưu")).toBeTruthy());
+  expect(screen.getByRole("heading", { name: "Kế hoạch đã được lưu" })).toBeTruthy();
+  expect(screen.getByText(/Xác nhận thành công/)).toBeTruthy();
+});
+
+/**
+ * F07 mic-button wiring: pressing mic must not silently request+discard
+ * permission any more. It must route through `selectVoiceAdapter()`'s real
+ * decision and — since there is no real provider in this environment —
+ * actually deliver whatever text was typed through the same `/agent/turns`
+ * gateway and event reducer as the "Gửi" button, with an honest fallback
+ * notice. These three cases cover every fallback reason that has a real
+ * code path today per selectAdapter.ts/docs/codemap.md (mic denied, mic
+ * unavailable, and — even with mic granted — no provider configured).
+ */
+const agentTurnBodyFor = (text: string) => ({
+  schema_version: 1,
+  session_id: "s1",
+  turn_id: 1,
+  snapshot_id: "snap1",
+  assistant_text: `Đã nhận: ${text}`,
+  events: [],
+});
+
+async function renderReadySession(fetchMock: ReturnType<typeof vi.fn>) {
+  vi.stubGlobal("fetch", fetchMock);
+  const user = userEvent.setup();
+  render(<App />);
   await user.click(screen.getByRole("button", { name: "Tạo phiên demo" }));
   await screen.findByText("Chào bạn, mình có thể giúp gì về tài chính hôm nay?");
   return user;
 }
 
-const NO_SERVER_VOICE = { ok: false, status: 503, headers: new Headers() };
-
-it("a typed question is one conversation turn: the reply and the server's card are shown", async () => {
-  const fetchMock = vi.fn();
-  const user = await startSession(fetchMock);
-  fetchMock
-    .mockResolvedValueOnce({ ok: true, json: async () => agentReply([CASHFLOW_EVENT]) })
-    .mockResolvedValueOnce(NO_SERVER_VOICE);
-
-  await user.type(screen.getByLabelText("Nhập câu hỏi cho trợ lý"), "tôi còn chi được bao nhiêu{Enter}");
-
-  await waitFor(() => expect(screen.getByText(/chi an toàn tối đa 12.000.000 đ/)).toBeTruthy());
-  expect(screen.getByText("tôi còn chi được bao nhiêu")).toBeTruthy();
-  const calls = fetchMock.mock.calls as Array<[string, RequestInit]>;
-  const turn = calls.find(([url]) => url.includes("/agent/turns"));
-  expect(turn?.[1]?.headers).toMatchObject({ Authorization: "Bearer secret" });
-  expect(JSON.parse(String(turn?.[1]?.body))).toMatchObject({ input_text: "tôi còn chi được bao nhiêu" });
-  // The card's figures come from the event payload, not from client math.
-  await waitFor(() => expect(screen.getAllByText("27.000.000 đ").length).toBeGreaterThan(0));
-});
-
-it("ignores an event stamped for another snapshot", async () => {
-  const fetchMock = vi.fn();
-  const user = await startSession(fetchMock);
-  const stale = { ...CASHFLOW_EVENT, snapshot_id: "old-snapshot" };
-  fetchMock
-    .mockResolvedValueOnce({ ok: true, json: async () => agentReply([stale]) })
-    .mockResolvedValueOnce(NO_SERVER_VOICE);
-
-  await user.type(screen.getByLabelText("Nhập câu hỏi cho trợ lý"), "tôi còn chi được bao nhiêu{Enter}");
-
-  await waitFor(() => expect(screen.getByText(/chi an toàn tối đa 12.000.000 đ/)).toBeTruthy());
-  expect(screen.queryByText("27.000.000 đ")).toBeNull();
-});
-
-it("a draft from the assistant waits for the confirm tap; nothing is confirmed by itself", async () => {
-  const fetchMock = vi.fn();
-  const user = await startSession(fetchMock);
-  const draftEvent = {
-    ...CASHFLOW_EVENT,
-    tool_call_id: "tc2",
-    type: "ui.draft",
-    payload: {
-      draft_id: "d1",
-      status: "pending",
-      base_snapshot_id: "snap1",
-      base_version: 1,
-      preview: {
-        scenario_id: "sc1",
-        scenario_kind: "purchase",
-        assumptions: { payment_type: "cash", amount_vnd: 25_000_000 },
-        note: "trả thẳng 25.000.000 đ",
-        result: {
-          payment_type: "cash",
-          amount_vnd: 25_000_000,
-          total_cost_vnd: 25_000_000,
-          fees_vnd: 0,
-          minimum_balance_vnd: 2_000_000,
-          reserve_shortfall_vnd: 13_000_000,
-          schedule: [],
-          series: [],
-          snapshot_id: "snap1",
-        },
-      },
-    },
-  };
-  fetchMock
+it("mic press with mic permission denied falls back to text and still produces a real turn", async () => {
+  stubMicPermission("denied");
+  const typed = "Mức chi an toàn 30 ngày tới?";
+  const fetchMock = vi
+    .fn()
     .mockResolvedValueOnce({
       ok: true,
-      json: async () => ({ ...agentReply([draftEvent]), assistant_text: "Mình đã tạo bản nháp kế hoạch." }),
+      json: async () => ({ session_id: "s1", snapshot_id: "snap1", version: 1, token: "secret" }),
     })
-    .mockResolvedValueOnce(NO_SERVER_VOICE);
+    .mockResolvedValueOnce({ ok: true, json: async () => PROFILE_BODY })
+    .mockResolvedValueOnce({ ok: true, json: async () => PLANS_BODY })
+    .mockResolvedValueOnce({ ok: true, json: async () => agentTurnBodyFor(typed) });
+  const user = await renderReadySession(fetchMock);
 
-  await user.type(screen.getByLabelText("Nhập câu hỏi cho trợ lý"), "lưu phương án này{Enter}");
+  await user.type(screen.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" }), typed);
+  await user.click(screen.getByRole("button", { name: "Bắt đầu nói" }));
 
-  await screen.findByText("Mình đã tạo bản nháp kế hoạch.");
-  expect(await screen.findByRole("button", { name: /Xác nhận/ })).toBeTruthy();
-  const urls = (fetchMock.mock.calls as Array<[string]>).map(([url]) => url);
-  expect(urls.some((url) => url.includes("/confirm"))).toBe(false);
+  expect(await screen.findByText(agentTurnBodyFor(typed).assistant_text)).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toContain(
+    "Trình duyệt từ chối quyền dùng mic — hãy nhập câu hỏi để tiếp tục bằng văn bản.",
+  );
+  const turnCall = fetchMock.mock.calls[3] as [string, RequestInit];
+  expect(turnCall[0]).toContain("/agent/turns");
+  expect(JSON.parse(String(turnCall[1]?.body))).toEqual({ input_text: typed, snapshot_id: "snap1" });
+  expect((screen.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" }) as HTMLInputElement).value).toBe("");
+});
+
+it("mic press with no mic support on this device falls back to text and still produces a real turn", async () => {
+  stubMicPermission("unavailable");
+  const typed = "An toàn trong 3 tháng tới?";
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ session_id: "s1", snapshot_id: "snap1", version: 1, token: "secret" }),
+    })
+    .mockResolvedValueOnce({ ok: true, json: async () => PROFILE_BODY })
+    .mockResolvedValueOnce({ ok: true, json: async () => PLANS_BODY })
+    .mockResolvedValueOnce({ ok: true, json: async () => agentTurnBodyFor(typed) });
+  const user = await renderReadySession(fetchMock);
+
+  await user.type(screen.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" }), typed);
+  await user.click(screen.getByRole("button", { name: "Bắt đầu nói" }));
+
+  expect(await screen.findByText(agentTurnBodyFor(typed).assistant_text)).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toContain(
+    "Thiết bị này không hỗ trợ mic — hãy nhập câu hỏi để tiếp tục bằng văn bản.",
+  );
+  const turnCall = fetchMock.mock.calls[3] as [string, RequestInit];
+  expect(turnCall[0]).toContain("/agent/turns");
+  expect(JSON.parse(String(turnCall[1]?.body))).toEqual({ input_text: typed, snapshot_id: "snap1" });
+});
+
+it("mic press with mic permission granted still falls back to text (no provider configured) and still produces a real turn", async () => {
+  stubMicPermission("granted");
+  const typed = "Mức chi an toàn đến hết năm sau?";
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ session_id: "s1", snapshot_id: "snap1", version: 1, token: "secret" }),
+    })
+    .mockResolvedValueOnce({ ok: true, json: async () => PROFILE_BODY })
+    .mockResolvedValueOnce({ ok: true, json: async () => PLANS_BODY })
+    .mockResolvedValueOnce({ ok: true, json: async () => agentTurnBodyFor(typed) });
+  const user = await renderReadySession(fetchMock);
+
+  await user.type(screen.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" }), typed);
+  await user.click(screen.getByRole("button", { name: "Bắt đầu nói" }));
+
+  // tapMic() genuinely holds the (stubbed) open mic stream for ~900ms before
+  // selectVoiceAdapter() even runs — that part of the mic UX is real and
+  // predates this change; this test just needs a long enough window.
+  expect(await screen.findByText(agentTurnBodyFor(typed).assistant_text, {}, { timeout: 3000 })).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toContain(
+    "Giọng nói chưa được cấu hình trong bản demo này — hãy nhập câu hỏi để tiếp tục bằng văn bản.",
+  );
+  const turnCall = fetchMock.mock.calls[3] as [string, RequestInit];
+  expect(turnCall[0]).toContain("/agent/turns");
+  expect(JSON.parse(String(turnCall[1]?.body))).toEqual({ input_text: typed, snapshot_id: "snap1" });
+}, 10000);
+
+it("mic press with nothing typed reports the honest fallback reason but sends no turn", async () => {
+  stubMicPermission("unavailable");
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ session_id: "s1", snapshot_id: "snap1", version: 1, token: "secret" }),
+    })
+    .mockResolvedValueOnce({ ok: true, json: async () => PROFILE_BODY })
+    .mockResolvedValueOnce({ ok: true, json: async () => PLANS_BODY });
+  const user = await renderReadySession(fetchMock);
+
+  await user.click(screen.getByRole("button", { name: "Bắt đầu nói" }));
+
+  await waitFor(() =>
+    expect(screen.getByRole("status").textContent).toContain(
+      "Thiết bị này không hỗ trợ mic — hãy nhập câu hỏi để tiếp tục bằng văn bản.",
+    ),
+  );
+  expect(fetchMock).toHaveBeenCalledTimes(3);
 });

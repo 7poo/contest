@@ -16,6 +16,16 @@ function planLabel(plan: Plan): string {
   return "Tối ưu phân bổ mục tiêu";
 }
 
+function formatCreatedAt(value: string): string {
+  const createdAt = new Date(value);
+  if (Number.isNaN(createdAt.getTime())) return value;
+  return new Intl.DateTimeFormat("vi-VN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Ho_Chi_Minh",
+  }).format(createdAt);
+}
+
 interface PlanHistoryProps {
   plans: Plan[];
   /** True while another draft is pending or a request is in flight — F06.4
@@ -26,8 +36,8 @@ interface PlanHistoryProps {
 }
 
 /**
- * F06.3/F06.4: plan history read straight from `GET /plans` — never from
- * anything this module computes. Each row offers "Khôi phục" (F06.4),
+ * Plan history reads straight from `GET /plans` — never from
+ * anything this module computes. Each row offers a restore draft,
  * which only ever creates a new *pending* restore draft; the caller still
  * has to go through the same explicit preview + confirm tap before a new
  * plan actually appends (see `PlanDraftCard`/`state/plan.ts`). A restored
@@ -45,11 +55,10 @@ export default function PlanHistory({ plans, restoreDisabled, onRestore }: PlanH
       {ordered.map((plan) => (
         <li key={plan.id} className="plan-history-item">
           <span>
-            <strong>{planLabel(plan)}</strong> · v{plan.version} · tạo lúc {plan.created_at}
-            {plan.previous_plan_id && <> · nối tiếp #{plan.previous_plan_id.slice(0, 8)}…</>}
+            <strong>{planLabel(plan)}</strong> · Đã lưu {formatCreatedAt(plan.created_at)}
           </span>
           <button type="button" className="button-secondary" disabled={restoreDisabled} onClick={() => onRestore(plan.id)}>
-            Khôi phục phương án này
+            Tạo bản nháp từ phương án này
           </button>
         </li>
       ))}

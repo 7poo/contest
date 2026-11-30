@@ -1,72 +1,69 @@
 // @vitest-environment jsdom
+import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import type { VoiceInputController } from "../voice/types";
 import InputBar from "./InputBar";
+import type { MicDemoController } from "../voice/useMicDemo";
 
-function voice(overrides: Partial<VoiceInputController> = {}): VoiceInputController {
+afterEach(() => cleanup());
+
+function makeVoice(): MicDemoController {
   return {
     voiceState: "idle",
-    permission: "granted",
-    muted: false,
-    toggleMute: vi.fn(),
-    tapMic: vi.fn(async () => undefined),
+    permission: "unknown",
+    voiceLevel: 0,
+    setMicrophoneStream: vi.fn(),
+    setPermission: vi.fn(),
+    setListening: vi.fn(),
     setProcessing: vi.fn(),
     setSpeaking: vi.fn(),
-    lastTranscript: null,
-    error: null,
-    elapsedMs: 0,
-    listen: vi.fn(async () => undefined),
-    ...overrides,
   };
 }
 
-function bar(v: VoiceInputController) {
-  const props = { onSubmitText: vi.fn(), onInterrupt: vi.fn() };
-  render(<InputBar voice={v} busy={false} disabled={false} {...props} />);
-  return props;
+function renderComposer() {
+  const onSubmitText = vi.fn();
+  render(
+    <InputBar
+      voice={makeVoice()}
+      busy={false}
+      disabled={false}
+      onSubmitText={onSubmitText}
+      onStartVoice={vi.fn().mockResolvedValue(false)}
+      onStopVoice={vi.fn()}
+      voiceFallbackNotice={null}
+    />,
+  );
+  return { onSubmitText };
 }
 
-afterEach(cleanup);
+it("keeps recording and output semantics clear and offers deterministic insert prompts", async () => {
+  const user = userEvent.setup();
+  renderComposer();
 
-describe("InputBar", () => {
-  it("sends typed text as a turn on Enter and clears the field", async () => {
-    const props = bar(voice());
-    const input = screen.getByLabelText("Nhập câu hỏi cho trợ lý") as HTMLInputElement;
-    await userEvent.type(input, "mua điện thoại 25 triệu{Enter}");
-    expect(props.onSubmitText).toHaveBeenCalledWith("mua điện thoại 25 triệu");
-    expect(input.value).toBe("");
-  });
+  expect(screen.getByRole("button", { name: "Bắt đầu nói" }).getAttribute("title")).toBe("Bắt đầu nói");
+  expect(screen.queryByRole("button", { name: /tắt tiếng|bật tiếng/i })).toBeNull();
 
-  it("tapping the mic while the assistant speaks cuts it off first (barge-in)", async () => {
-    const v = voice({ voiceState: "speaking" });
-    const props = bar(v);
-    await userEvent.click(screen.getByRole("button", { name: "Ngắt lời và nói" }));
-    expect(props.onInterrupt).toHaveBeenCalledTimes(1);
-    expect(v.tapMic).toHaveBeenCalledTimes(1);
-  });
+  await user.click(screen.getByRole("button", { name: "Mở menu chèn" }));
+  expect(screen.getByRole("menu", { name: "Nội dung có thể chèn" })).toBeTruthy();
+  await user.click(screen.getByRole("menuitem", { name: /Gợi ý mức chi an toàn/ }));
 
-  it("tapping the mic when idle just starts listening", async () => {
-    const v = voice();
-    const props = bar(v);
-    await userEvent.click(screen.getByRole("button", { name: "Bắt đầu nói" }));
-    expect(v.tapMic).toHaveBeenCalledTimes(1);
-    expect(props.onInterrupt).not.toHaveBeenCalled();
-  });
+  expect((screen.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" }) as HTMLTextAreaElement).value).toBe(
+    "Mức chi an toàn tháng này là bao nhiêu?",
+  );
+});
 
-  it("says the turn ends by itself while listening", () => {
-    bar(voice({ voiceState: "listening", elapsedMs: 2400 }));
-    expect(screen.getByRole("status").textContent).toContain("tự gửi khi bạn ngừng nói");
-  });
+it("uses a growing textarea and submits Enter while keeping Shift+Enter for a new line", async () => {
+  const user = userEvent.setup();
+  const { onSubmitText } = renderComposer();
+  const input = screen.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" });
 
-  it("points to typing when the mic is denied", () => {
-    bar(voice({ permission: "denied" }));
-    expect(screen.getByRole("status").textContent).toContain("hãy dùng ô nhập văn bản");
-  });
+  await user.type(input, "Dòng một");
+  expect(input.closest(".input-bar")?.classList.contains("input-bar--expanded")).toBe(true);
+  await user.keyboard("{Shift>}{Enter}{/Shift}Dòng hai");
+  expect((input as HTMLTextAreaElement).value).toContain("\n");
+  expect(onSubmitText).not.toHaveBeenCalled();
 
-  it("a muted mic cannot be started", () => {
-    bar(voice({ muted: true }));
-    expect((screen.getByRole("button", { name: "Mic đang tắt tiếng" }) as HTMLButtonElement).disabled).toBe(true);
-  });
+  await user.keyboard("{Enter}");
+  expect(onSubmitText).toHaveBeenCalledWith("Dòng một\nDòng hai");
+  expect((input as HTMLTextAreaElement).value).toBe("");
 });

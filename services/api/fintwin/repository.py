@@ -25,20 +25,25 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from uuid import uuid4
 
-from sqlalchemy import Engine, create_engine, select
+from sqlalchemy import Engine, create_engine, select, update
 from sqlalchemy.engine import Connection
 
 from .db_schema import (
     audit_events,
+    bill_split_drafts,
+    bill_split_idempotency,
     cashflow_items,
+    demo_datasets,
     drafts,
     financial_snapshots,
     goals,
     idempotency,
+    ledger_transactions,
     plans,
     scenarios,
     sessions,
 )
+from .ledger import LedgerLinkError, create_bill_receivable
 
 # B07.4: every audit_events row in the app goes through write_audit_event()
 # below, which enforces this allowlist. Values must be short ids or short
@@ -170,6 +175,26 @@ class ScenarioMismatch(PlanConfirmationError):
     horizon (maps to 409, per docs/api-contract.md's error table)."""
 
 
+class BillSplitNotFound(Exception):
+    """Bill draft does not belong to the authenticated session."""
+
+
+class BillSplitNotPending(Exception):
+    """Bill draft is expired or already committed."""
+
+
+class BillSplitStale(Exception):
+    """The bill draft was created against an older financial snapshot."""
+
+
+class BillSplitIdempotencyConflict(Exception):
+    """Idempotency key has already been used for another bill draft."""
+
+
+class BillSplitSourceConflict(Exception):
+    """The source expense changed, was split already, or no longer matches."""
+
+
 @dataclass(frozen=True)
 class PlanReceipt:
     plan_id: str
@@ -190,6 +215,26 @@ class ProfileReceipt:
 
 
 @dataclass(frozen=True)
+class BillSplitReceipt:
+    bill_draft_id: str
+    status: str
+    version: int
+    source_transaction_id: str
+    receivable_id: str
+    total_vnd: int
+    payer_share_vnd: int
+    receivable_vnd: int
+    cash_movement_added: bool
+    participants: list[dict]
+    items: list[dict]
+    committed_at: str
+
+    @classmethod
+    def from_json(cls, value: dict) -> BillSplitReceipt:
+        return cls(**value)
+
+
+@dataclass(frozen=True)
 class ScenarioRecord:
     scenario_id: str
     session_id: str
@@ -198,6 +243,7 @@ class ScenarioRecord:
     assumptions: dict
     result: dict
     created_at: str  # ISO 8601, already rendered for the JSON response
+    base_version: int
 
 
 def get_engine(url: str | None = None) -> Engine:
@@ -211,6 +257,35 @@ def get_engine(url: str | None = None) -> Engine:
     if not resolved.startswith("postgresql+psycopg://"):
         raise ValueError("FINTWIN_POSTGRES_URL must use postgresql+psycopg://")
     return create_engine(resolved)
+
+
+def lock_session_state(connection: Connection, *, session_id: str):
+    """Lock the owner row first for every multi-table session mutation.
+
+    The no-op update is intentional: PostgreSQL takes a row lock, while
+    SQLite's `FOR UPDATE` is ignored and needs a write statement to serialize
+    concurrent confirms before they perform the idempotency read.
+    """
+    acquired = connection.execute(
+        update(sessions)
+        .where(sessions.c.id == session_id)
+        .values(version=sessions.c.version)
+    )
+    if acquired.rowcount != 1:
+        return None
+    return connection.execute(
+        select(sessions.c.version, sessions.c.current_snapshot_id)
+        .where(sessions.c.id == session_id)
+        .with_for_update()
+    ).first()
+
+
+def _scenario_base_version(assumptions: dict, snapshot_version: int) -> int:
+    """Read the stored version, or infer a legacy scenario's snapshot version."""
+    value = assumptions.get("_session_base_version")
+    if type(value) is int and value >= 1:
+        return value
+    return snapshot_version if type(snapshot_version) is int and snapshot_version >= 1 else 1
 
 
 def confirm_plan(
@@ -239,6 +314,10 @@ def confirm_plan(
     new plan row's `previous_plan_id` -- the old plan row itself is never
     read-modified here, only referenced; plans are append-only).
     """
+    owner = lock_session_state(connection, session_id=session_id)
+    if owner is None:
+        raise DraftNotFound("draft not found")
+
     prior = connection.execute(
         select(idempotency.c.receipt_json).where(
             idempotency.c.session_id == session_id,
@@ -285,9 +364,7 @@ def confirm_plan(
     if draft.status != "pending":
         raise DraftNotPending("draft already committed or expired")
 
-    current_version = connection.execute(
-        select(sessions.c.version).where(sessions.c.id == session_id)
-    ).scalar_one()
+    current_version = owner.version
     if current_version != draft.base_version:
         raise StaleSnapshot("snapshot changed; recreate draft")
 
@@ -365,6 +442,10 @@ def confirm_profile_draft(
     a draft whose `kind == 'profile'`, so a plan draft id can never be
     confirmed through this path (and vice versa via `confirm_plan`).
     """
+    owner = lock_session_state(connection, session_id=session_id)
+    if owner is None:
+        raise DraftNotFound("draft not found")
+
     prior = connection.execute(
         select(idempotency.c.receipt_json).where(
             idempotency.c.session_id == session_id,
@@ -403,9 +484,7 @@ def confirm_profile_draft(
     if draft.status != "pending":
         raise DraftNotPending("draft already committed or expired")
 
-    current_version = connection.execute(
-        select(sessions.c.version).where(sessions.c.id == session_id)
-    ).scalar_one()
+    current_version = owner.version
     if current_version != draft.base_version:
         raise StaleSnapshot("snapshot changed; recreate draft")
 
@@ -449,11 +528,17 @@ def confirm_profile_draft(
                 hard_deadline=goal.get("hard_deadline", False),
             )
         )
-    connection.execute(
+    updated_session = connection.execute(
         sessions.update()
-        .where(sessions.c.id == session_id)
+        .where(
+            sessions.c.id == session_id,
+            sessions.c.version == current_version,
+            sessions.c.current_snapshot_id == owner.current_snapshot_id,
+        )
         .values(version=new_version, current_snapshot_id=new_snapshot_id)
     )
+    if updated_session.rowcount != 1:
+        raise StaleSnapshot("session changed while confirming the profile draft")
     connection.execute(drafts.update().where(drafts.c.id == draft_id).values(status="committed"))
     committed_at = datetime.now(UTC).isoformat()
     receipt = {
@@ -486,6 +571,172 @@ def confirm_profile_draft(
         profile_snapshot_id=new_snapshot_id,
         committed_at=committed_at,
     )
+
+
+def confirm_bill_split(
+    connection: Connection,
+    *,
+    session_id: str,
+    bill_draft_id: str,
+    idempotency_key: str,
+    request_id: str,
+) -> BillSplitReceipt:
+    """Commit an allocation and receivable without another cash movement.
+
+    Locking the session row serializes first-time keys for this owner, so a
+    concurrent replay observes and returns the stable receipt rather than
+    encountering an already-committed draft. The source expense, receivable,
+    allocation sidecar, draft status, idempotency row, and audit event commit
+    or roll back together.
+    """
+    if not idempotency_key or len(idempotency_key) > 128:
+        raise ValueError("idempotency key must contain 1 to 128 characters")
+
+    owner = lock_session_state(connection, session_id=session_id)
+    if owner is None:
+        raise BillSplitNotFound("bill draft not found for this session")
+
+    prior = connection.execute(
+        select(bill_split_idempotency).where(
+            bill_split_idempotency.c.session_id == session_id,
+            bill_split_idempotency.c.request_key == idempotency_key,
+        )
+    ).first()
+    if prior is not None:
+        if prior.bill_draft_id != bill_draft_id:
+            raise BillSplitIdempotencyConflict(
+                "idempotency key is already assigned to a different bill draft"
+            )
+        return BillSplitReceipt.from_json(prior.receipt_json)
+
+    draft = connection.execute(
+        select(bill_split_drafts)
+        .where(
+            bill_split_drafts.c.session_id == session_id,
+            bill_split_drafts.c.id == bill_draft_id,
+        )
+        .with_for_update()
+    ).first()
+    if draft is None:
+        raise BillSplitNotFound("bill draft not found for this session")
+    if draft.status != "pending":
+        raise BillSplitNotPending("bill draft is no longer pending")
+    expires_at = draft.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=UTC)
+    if expires_at <= datetime.now(UTC):
+        raise BillSplitNotPending("bill draft has expired")
+    if (
+        owner.current_snapshot_id != draft.base_snapshot_id
+        or owner.version != draft.base_version
+    ):
+        raise BillSplitStale("bill draft base snapshot/version is stale")
+
+    dataset = connection.execute(
+        select(demo_datasets.c.id).where(
+            demo_datasets.c.id == draft.dataset_id,
+            demo_datasets.c.session_id == session_id,
+        )
+    ).first()
+    if dataset is None:
+        raise BillSplitNotFound("bill draft not found for this session")
+    source = connection.execute(
+        select(ledger_transactions.c.id).where(
+            ledger_transactions.c.session_id == session_id,
+            ledger_transactions.c.dataset_id == draft.dataset_id,
+            ledger_transactions.c.row_key == draft.source_row_key,
+        )
+    ).first()
+    if source is None:
+        raise BillSplitNotFound("bill source not found for this session")
+
+    preview = draft.result_json
+    try:
+        receivable_id = create_bill_receivable(
+            connection,
+            session_id=session_id,
+            dataset_id=draft.dataset_id,
+            source_transaction_id=source.id,
+            bill_draft_id=draft.id,
+            total_vnd=preview["total_vnd"],
+            payer_share_vnd=preview["payer_share_vnd"],
+            allocations={
+                "payer_participant_id": preview["payer_participant_id"],
+                "participants": preview["participants"],
+                "items": preview["items"],
+            },
+        )
+    except LedgerLinkError as exc:
+        raise BillSplitSourceConflict(str(exc)) from exc
+
+    new_version = owner.version + 1
+    version_update = connection.execute(
+        update(sessions)
+        .where(
+            sessions.c.id == session_id,
+            sessions.c.version == owner.version,
+            sessions.c.current_snapshot_id == owner.current_snapshot_id,
+        )
+        .values(version=new_version)
+    )
+    if version_update.rowcount != 1:
+        raise BillSplitStale("session changed during bill confirmation")
+
+    committed_at = datetime.now(UTC).isoformat()
+    receipt = BillSplitReceipt(
+        bill_draft_id=draft.id,
+        status="committed",
+        version=new_version,
+        source_transaction_id=source.id,
+        receivable_id=receivable_id,
+        total_vnd=preview["total_vnd"],
+        payer_share_vnd=preview["payer_share_vnd"],
+        receivable_vnd=preview["receivable_vnd"],
+        cash_movement_added=False,
+        participants=preview["participants"],
+        items=preview["items"],
+        committed_at=committed_at,
+    )
+    receipt_json = {
+        "bill_draft_id": receipt.bill_draft_id,
+        "status": receipt.status,
+        "version": receipt.version,
+        "source_transaction_id": receipt.source_transaction_id,
+        "receivable_id": receipt.receivable_id,
+        "total_vnd": receipt.total_vnd,
+        "payer_share_vnd": receipt.payer_share_vnd,
+        "receivable_vnd": receipt.receivable_vnd,
+        "cash_movement_added": receipt.cash_movement_added,
+        "participants": receipt.participants,
+        "items": receipt.items,
+        "committed_at": receipt.committed_at,
+    }
+    connection.execute(
+        bill_split_drafts.update()
+        .where(
+            bill_split_drafts.c.session_id == session_id,
+            bill_split_drafts.c.id == draft.id,
+            bill_split_drafts.c.status == "pending",
+        )
+        .values(status="committed")
+    )
+    connection.execute(
+        bill_split_idempotency.insert().values(
+            session_id=session_id,
+            request_key=idempotency_key,
+            bill_draft_id=draft.id,
+            receipt_json=receipt_json,
+        )
+    )
+    write_audit_event(
+        connection,
+        session_id=session_id,
+        event_type="bill_split.confirmed",
+        request_id=request_id,
+        object_id=draft.id,
+        metadata={"reason": "structured_bill"},
+    )
+    return receipt
 
 
 def list_plans(connection: Connection, *, session_id: str) -> list[dict]:
@@ -524,6 +775,7 @@ def create_scenario(
     *,
     session_id: str,
     snapshot_id: str,
+    base_version: int,
     kind: str,
     assumptions: dict,
     result: dict,
@@ -536,6 +788,8 @@ def create_scenario(
     scenario is a cached simulation result, not a committed financial
     change, so it does not go through the draft -> confirm -> receipt path.
     """
+    stored_assumptions = dict(assumptions)
+    stored_assumptions["_session_base_version"] = base_version
     scenario_id = str(uuid4())
     connection.execute(
         scenarios.insert().values(
@@ -543,7 +797,7 @@ def create_scenario(
             session_id=session_id,
             snapshot_id=snapshot_id,
             kind=kind,
-            assumptions_json=assumptions,
+            assumptions_json=stored_assumptions,
             result_json=result,
         )
     )
@@ -558,6 +812,7 @@ def create_scenario(
         assumptions=assumptions,
         result=result,
         created_at=created_at.isoformat(),
+        base_version=base_version,
     )
 
 
@@ -587,14 +842,27 @@ def get_scenario(
     ).first()
     if row is None:
         raise ScenarioNotFound(f"scenario not found for this session: {scenario_id}")
+    stored_assumptions = row.assumptions_json
+    snapshot_version = connection.execute(
+        select(financial_snapshots.c.version).where(
+            financial_snapshots.c.session_id == session_id,
+            financial_snapshots.c.id == row.snapshot_id,
+        )
+    ).scalar_one_or_none()
+    base_version = _scenario_base_version(stored_assumptions, snapshot_version)
     return ScenarioRecord(
         scenario_id=row.id,
         session_id=session_id,
         snapshot_id=row.snapshot_id,
         kind=row.kind,
-        assumptions=row.assumptions_json,
+        assumptions={
+            key: value
+            for key, value in stored_assumptions.items()
+            if key != "_session_base_version"
+        },
         result=row.result_json,
         created_at=row.created_at.isoformat(),
+        base_version=base_version,
     )
 
 
@@ -629,9 +897,36 @@ def get_scenarios_for_comparison(
     if missing:
         raise ScenarioNotFound(f"scenario not found for this session: {missing[0]}")
 
+    owner = connection.execute(
+        select(sessions.c.version, sessions.c.current_snapshot_id).where(
+            sessions.c.id == session_id
+        )
+    ).first()
+    if owner is None:
+        raise ScenarioNotFound("scenario not found for this session")
+
+    snapshot_versions = dict(
+        connection.execute(
+            select(financial_snapshots.c.id, financial_snapshots.c.version).where(
+                financial_snapshots.c.session_id == session_id,
+                financial_snapshots.c.id.in_({row.snapshot_id for row in found.values()}),
+            )
+        ).all()
+    )
+
+    def stored_base_version(row) -> int:
+        return _scenario_base_version(
+            row.assumptions_json, snapshot_versions.get(row.snapshot_id)
+        )
+
+    if {stored_base_version(row) for row in found.values()} != {owner.version}:
+        raise ScenarioMismatch("scenarios were computed against an older session version")
+
     snapshot_ids = {row.snapshot_id for row in found.values()}
     if len(snapshot_ids) > 1:
         raise ScenarioMismatch("scenarios belong to different snapshots")
+    if snapshot_ids != {owner.current_snapshot_id}:
+        raise ScenarioMismatch("scenarios were computed against an older snapshot")
 
     horizons = {row.assumptions_json.get("horizon_date") for row in found.values()}
     if horizons != {horizon_date}:
@@ -646,9 +941,14 @@ def get_scenarios_for_comparison(
             session_id=session_id,
             snapshot_id=found[scenario_id].snapshot_id,
             kind=found[scenario_id].kind,
-            assumptions=found[scenario_id].assumptions_json,
+            assumptions={
+                key: value
+                for key, value in found[scenario_id].assumptions_json.items()
+                if key != "_session_base_version"
+            },
             result=found[scenario_id].result_json,
             created_at=found[scenario_id].created_at.isoformat(),
+            base_version=stored_base_version(found[scenario_id]),
         )
         for scenario_id in scenario_ids  # preserve the caller's requested order
     ]

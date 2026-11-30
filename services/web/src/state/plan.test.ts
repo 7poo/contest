@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { usePlanDraft } from "./plan";
-import type { Profile } from "../api";
+import type { Profile, SimulatePurchaseResult } from "../api";
 
 afterEach(() => {
   sessionStorage.clear();
@@ -19,7 +19,7 @@ const PROFILE: Profile = {
   goals: [{ name: "Quỹ khẩn cấp", target_vnd: 20_000_000, funded_vnd: 0, deadline: "2027-11-28", priority: 1, id: "goal1" }],
 };
 
-const PURCHASE_RESULT = {
+const PURCHASE_RESULT: SimulatePurchaseResult = {
   snapshot_id: "snap1",
   payment_type: "cash",
   amount_vnd: 25_000_000,
@@ -60,7 +60,7 @@ it("creates a plan draft from a real scenario_id (the B07.1 shape), then confirm
 
   const onCommitted = vi.fn();
   const refetch = vi.fn();
-  const { result } = renderHook(() => usePlanDraft("token", PROFILE, { onCommitted, refetch }));
+  const { result } = renderHook(() => usePlanDraft("token", PROFILE, { onCommitted, refetch }, "session-a"));
 
   await act(async () => {
     await result.current.createFromScenario("scenario1");
@@ -98,6 +98,126 @@ it("creates a plan draft from a real scenario_id (the B07.1 shape), then confirm
   expect((confirmCall[1]?.headers as Record<string, string>)["Idempotency-Key"]).toBe(firstKey);
 });
 
+it("adopts an agent-created draft into the explicit preview/confirm flow without committing on the response", async () => {
+  const draftResponse = {
+    draft_id: "agent-draft1",
+    status: "pending" as const,
+    base_snapshot_id: "snap1",
+    base_version: 1,
+    preview: {
+      scenario_id: "scenario-agent1",
+      scenario_kind: "purchase",
+      assumptions: { amount_vnd: 25_000_000, purchase_date: "2026-11-28", horizon_date: "2027-11-28" },
+      result: PURCHASE_RESULT,
+      note: "",
+    },
+  };
+  const receipt = {
+    plan_id: "plan-agent1",
+    draft_id: "agent-draft1",
+    status: "committed",
+    version: 2,
+    committed_at: "2026-11-28T00:00:00Z",
+  };
+  const fetchMock = vi.fn().mockResolvedValueOnce({ ok: true, json: async () => receipt });
+  vi.stubGlobal("fetch", fetchMock);
+  const onCommitted = vi.fn();
+  const { result } = renderHook(() => usePlanDraft("token", PROFILE, { onCommitted, refetch: vi.fn() }, "session-a"));
+
+  await act(async () => {
+    result.current.adoptServerDraft(draftResponse);
+  });
+
+  expect(result.current.pendingDraft?.draftId).toBe("agent-draft1");
+  expect(result.current.pendingDraft?.planPreview).toEqual(draftResponse.preview);
+  expect(fetchMock).not.toHaveBeenCalled();
+  const idempotencyKey = result.current.pendingDraft?.idempotencyKey;
+  expect(idempotencyKey).toBeTruthy();
+
+  await act(async () => {
+    await result.current.confirmDraft();
+  });
+
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  const [confirmUrl, confirmCall] = fetchMock.mock.calls[0] as [string, RequestInit];
+  expect(confirmUrl).toContain("/plans/agent-draft1/confirm");
+  expect(confirmCall.headers).toMatchObject({ "Idempotency-Key": idempotencyKey });
+  expect(onCommitted).toHaveBeenCalledWith(receipt);
+});
+
+it("hides and clears a stored draft when its session or profile snapshot no longer matches", async () => {
+  const draftResponse = {
+    draft_id: "agent-draft-stale",
+    status: "pending" as const,
+    base_snapshot_id: "snap1",
+    base_version: 1,
+    preview: {
+      scenario_id: "scenario-stale",
+      scenario_kind: "purchase",
+      assumptions: {},
+      result: PURCHASE_RESULT,
+      note: "",
+    },
+  };
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  const callbacks = { onCommitted: vi.fn(), refetch: vi.fn() };
+  const { result, rerender } = renderHook(
+    ({ sessionId, profile }) => usePlanDraft("token", profile, callbacks, sessionId),
+    { initialProps: { sessionId: "session-a", profile: PROFILE } },
+  );
+
+  act(() => result.current.adoptServerDraft(draftResponse));
+  expect(result.current.pendingDraft?.sessionId).toBe("session-a");
+  expect(sessionStorage.getItem("fintwin.planDraft")).not.toBeNull();
+
+  rerender({ sessionId: "session-b", profile: PROFILE });
+  expect(result.current.pendingDraft).toBeNull();
+  await waitFor(() => expect(sessionStorage.getItem("fintwin.planDraft")).toBeNull());
+
+  act(() => result.current.adoptServerDraft(draftResponse));
+  expect(result.current.pendingDraft?.sessionId).toBe("session-b");
+  rerender({ sessionId: "session-b", profile: { ...PROFILE, snapshot_id: "snap2" } });
+  expect(result.current.pendingDraft).toBeNull();
+  await waitFor(() => expect(sessionStorage.getItem("fintwin.planDraft")).toBeNull());
+  await act(async () => result.current.confirmDraft());
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it("keeps the same draft and idempotency key through reload until the session and profile have loaded", async () => {
+  const draftResponse = {
+    draft_id: "agent-draft-reload",
+    status: "pending" as const,
+    base_snapshot_id: "snap1",
+    base_version: 1,
+    preview: {
+      scenario_id: "scenario-reload",
+      scenario_kind: "purchase",
+      assumptions: {},
+      result: PURCHASE_RESULT,
+      note: "",
+    },
+  };
+  const callbacks = { onCommitted: vi.fn(), refetch: vi.fn() };
+  const first = renderHook(() => usePlanDraft("token", PROFILE, callbacks, "session-a"));
+  act(() => first.result.current.adoptServerDraft(draftResponse));
+  const originalKey = first.result.current.pendingDraft?.idempotencyKey;
+  expect(originalKey).toBeTruthy();
+  first.unmount();
+
+  const reloaded = renderHook(
+    ({ sessionId, profile }) => usePlanDraft("token", profile, callbacks, sessionId),
+    { initialProps: { sessionId: null as string | null, profile: null as Profile | null } },
+  );
+  expect(reloaded.result.current.pendingDraft).toBeNull();
+  expect(sessionStorage.getItem("fintwin.planDraft")).not.toBeNull();
+
+  reloaded.rerender({ sessionId: "session-a", profile: PROFILE });
+  expect(reloaded.result.current.pendingDraft?.draftId).toBe("agent-draft-reload");
+  expect(reloaded.result.current.pendingDraft?.idempotencyKey).toBe(originalKey);
+  expect(sessionStorage.getItem("fintwin.planDraft")).not.toBeNull();
+});
+
 it("cancel discards the pending plan draft without any network call", async () => {
   const draftResponse = {
     draft_id: "draft1",
@@ -116,7 +236,7 @@ it("cancel discards the pending plan draft without any network call", async () =
   vi.stubGlobal("fetch", fetchMock);
   const onCommitted = vi.fn();
   const refetch = vi.fn();
-  const { result } = renderHook(() => usePlanDraft("token", PROFILE, { onCommitted, refetch }));
+  const { result } = renderHook(() => usePlanDraft("token", PROFILE, { onCommitted, refetch }, "session-a"));
 
   await act(async () => {
     await result.current.createFromScenario("scenario1");
@@ -151,7 +271,7 @@ it("a 409 at confirm time (stale snapshot) clears the draft and tells the caller
     });
   vi.stubGlobal("fetch", fetchMock);
   const refetch = vi.fn();
-  const { result } = renderHook(() => usePlanDraft("token", PROFILE, { onCommitted: vi.fn(), refetch }));
+  const { result } = renderHook(() => usePlanDraft("token", PROFILE, { onCommitted: vi.fn(), refetch }, "session-a"));
 
   await act(async () => {
     await result.current.createFromScenario("scenario1");
@@ -176,7 +296,7 @@ it("restoring an old plan only creates a pending draft -- it never calls confirm
   const fetchMock = vi.fn().mockResolvedValueOnce({ ok: true, json: async () => restoreResponse });
   vi.stubGlobal("fetch", fetchMock);
   const { result } = renderHook(() =>
-    usePlanDraft("token", PROFILE, { onCommitted: vi.fn(), refetch: vi.fn() }),
+    usePlanDraft("token", PROFILE, { onCommitted: vi.fn(), refetch: vi.fn() }, "session-a"),
   );
 
   await act(async () => {

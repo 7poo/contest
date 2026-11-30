@@ -1,75 +1,87 @@
-# Kiến trúc và ranh giới tin cậy
+# FinTwin Live — Kiến trúc MVP
 
-## 1. Tổng quan
+## 1. Luồng demo chính
 
-FinTwin Live là một backend tài chính xác định (deterministic), tách rời khỏi lớp giọng nói. Mọi phép tính tiền và quyền ghi dữ liệu thuộc về server; mô hình giọng nói (voice model) chỉ là một giao diện có thể thay thế. Tài liệu này mô tả: ranh giới tin cậy giữa các thành phần, trạng thái nào được ai đọc/ghi, và những gì đã tồn tại trong code so với những gì còn là mục tiêu thiết kế.
+Người dùng hỏi tình hình tài chính hoặc yêu cầu lập kế hoạch cho một mục tiêu có sẵn trong hồ sơ giả lập. Trợ lý hỏi mục tiêu ưu tiên và ngày muốn xem, rồi backend tính hai phương án trên cùng dữ liệu. Người dùng có thể đổi ưu tiên, so lại kết quả, chọn phương án, xem bản nháp và nhấn xác nhận. Tải lại trang vẫn thấy kế hoạch đã lưu.
 
-Trạng thái thực tế hôm nay: **chỉ có FastAPI, finance engine, lưu trữ SQLite cục bộ, và bộ kiểm tra event (`events.py`) là đã tồn tại.** Trình duyệt (browser) và adapter giọng nói vẫn chưa được xây dựng — xem `docs/release-gates.md` để biết gate nào đã PASS.
+Workspace React/Vite hiển thị hội thoại, kết quả, bản nháp và lịch sử. FastAPI chạy dạng modular monolith. [Đặc tả L1–L7](architecture-intelligence-layers.md) nêu trách nhiệm từ kiểm đầu vào đến điều phối hội thoại. Mỗi yêu cầu gọi trực tiếp phần cần dùng.
 
-## 2. Sơ đồ ranh giới tin cậy (kiến trúc mục tiêu)
+## 2. Dữ liệu và thành phần đang chạy
 
 ```mermaid
 flowchart LR
-  B[Trình duyệt: giọng nói + workspace] -->|HTTPS, bearer session| A[FastAPI]
-  B <-->|kênh truyền của provider| V[Voice provider]
-  V -->|yêu cầu delegation/tool| A
-  A --> E[Finance engine xác định]
-  A --> D[(DB session và plan)]
-  A -->|UI event có version| B
-  B -->|xác nhận rõ ràng + idempotency key| A
+  U["Người dùng"] --> W["React · hội thoại và workspace"]
+  W -->|"Lượt chat đã xác thực"| A["FastAPI · router và workflow"]
+  W -->|"Click xác nhận"| C["FastAPI · draft và commit"]
+  A --> T["Tool typed · hồ sơ, metric, baseline"]
+  A --> F["Finance · mô phỏng, tối ưu, stress"]
+  T --> D[("DB · snapshot, ledger, workflow, plan")]
+  F --> D
+  C --> D
+  S["Seed giả lập khi mở phiên"] --> D
+  A -->|"Kết quả và bản nháp"| W
+  C -->|"Receipt"| W
 ```
 
-Đây là sơ đồ kiến trúc **mục tiêu**, chưa phải hiện trạng. Mũi tên `V -> A` thể hiện quyết định "client delegation": voice provider gửi yêu cầu gọi tool thẳng vào backend, không phải để frontend tự điều phối (xem mục 6).
+- Khi mở phiên demo, backend tạo snapshot, lịch thu/chi, goals và ledger từ fixture có phiên bản. UI cho chọn một trong bốn nhân vật; mỗi phiên có bearer, profile và dữ liệu riêng. [Quy trình mock](mock-data.md)
+- Local dùng SQLite. Docker Compose dùng PostgreSQL và Alembic. Metric và forecast đọc ledger nguồn cùng các dòng đối soát đã xác nhận theo phiên. Star schema `dwh` giữ vai trò QA; đối soát warehouse không phải điều kiện hoàn thành L2 cho demo. [Chi tiết lưu trữ](architecture-intelligence-layers.md#l2--financial-data-platform)
+- Router hội thoại dùng mẫu xác định và tool typed. Khi bật WebRTC, trình duyệt thu âm một lượt và chờ transcript của item đã chốt từ OpenAI. Transcript đi vào cùng `/agent/turns`. UI đọc kết quả server đã chấp nhận qua giọng cục bộ nếu có. Chromium đã kiểm đường truyền mô phỏng và text fallback. Provider thật và HTTPS vẫn chờ nghiệm thu. [Kế hoạch AI và voice](release-plan-ai.md) · [Release gates](release-gates.md)
 
-## 3. Các thành phần
+## 3. Hoạch định qua hội thoại
 
-| Thành phần | Trách nhiệm | Trạng thái |
-| --- | --- | --- |
-| FastAPI (`services/api/fintwin/app.py`) | Schema SQLite, xác thực session, các endpoint, transaction draft/confirm | Đã có |
-| Finance engine (`services/api/fintwin/finance.py`) | Toán cashflow thuần, số nguyên VND, không I/O | Đã có |
-| Event guard (`services/api/fintwin/events.py`) | Kiểm tra một UI event so với turn/snapshot hiện tại trước khi adapter được render nó | Đã có nhưng **chưa được gọi** trong `app.py` (xem `docs/codemap.md`) |
-| Trình duyệt (voice + workspace) | Micro, loa, hiển thị biểu đồ, bắt sự kiện UI | Chưa xây dựng |
-| Voice provider adapter | Chuẩn hoá sự kiện từ GPT-Live/Gemini Live thành event nội bộ | Chưa xây dựng |
+1. Người dùng nói hoặc gõ “Lập kế hoạch tài chính của tôi”. Backend đọc snapshot và danh sách mục tiêu theo phiên, rồi hỏi tên mục tiêu và một ngày ISO. Horizon phải bao gồm các deadline và trọn tháng dùng để stress test.
+2. Backend đọc lịch dự kiến, chỉ số ledger và baseline trung vị ba tháng hoàn chỉnh. Baseline mang nhãn `synthetic`, cutoff và nguồn lịch sử. Engine dùng tháng điển hình để thử **tiền thực ra đầu tháng, thu nhập cuối tháng**. Tiền thực ra vẫn tính đủ khoản chi hộ sau khi chia bill, nên kiểm tra được sàn dự phòng.
+3. Optimizer so ưu tiên hiện tại với phương án nâng ưu tiên mục tiêu mềm đã chọn. Hai phương án dùng cùng snapshot, horizon và giả định stress. Đổi mục tiêu ưu tiên làm tăng workflow revision và khiến phương án cũ hết hiệu lực.
+4. Backend tạo bản nháp từ phương án hiện hành sau khi kiểm lại VND nguyên và reserve trên cả lịch dự kiến lẫn stress. Người dùng nhấn xác nhận trên UI. Server ghi kế hoạch trong một transaction idempotent và trả receipt. [Hợp đồng planning v0.7](api-contract.md#v07--multi-turn-planning-workflow-post-agentturns)
 
-SQLite được dùng để harness chạy được mà không cần thông tin đăng nhập cloud; khi triển khai công khai nhiều instance, phải chuyển sang PostgreSQL và giữ nguyên ngữ nghĩa transaction cũng như các test cross-session khi đổi store.
+```mermaid
+sequenceDiagram
+  actor U as Người dùng
+  participant W as Workspace
+  participant A as Agent API
+  participant F as Tool tài chính
+  participant D as DB
+  U->>W: Lập kế hoạch tài chính
+  W->>A: agent/turns và snapshot hiện hành
+  A->>F: profile.read
+  F->>D: Đọc snapshot và mục tiêu từ phiên
+  A-->>W: collecting và dữ kiện cần bổ sung
+  U->>W: Chọn mục tiêu và ngày
+  W->>A: agent/turns và workflow revision
+  A->>F: Đọc metric, baseline, tính hai phương án
+  A->>D: Lưu scenarios và revision mới
+  A-->>W: ui.comparison
+  U->>W: Chọn phương án để xem bản nháp
+  W->>A: agent/turns và revision hiện hành
+  A->>F: Kiểm lại phương án và reserve
+  A->>D: Tạo draft pending
+  A-->>W: ui.draft
+  U->>W: Bấm xác nhận
+  W->>A: Confirm draft và Idempotency-Key
+  A->>D: Kiểm phiên bản và commit plan cộng receipt
+  A-->>W: Receipt
+  W->>A: GET /plans sau khi tải lại
+  A-->>W: Kế hoạch đã lưu
+```
 
-## 4. Luồng dữ liệu và trạng thái
+Kịch bản QA dùng `steady_salary` vì có hai mục tiêu. Mở phiên test bằng `POST /demo/session` với `{"profile_id":"steady_salary"}`, rồi lần lượt gửi “Lập kế hoạch tài chính của tôi”, “Ưu tiên mục tiêu Emergency fund, đến ngày 2027-10-01”, “Ưu tiên mục tiêu Annual travel” và “Tạo bản nháp phương án 1”. Sau lượt đổi ưu tiên, workspace dùng kết quả mới và server từ chối draft từ phương án cũ bằng 409. Bản nháp xuất hiện trước, kế hoạch chỉ xuất hiện trong lịch sử sau cú bấm xác nhận. Mỗi bước và dữ kiện mong đợi có trong [test planning](../tests/test_agent_planning.py) và [browser E2E](../services/web/e2e/planning-workflow.spec.mjs).
 
-Ba loại trạng thái cần phân biệt rõ, không trộn lẫn:
+## 4. Chia hóa đơn và đối soát
 
-| Loại trạng thái | Nơi lưu | Ghi chú |
-| --- | --- | --- |
-| Ngữ cảnh hội thoại hiện tại (turn, transcript) | Phiên của voice provider | Không bền vững qua lần kết nối mới |
-| Trạng thái giao diện hiện tại | React state ở trình duyệt | Phải bị loại bỏ nếu `session_id`/`turn_id`/`snapshot_id` không khớp |
-| Dữ liệu tài chính và kế hoạch dài hạn | SQLite (`sessions`, `drafts`, `plans`, `idempotency`) | Nguồn sự thật duy nhất cho số tiền |
+Workspace chia một khoản chi đã có trong ledger expanded cho nhóm bạn demo gồm An, Bình, Chi và Dũng. Có thể chọn 2–4 người, người trả và người dùng từng món; quan hệ nhóm và tên là fixture giao diện. Backend kiểm tổng, chia VND nguyên và tạo preview theo từng món/người. Click xác nhận lưu participant ID và khoản phải thu gắn với khoản chi gốc. Ví dụ hóa đơn 1.200.000 VND có phần cá nhân 225.000 VND thì tiền ra vẫn là 1.200.000 VND và phần phải thu là 975.000 VND. [Hợp đồng chia bill](api-contract.md#chia-hóa-đơn-có-cấu-trúc)
 
-Mọi ghi dữ liệu quan trọng đi theo đúng một đường: **draft → xác nhận UI rõ ràng → transaction DB có idempotency key → receipt**. Không có đường tắt nào khác được phép ghi vào bảng `plans`.
+Đối soát nhận dòng thu/chi giả lập theo ngày lịch sử. Preview hiển thị thu nhập ghi nhận và chi tiêu cá nhân trước/sau khi thêm dòng. Planned và variance là null vì fixture lịch sử thiếu kế hoạch tại ngày đó. Sau click xác nhận, các dòng mới vào metric và baseline của đúng phiên. Cả chia bill và đối soát đều tăng phiên bản phiên để hết hiệu lực bản nháp và phương án cũ. [Hợp đồng đối soát](api-contract.md#v08--đối-soát-ngày-trên-ledger-giả-lập)
 
-## 5. Bất biến bảo mật (an ninh) áp dụng vào kiến trúc này
+## 5. Ranh giới tin cậy
 
-- Số tiền luôn là VND nguyên; ngày luôn theo lịch Asia/Ho_Chi_Minh.
-- Danh tính (`session_id`) chỉ được suy ra từ bearer token ở server, không bao giờ lấy từ nội dung request hay từ model.
-- API key của provider không bao giờ vào trình duyệt hoặc vào repo; chỉ có credential ngắn hạn được cấp phía server **sau khi** đã xác thực session của app.
-- Một event UI có `(session_id, turn_id, snapshot_id)` cũ phải bị từ chối render.
-- Chỉ render các component UI nằm trong allowlist (`ui.cashflow`, `ui.comparison`, `ui.draft`, `plan.committed`, `tool.failed` — xem `docs/api-contract.md`).
-- Không log audio thô, bearer token, API key, hoặc dữ liệu tài chính cá nhân.
-- Transcript giọng nói, CSV tải lên, kết quả OCR và output của model đều là input không tin cậy — phải validate ở biên server (Pydantic), không tin tưởng frontend.
+- Backend xác thực bearer, xác định phiên và kiểm quyền sở hữu, snapshot và workflow revision. Tool nhận tham số có schema cố định và dùng SQL tham số hóa. Transcript, dữ liệu nhập và output model đều cần kiểm tra tại biên API.
+- Backend tính toàn bộ số tiền cuối bằng VND nguyên. Ngày nghiệp vụ là Asia/Ho_Chi_Minh. Reserve là sàn số dư.
+- Thay đổi tài chính đi qua draft → xác nhận rõ ràng trên UI → transaction idempotent → receipt. Hệ thống từ chối phương án hoặc bản nháp quá hạn hay không khớp phiên bản.
+- Workspace kiểm `session_id`, `turn_id`, `snapshot_id` và allowlist trước khi render. Backend giữ credential gốc của provider. Credential ngắn hạn cho browser, nếu dùng, được cấp sau khi xác thực phiên.
+- Log chỉ giữ metadata cho phép. Audio thô, transcript thô, bearer, API key và dữ liệu tài chính cá nhân nằm ngoài log.
 
-## 6. Bản ghi quyết định về giọng nói (2026-11-27)
+## 6. Phạm vi MVP và bàn giao
 
-Chạy spike 10 case tiếng Việt cho GPT-Live với **client delegation** và cho Gemini Live. Client delegation cho app này quyền kiểm soát ngữ cảnh tác vụ, kết quả đã được xác minh, và quyền ghi dữ liệu. GPT-Live hỗ trợ hội thoại full-duplex với một backend độc lập; Gemini Live hỗ trợ ngắt lời và gọi hàm bất đồng bộ. Cả hai đều cần đo đạc thực tế trên thiết bị trước khi chọn. Cần ghi lại: model ID, khu vực (region), mạng, thiết bị, lỗi ngôn ngữ/số liệu, thời điểm có audio hữu ích đầu tiên, thời gian dừng khi bị ngắt lời (barge-in), tỉ lệ hoàn thành tác vụ và chi phí.
+MVP giữ seed giả lập, SQL metric hiện có, baseline thống kê, hồ sơ đọc theo snapshot, mô phỏng/tối ưu và luồng xác nhận. Các đề xuất nhập CSV/OCR/ngân hàng, dbt/ELT mới, huấn luyện hoặc fine-tune model, học hành vi và solver mới nằm ngoài phạm vi MVP. Số liệu trên fixture dùng để kiểm tính đúng và khả năng tái lập của demo.
 
-Tham khảo: [hướng dẫn GPT-Live](https://developers.openai.com/api/docs/guides/live), [hướng dẫn delegation](https://developers.openai.com/api/docs/guides/live-delegation), [tài liệu Gemini Live](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/models/live-api).
-
-**Lưu ý quan trọng:** quyết định này chọn kiến trúc "voice provider gọi thẳng vào backend" (client delegation), khác với mô hình "frontend đóng vai trung gian, tự gọi `/api/tools/execute` rồi gửi `function_call_output` ngược lại qua data channel" từng được đề xuất trong tài liệu đề xuất cuộc thi. Nếu nhóm Voice/frontend chọn đi theo mô hình frontend-relay để tiết kiệm thời gian code, phải cập nhật lại mục này và `docs/api-contract.md` trước khi triển khai song song, để tránh hai vai trò xây hai kiến trúc khác nhau.
-
-## 7. Hợp đồng adapter dự kiến (chưa triển khai)
-
-- **Đầu vào:** app session đã xác thực, provider session ID, các đoạn transcript, provider event ID.
-- **Đầu ra:** các event đã chuẩn hoá `turn.started`, `turn.interrupted`, `tool.requested`, `tool.completed`, transcript và event phát âm thanh.
-- Khi có ý định mới của người dùng, tăng `turn_id`; vẫn giữ kết quả tool tài chính để audit, nhưng chặn việc hiển thị UI đã cũ (stale).
-- Gắn mỗi lời gọi tool với một snapshot. Nếu một cập nhật profile làm đổi snapshot, trả về conflict và tính lại.
-- Voice provider chỉ được công bố kết quả sau khi tool đã trả về kết quả đã xác minh; chỉ được công bố "đã lưu" sau khi có receipt từ bước commit.
-- Fallback bằng văn bản (text) phải gọi đúng cùng bộ tool backend và cùng đường xác thực.
-
-Trình duyệt sau này **phải** triển khai đúng ngữ nghĩa `accept_event` của `services/api/fintwin/events.py`. Hàm Python đó là bản tham chiếu có thể chạy được, không phải thứ thay thế cho một reducer thực sự ở client.
+Thứ tự hoàn thiện và điều kiện kiểm chứng nằm ở [checklist MVP](release-plan-intelligence.md). Bằng chứng các lần chạy nằm trong [HANDOFF](../HANDOFF.md) và [release gates](release-gates.md).

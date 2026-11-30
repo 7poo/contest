@@ -25,11 +25,13 @@ import * as profile from "./profile";
 import * as tools from "./tools";
 import * as plans from "./plans";
 import * as realtime from "./realtime";
-import * as voice from "./voice";
-import * as agent from "./agent";
+import * as bills from "./bills";
+import * as reconciliation from "./reconciliation";
 
 export const api = {
   createSession: session.createDemoSession,
+  getDemoProfiles: session.getDemoProfiles,
+  getDemoLedgerHistory: session.getDemoLedgerHistory,
   getHealth: session.getHealth,
   getReadyz: session.getReadyz,
 
@@ -42,6 +44,7 @@ export const api = {
   financialSummary: tools.financialSummary,
   compareOptions: tools.compareOptions,
   optimizeGoals: tools.optimizeGoals,
+  queryMetric: tools.queryMetric,
 
   createPlanDraft: plans.createPlanDraft,
   confirmPlan: plans.confirmPlan,
@@ -49,8 +52,13 @@ export const api = {
   restorePlanDraft: plans.restorePlanDraft,
 
   createRealtimeSession: realtime.createRealtimeSession,
-  postAgentTurn: agent.postAgentTurn,
-  speakTurn: agent.speakTurn,
+  closeRealtimeSession: realtime.closeRealtimeSession,
+  postAgentTurn: realtime.postAgentTurn,
 
-  transcribeVoice: voice.transcribeVoice,
+  getBillEligibleExpenses: bills.getBillEligibleExpenses,
+  createBillSplitDraft: bills.createBillSplitDraft,
+  confirmBillSplit: bills.confirmBillSplit,
+
+  createReconciliationDraft: reconciliation.createReconciliationDraft,
+  confirmReconciliationDraft: reconciliation.confirmReconciliationDraft,
 };

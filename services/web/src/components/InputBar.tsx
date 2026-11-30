@@ -1,33 +1,59 @@
-import { useId, useState } from "react";
-import type { VoiceInputController } from "../voice/types";
+import { useEffect, useId, useRef, useState } from "react";
+import type { MicDemoController } from "../voice/useMicDemo";
 
 interface InputBarProps {
-  voice: VoiceInputController;
+  voice: MicDemoController;
   busy: boolean;
   disabled: boolean;
   onSubmitText: (text: string) => void;
-  /** Barge-in: stop the assistant's spoken reply before the mic opens. */
-  onInterrupt: () => void;
+  /** Starts click-to-talk; resolves true when fallback sent the typed text. */
+  onStartVoice: (text: string) => Promise<boolean>;
+  /** Stops capture and commits one transcript turn. */
+  onStopVoice: () => Promise<void>;
+  /** Honest "voice fell back to text" status line; null when there is nothing to report. */
+  voiceFallbackNotice: string | null;
 }
 
 const STATE_LABEL: Record<string, string> = {
   idle: "Sẵn sàng",
   listening: "Đang nghe…",
   processing: "Đang xử lý…",
-  speaking: "Đang trả lời… (bấm mic để ngắt lời)",
+  speaking: "Đang trả lời…",
 };
 
 /**
- * Fixed text/mic bar (F02.3, F07). Tap the mic and talk: the turn ends by itself after a
- * short pause (or tap again), the words go to the assistant as one conversation turn, and
- * after a spoken reply the mic opens again for the next turn. Tapping the mic while the
- * assistant speaks cuts it off. Typing works the same way through the same backend. Mic and
- * send buttons meet the >=44x44px tap target floor (F02.4).
+ * Text/mic composer. When realtime voice is unavailable, a typed question
+ * still uses the regular text gateway and the status line says so. The composer uses a native
+ * textarea so mobile browsers open their own keyboard and the field grows
+ * upward for longer questions. The insert menu only adds deterministic demo
+ * prompts; it does not imply CSV/file ingestion. Mic, insert and send
+ * controls meet the >=44x44px tap target floor (F02.4).
  */
-export default function InputBar({ voice, busy, disabled, onSubmitText, onInterrupt }: InputBarProps) {
+export default function InputBar({
+  voice,
+  busy,
+  disabled,
+  onSubmitText,
+  onStartVoice,
+  onStopVoice,
+  voiceFallbackNotice,
+}: InputBarProps) {
   const [text, setText] = useState("");
+  const [focused, setFocused] = useState(false);
+  const [insertOpen, setInsertOpen] = useState(false);
   const inputId = useId();
   const statusId = useId();
+  const insertMenuId = useId();
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    // Let the browser calculate the natural height again after every edit,
+    // then cap it so a long question never hides the transcript completely.
+    textarea.style.height = "auto";
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 128)}px`;
+  }, [text]);
 
   function submit() {
     if (!text.trim() || disabled) return;
@@ -35,68 +61,173 @@ export default function InputBar({ voice, busy, disabled, onSubmitText, onInterr
     setText("");
   }
 
-  function tapMic() {
-    if (voice.voiceState === "speaking" || voice.voiceState === "processing") onInterrupt();
-    void voice.tapMic();
+  function handleMicPress() {
+    if (voice.voiceState === "listening") {
+      void onStopVoice();
+      return;
+    }
+    const typed = text;
+    void onStartVoice(typed).then((consumedTypedText) => {
+      if (consumedTypedText) setText((current) => (current === typed ? "" : current));
+    });
   }
 
-  const micLabel =
-    voice.voiceState === "listening"
-      ? "Dừng và gửi"
-      : voice.voiceState === "speaking"
-        ? "Ngắt lời và nói"
-        : voice.muted
-          ? "Mic đang tắt tiếng"
-          : "Bắt đầu nói";
+  function insertPrompt(prompt: string) {
+    setText(prompt);
+    setInsertOpen(false);
+    window.setTimeout(() => textareaRef.current?.focus(), 0);
+  }
+
+  function requestNativeKeyboard() {
+    // Android Chrome exposes the Virtual Keyboard API. On iOS and other
+    // browsers, focusing the editable textarea is the correct native path;
+    // this optional call simply makes the intent explicit where supported.
+    const virtualKeyboard = (
+      navigator as Navigator & {
+        virtualKeyboard?: { overlaysContent?: boolean; show?: () => void };
+      }
+    ).virtualKeyboard;
+    if (virtualKeyboard) {
+      try {
+        virtualKeyboard.overlaysContent = false;
+        virtualKeyboard.show?.();
+      } catch {
+        // Some browsers expose the property but reject show() outside a
+        // trusted gesture; the focused textarea still opens their keyboard.
+      }
+    }
+  }
+
+  const micLabel = voice.voiceState === "listening" ? "Dừng nghe và gửi" : "Bắt đầu nói";
 
   return (
-    <div className="input-bar">
-      <span className="demo-badge input-bar-badge">Dữ liệu demo</span>
+    <div className={"input-bar" + (focused || text ? " input-bar--expanded" : "")}>
       <div className="input-bar-row">
-        <label htmlFor={inputId} className="visually-hidden">
-          Nhập câu hỏi cho trợ lý
-        </label>
-        <input
-          id={inputId}
-          type="text"
-          placeholder={disabled ? "Đang kết nối…" : "Hỏi về tài chính của bạn…"}
-          value={text}
-          disabled={disabled}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") submit();
-          }}
-          aria-describedby={statusId}
-        />
         <button
           type="button"
-          className="icon-button"
-          aria-pressed={voice.muted}
-          aria-label={voice.muted ? "Bật tiếng mic" : "Tắt tiếng mic"}
-          onClick={voice.toggleMute}
+          className="icon-button insert-button"
+          aria-label="Mở menu chèn"
+          aria-expanded={insertOpen}
+          aria-controls={insertMenuId}
+          onClick={() => setInsertOpen((open) => !open)}
         >
-          {voice.muted ? "🔇" : "🔊"}
+          <PlusIcon />
         </button>
+        <div className="composer-field">
+          <SparkleIcon />
+          <label htmlFor={inputId} className="visually-hidden">
+            Nhập câu hỏi cho trợ lý
+          </label>
+          <textarea
+            ref={textareaRef}
+            id={inputId}
+            placeholder={disabled ? "Đang kết nối…" : "Hỏi FinTwin…"}
+            value={text}
+            disabled={disabled}
+            maxLength={2000}
+            rows={1}
+            inputMode="text"
+            enterKeyHint="send"
+            autoComplete="off"
+            autoCapitalize="sentences"
+            spellCheck
+            onFocus={() => {
+              setFocused(true);
+              requestNativeKeyboard();
+            }}
+            onClick={requestNativeKeyboard}
+            onBlur={() => setFocused(false)}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                submit();
+              }
+            }}
+            aria-describedby={statusId}
+          />
+          <button
+            type="button"
+            className="send-button"
+            disabled={disabled || !text.trim()}
+            aria-busy={busy}
+            aria-label={busy ? "Ngắt và gửi" : "Gửi"}
+            onClick={submit}
+          >
+            {busy ? <StopIcon /> : <ArrowUpIcon />}
+          </button>
+        </div>
         <button
           type="button"
-          className={"icon-button mic-button mic-button--" + voice.voiceState}
+          className={"voice-button voice-button--" + voice.voiceState}
           aria-label={micLabel}
-          disabled={disabled || voice.muted}
-          onClick={tapMic}
+          title={voice.voiceState === "listening" ? "Dừng ghi âm và gửi câu hỏi" : "Bắt đầu nói"}
+          disabled={disabled || voice.voiceState === "processing" || voice.voiceState === "speaking" || busy}
+          onClick={handleMicPress}
         >
-          🎙️
-        </button>
-        <button type="button" disabled={disabled || !text.trim()} aria-busy={busy} onClick={submit}>
-          Gửi
+          <span>Nói</span>
+          <MicIcon />
         </button>
       </div>
+      {insertOpen && (
+        <div id={insertMenuId} className="insert-menu" role="menu" aria-label="Nội dung có thể chèn">
+          <p>Chèn nhanh vào câu hỏi</p>
+          <button type="button" role="menuitem" onClick={() => insertPrompt("Mức chi an toàn tháng này là bao nhiêu?")}>
+            <span aria-hidden="true">📅</span> Gợi ý mức chi an toàn
+          </button>
+          <button type="button" role="menuitem" onClick={() => insertPrompt("Mô phỏng một khoản chi lớn giúp mình.")}>
+            <span aria-hidden="true">🧮</span> Mô phỏng một khoản chi
+          </button>
+        </div>
+      )}
       <p id={statusId} className="voice-status" role="status">
         {STATE_LABEL[voice.voiceState]}
-        {voice.voiceState === "listening" && ` · ${Math.floor(voice.elapsedMs / 1000)}s — tự gửi khi bạn ngừng nói`}
-        {voice.voiceState === "idle" && voice.error && ` · ${voice.error}`}
-        {voice.permission === "denied" && " · Trình duyệt từ chối quyền dùng mic — hãy dùng ô nhập văn bản."}
-        {voice.permission === "unavailable" && " · Thiết bị này không hỗ trợ mic — hãy dùng ô nhập văn bản."}
+        {voice.permission === "denied" && !voiceFallbackNotice && " · Trình duyệt từ chối quyền dùng mic — hãy nhập câu hỏi bằng văn bản."}
+        {voice.permission === "unavailable" && !voiceFallbackNotice && " · Thiết bị này không hỗ trợ mic — hãy nhập câu hỏi bằng văn bản."}
+        {voiceFallbackNotice && ` · ${voiceFallbackNotice}`}
       </p>
     </div>
+  );
+}
+
+function PlusIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  );
+}
+
+function SparkleIcon() {
+  return (
+    <svg className="composer-sparkle" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="m12 2 1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8L12 2Z" />
+      <path d="m19 16 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z" />
+    </svg>
+  );
+}
+
+function MicIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <rect x="8" y="3" width="8" height="12" rx="4" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6" />
+    </svg>
+  );
+}
+
+function ArrowUpIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="m12 19V5M6 11l6-6 6 6" />
+    </svg>
+  );
+}
+
+function StopIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <rect x="7" y="7" width="10" height="10" rx="2" />
+    </svg>
   );
 }

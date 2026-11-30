@@ -1,0 +1,60 @@
+# FinTwin Live -- L3 Financial Semantic Layer metric definitions (IL01).
+# The API's metric_version selects the formula contract. V1 preserves legacy
+# outputs; v2 corrects the savings-rate denominator/negative-rate semantics.
+#
+# Loaded once by registry.py at import time (not re-read per request), via
+# `yaml.safe_load` -- this is genuine, standard YAML, no restricted subset.
+#
+# NOTE on "category": cashflow_items (db_schema.py) has no normalized
+# category column today -- only free-text `label` and a boolean `essential`
+# (see docs/codemap.md / db_schema.py). The `category` filter on
+# `actual_expense` below is therefore implemented as an exact match against
+# `label`, restricted to the enum in known_categories. This is a deliberate
+# stand-in, not a real category dimension; a future normalized category
+# column would be a db_schema.py change (Backend/data's file), out of this
+# slice's scope -- see registry.py's module docstring and HANDOFF.md.
+
+known_categories: ["pre-salary essentials", "monthly essentials", "salary"]
+
+# `source="ledger"` uses the normalized category codes enforced by
+# `db_schema.ledger_transactions`; this stays separate from the exact
+# cashflow label allowlist above so planned behavior remains unchanged.
+ledger_categories:
+  [salary, freelance, allowance, housing, food, utilities, transport,
+   family_support, education, lifestyle, medical, shopping]
+
+metrics:
+  total_income:
+    description: "Recognized income over a period. Ledger income includes only salary, freelance, and allowance income; refunds and receivable collections are not income. Planned source sums declared income cashflow items."
+    unit: vnd
+    source_table: "cashflow_items (planned) | ledger_transactions (ledger)"
+    source_columns: [kind, amount_vnd, due_date, recurrence, transaction_date, category, transaction_type]
+    filters: []
+
+  net_cashflow:
+    description: "Income minus expense over a period from planned cashflow items or ledger transactions, selected by source (signed VND; can be negative)."
+    unit: vnd
+    source_table: "cashflow_items (planned) | ledger_transactions (ledger)"
+    source_columns: [kind, direction, amount_vnd, due_date, recurrence, transaction_date]
+    filters: []
+
+  actual_expense:
+    description: "Total expense over a period from the selected source, optionally filtered by category: planned uses an exact cashflow_items.label match from known_categories; ledger uses the normalized ledger_transactions.category code from ledger_categories. For source=ledger, this is consumption expense, not every direction=expense row: rows canonical-typed internal_transfer, debt_principal_repayment, or paid_on_behalf are excluded, and refund rows (direction=income) are netted against (subtracted from) the period's expense total rather than ignored or counted as income. Planned-source behavior is unchanged."
+    unit: vnd
+    source_table: "cashflow_items (planned) | ledger_transactions (ledger)"
+    source_columns: [kind, direction, amount_vnd, due_date, recurrence, transaction_date, label, category, transaction_type]
+    filters: [category]
+
+  savings_rate:
+    description: "V1: 1 - expense/income clamped to [0, 1], with 0 when income is zero. V2: (income - expense)/income, may be negative, and is null when income is zero. Expense is consumption expense, not gross cash outflow."
+    unit: ratio
+    source_table: "cashflow_items (planned) | ledger_transactions (ledger)"
+    source_columns: [kind, direction, amount_vnd, due_date, recurrence, transaction_date]
+    filters: []
+
+  cash_outflow:
+    description: "Gross external money leaving the consolidated session's accounts over a period. Includes consumption expense, principal repayment, and paid-on-behalf; excludes internal transfer legs. Refunds are inflows and do not reduce gross outflow. For planned source, this is declared expense."
+    unit: vnd
+    source_table: "cashflow_items (planned) | ledger_transactions (ledger)"
+    source_columns: [kind, direction, amount_vnd, due_date, recurrence, transaction_date, transaction_type]
+    filters: []

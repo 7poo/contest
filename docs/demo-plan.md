@@ -1,12 +1,14 @@
 # Kế hoạch demo "wow" — FinTwin Live (chia track song song, chi tiết đến mức code)
 
+Kịch bản tham khảo này phục vụ QA. Luồng chính dùng workspace text đã qua browser E2E local. Chia bill đã có API và còn chờ UI. Voice realtime và HTTPS theo release gates. CSV/OCR nằm ngoài MVP. Xem [kiến trúc MVP](architecture.md) và [checklist](release-plan-intelligence.md).
+
 > Bản này là kịch bản demo tham khảo được viết trước khi chốt kế hoạch release. Danh sách việc từ Step 1 đến release, stack, DB và điều kiện nghiệm thu mới nằm ở [`release-plan-be.md`](release-plan-be.md), [`release-plan-fe.md`](release-plan-fe.md), [`release-plan-ai.md`](release-plan-ai.md); giao diện dự kiến ở [`api-contract.md`](api-contract.md). Khi có xung đột, dùng contract và ba kế hoạch mới. Đặc biệt **không tự điền phí trả góp chưa được người dùng xác nhận**, và không dùng `PATCH /profile` để bypass draft/confirm khi phát hành.
 
 Hôm nay 28/11/2026, hạn nộp 23:59:59 ngày 03/12/2026. Mỗi việc dưới đây có 3 phần cố định: **Làm gì / File** (chính xác sửa gì, ở đâu), và **DoD** (Definition of Done — một lệnh hoặc hành động cụ thể, và kết quả cụ thể coi là đạt). Không có mục nào chỉ ghi "làm cho giống MoMo" hay "nối API" chung chung nữa.
 
 ## 2 ràng buộc phát hiện khi đọc code thật — phải chốt trước khi code track nào
 
-1. **`POST /tools/simulate-purchase` với `payment_type="installment"` bắt buộc có `term_months`, `total_fees_vnd`, `first_due_date`** ([finance.py:93-105](../services/api/fintwin/finance.py#L93-L105)) — thiếu 1 trong 3 sẽ trả lỗi 422. Nếu kịch bản demo có câu "trả góp 12 tháng" mà không nói tổng phí/ngày đến hạn đầu, AI sẽ phải hỏi lại giữa chừng, làm gãy mạch demo. **Quyết định ngay ở Bước 0:** hoặc (a) kịch bản có sẵn câu nói ra số phí ("phí trả góp 2 triệu, kỳ đầu ngày 1/12"), hoặc (b) AI tool tự điền mặc định hợp lý khi người dùng không nói (ví dụ `total_fees_vnd = amount_vnd * 5%`, `first_due_date` = ngày 1 của tháng sau) và nói rõ giả định đó ra miệng — đúng yêu cầu "UI must label these assumptions" trong `docs/api-contract.md`.
+1. **`POST /tools/simulate-purchase` với `payment_type="installment"` yêu cầu `term_months`, `total_fees_vnd`, `first_due_date`.** Kịch bản có thể nêu đủ ba điều kiện ngay hoặc để trợ lý hỏi rõ trước khi tính. Thiếu trường bắt buộc trả 422. Xem [API contract](api-contract.md).
 2. **Không có — và không được thêm — bất kỳ tool nào cho AI gọi thẳng `POST /plans/{draft_id}/confirm`.** Theo invariant "spoken confirmation is not enough", việc confirm chỉ được trigger bởi một cú chạm/click thật trên UI. AI chỉ được phép có tool tạo **draft** (`POST /plans/drafts`), không bao giờ có tool "lưu luôn".
 
 ---
@@ -46,7 +48,7 @@ Các khối UI nhận ra được từ ảnh (không mơ hồ — đây là danh
 - Splash: nền trắng phía trên, dải hồng dạng sóng phía dưới, giữa màn là mascot to + tiêu đề + phụ đề + thanh progress hồng dạng pill.
 - Màn chào: headline "Chào {tên}, Moni có thể giúp gì cho bạn?" + carousel card pastel ngang (minh hoạ + số trang "n/4" + caption) + hàng chip gợi ý cuộn ngang bên dưới, mỗi chip là rounded-rectangle trắng + emoji + chữ đen.
 - Bong bóng người dùng: pill hồng đặc, chữ trắng đậm, căn phải.
-- Thanh nhập liệu cố định đáy: icon hamburger đứng riêng ngoài cùng trái; thanh pill trắng chứa icon sparkle + placeholder xám "Hỏi Moni..."; bên phải thanh là chữ "Nói" (gradient hồng-tím) + icon mic tròn.
+- Thanh nhập liệu cố định đáy: nút chèn prompt đứng riêng ngoài cùng trái; thanh pill trắng chứa icon sparkle + placeholder xám "Hỏi FinTwin..." và nút gửi; bên phải thanh là chữ "Nói" + icon mic tròn. Mic là ghi âm câu hỏi; loa/TTS chỉ xuất hiện sau khi provider được nối.
 
 ### F0 — Việc cần làm ngay với phần thiết kế
 - [ ] Đo 6 token màu/bo góc ở bảng trên bằng eyedropper, ghi số hex/px thật vào bảng (thay chỗ "[ ] chưa đo")
@@ -81,9 +83,9 @@ Với dữ liệu demo fixture, kết quả **phải khớp đúng các số nà
 Thêm 1 test trong `tests/test_api.py` assert đúng 5 số trên. Coi là xong khi `pytest -q` pass với test này.
 
 ### B2 — `POST /api/realtime/session` (cấp credential ngắn hạn cho voice)
-**Làm gì:** Thêm route trong `app.py`, bắt buộc `Depends(current_session)` (bearer app token) trước khi làm gì khác. Phía trong, gọi server-side tới provider đã chọn (GPT-Live hoặc Gemini Live — theo `docs/architecture.md` mục 6) bằng API key đọc từ biến môi trường (`os.environ["..."]`, không hard-code), xin một credential/ephemeral key sống ngắn hạn, trả về cho frontend.
+**Làm gì:** Theo hợp đồng realtime và adapter trong kế hoạch AI. Xác thực bearer ở backend trước khi trao đổi với provider. Giữ API key gốc ở backend và cấp credential ngắn hạn nếu adapter đã chọn cần. Xem [kế hoạch AI](release-plan-ai.md) và [API contract](api-contract.md).
 
-**Lưu ý quan trọng:** mình (Claude) không có quyền truy cập tài liệu provider mới nhất để khẳng định chính xác 100% hình dạng JSON request/response của endpoint mint-ephemeral-key hiện hành — **đọc đúng link "hướng dẫn delegation" đã dẫn trong `docs/architecture.md` mục 6 trước khi code cứng tên field**, đừng đoán theo trí nhớ.
+
 
 **DoD:**
 - Gọi không kèm `Authorization` → 401.
@@ -126,7 +128,7 @@ Mỗi component một file trong `services/web/src/components/`:
 4. **`GreetingHero.tsx`** — headline "Chào bạn, FinTwin có thể giúp gì?" + carousel ngang (card pastel + số trang "n/4" + caption) + hàng chip gợi ý cuộn ngang. DoD: tối thiểu 3 chip gợi ý đúng với 3 câu đầu trong kịch bản Bước 0.
 5. **`ChatBubbleUser.tsx`** — props `{ text: string }`. Pill hồng đặc (`var(--color-primary)`), chữ trắng đậm, căn phải, `max-width: 80%`.
 6. **`ChatBubbleAssistant.tsx`** — props `{ children: ReactNode }` (nhúng component Dynamic Workspace bên trong). `MascotOrb` nhỏ bên trái + nội dung bên phải.
-7. **`VoiceInputBar.tsx`** — props `{ onSubmitText: (t: string) => void; onMicToggle: () => void; isListening: boolean }`. Thanh pill trắng cố định đáy: icon sparkle trong input + placeholder "Hỏi FinTwin...", nút "Nói" (text gradient) + icon mic tròn bên phải, icon hamburger đứng riêng ngoài cùng trái. DoD: gõ text + Enter gọi đúng `onSubmitText`; bấm mic gọi đúng `onMicToggle`.
+7. **`VoiceInputBar.tsx`** — props `{ onSubmitText: (t: string) => void; onMicToggle: () => void; isListening: boolean }`. Thanh composer cố định đáy: nút chèn prompt demo đứng riêng ngoài cùng trái; pill trắng chứa icon sparkle + textarea placeholder "Hỏi FinTwin..." tự mở rộng khi focus/gõ; nút gửi nằm trong pill; bên phải là nút "Nói" + icon mic. Mic là ghi âm câu hỏi; khi voice state khác idle, vòng sáng quanh tai thỏ hiển thị trạng thái và các vạch phản ứng theo mức âm thanh microphone; loa/TTS không được giả lập khi provider chưa có. DoD: gõ text + Enter gọi đúng `onSubmitText`; Shift+Enter tạo dòng mới; bấm mic gọi đúng `onMicToggle`; mobile browser tự mở bàn phím khi textarea focus.
 
 ### F3 — Dynamic Workspace + Component Registry
 **Làm gì:** Tạo `services/web/src/components/workspace/registry.ts`:
@@ -164,7 +166,9 @@ fetch(`${API}/plans/${draftId}/confirm`, {
 **Làm gì:** Dựng kết nối WebRTC/realtime tối thiểu bằng key tạm (sandbox/dev key cá nhân, chưa cần B2), chạy VAD mặc định của provider.
 **DoD:** nói "xin chào" bằng tiếng Việt, nhận được phản hồi thoại tiếng Việt; ghi lại số giây từ lúc dứt câu đến lúc có audio đầu tiên (không cần đạt mốc, chỉ cần đo và ghi số thật vào `evals/voice-results.csv`).
 
-### A2 — Khai báo tool cho model (đúng 3 tool, không hơn)
+### A2 — Tool schema minh họa (allowlist hiện hành nằm ở release-plan-ai)
+
+JSON dưới đây là bản phác thảo cũ và chưa đủ bộ tool hiện tại. Khi làm agent, dùng allowlist 6 tool trong `docs/release-plan-ai.md` A03, gồm `get_financial_profile` không có tham số; backend tự suy session từ bearer, không cho model truyền profile/session ID.
 ```json
 [
   {

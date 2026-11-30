@@ -1,26 +1,53 @@
-import type { PlansListResponse, Profile, UiEventEnvelope } from "../../api";
-import type { PlanDraftState } from "../../state/plan";
+import type { PlansListResponse, Profile, Receipt, UiEventEnvelope } from "../../api";
 import PlanDraftFlow from "../PlanDraftFlow";
+import { isPlanDraftPayload } from "../../state/eventReducer";
 import { renderUiComponentEvent } from "./registry";
+import BillSplitFlow from "../BillSplitFlow";
+import ReconciliationFlow from "../ReconciliationFlow";
+import type { Session } from "../../api";
+import MonthlyMetricPanel from "./MonthlyMetricPanel";
 
 interface WorkspaceAreaProps {
-  /** Cards from the conversation, already accepted for this session/turn/snapshot. */
-  cards: UiEventEnvelope[];
+  /** Events already accepted by the session/turn/snapshot reducer. */
+  events: UiEventEnvelope[];
+  sessionId: string | null;
+  session: Session | null;
   profile: Profile | null;
+  token: string | null;
   plans: PlansListResponse | null;
-  draft: PlanDraftState;
+  refetch: () => void;
+  onPlanCommitted: (receipt: Receipt) => void;
 }
 
-/**
- * Server-derived results of the conversation, rendered only through the closed registry
- * (ui.cashflow / ui.comparison / tool.failed), plus the pending plan draft the assistant
- * prepared (confirm tap required) and the plan history.
- */
-export default function WorkspaceArea({ cards, profile, plans, draft }: WorkspaceAreaProps) {
+/** Closed registry rendering for current-turn server events and plan drafts. */
+export default function WorkspaceArea({ events, sessionId, session, profile, token, plans, refetch, onPlanCommitted }: WorkspaceAreaProps) {
+  const draftEvent = events.find((event) => event.type === "ui.draft");
+  const agentDraft = draftEvent && isPlanDraftPayload(draftEvent.payload) ? draftEvent.payload : null;
+  const renderableEvents = events.filter((event) => event.type !== "ui.draft");
+
   return (
     <section className="workspace" aria-label="Không gian làm việc">
-      {cards.map((card) => renderUiComponentEvent({ type: card.type, payload: card.payload, key: card.tool_call_id }).rendered)}
-      <PlanDraftFlow profile={profile} plans={plans} draft={draft} />
+      {renderableEvents.map((event, index) => {
+        const rendered = renderUiComponentEvent({
+          type: event.type,
+          payload: event.payload,
+          key: `${event.turn_id}:${event.tool_call_id}:${index}`,
+        });
+        return rendered.accepted ? rendered.rendered : null;
+      })}
+      <PlanDraftFlow
+        token={token}
+        sessionId={sessionId}
+        profile={profile}
+        plans={plans}
+        scenarios={[]}
+        agentDraft={agentDraft}
+        onCommitted={onPlanCommitted}
+        refetch={refetch}
+      />
+      <BillSplitFlow token={token} session={session} profile={profile} refetch={refetch} />
+      <ReconciliationFlow token={token} session={session} profile={profile} refetch={refetch} />
+      <MonthlyMetricPanel token={token} session={session} profile={profile} refetch={refetch} />
     </section>
   );
 }

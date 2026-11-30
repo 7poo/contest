@@ -11,6 +11,7 @@ from datetime import date
 
 import pytest
 from fintwin.finance import CashItem, Snapshot
+from fintwin.forecast_risk import MonthlyForecast, compare_monthly_forecast_risk
 from fintwin.optimizer import (
     GoalSpec,
     OptimizerRoundingFailed,
@@ -409,3 +410,147 @@ def test_horizon_before_snapshot_as_of_is_rejected():
     snapshot = _snapshot(balance_vnd=50_000_000, reserve_vnd=10_000_000)
     with pytest.raises(ValueError):
         optimize_goals(snapshot, [], date(2020, 1, 1))
+
+
+# --- L6.1b: forecast_risk gate (docs/release-plan-intelligence.md's
+# "L6.1b" checklist item) -----------------------------------------------
+
+
+def _forecast_and_horizon(*, predicted_expense_vnd, predicted_income_vnd):
+    """Shared fixture for the L6.1b gate tests below. `snapshot` has no
+    planned/recurring items at all, so `optimize_goals()`'s own baseline
+    check (`safe_to_spend()` on the unmodified snapshot) is always
+    `shortfall_vnd == 0`: balance stays flat at 50,000,000 the entire
+    horizon, 40,000,000 above the 10,000,000 reserve. Every case below
+    therefore starts from "baseline passes" by construction, isolating
+    what the gate itself does with the *stress* side.
+
+    `compare_monthly_forecast_risk()`'s stress snapshot replaces the whole
+    forecast month with one expense on 2026-12-01 and one income on
+    2026-12-31 (see `forecast_risk.py`). Hand-worked balance series for the
+    stress case, starting at 50,000,000:
+      2026-12-01: 50,000,000 - predicted_expense_vnd
+      2026-12-31: that value + predicted_income_vnd
+    `shortfall_vnd` (from `finance.safe_to_spend`) is
+    `max(0, reserve_vnd - min(balance over the series))` = `max(0,
+    10,000,000 - min(50,000,000, 50,000,000 - predicted_expense_vnd,
+    50,000,000 - predicted_expense_vnd + predicted_income_vnd))`.
+    """
+    snapshot = _snapshot(balance_vnd=50_000_000, reserve_vnd=10_000_000)
+    horizon_date = date(2027, 1, 31)
+    forecast = MonthlyForecast(
+        snapshot_id=snapshot.id,
+        month_start=date(2026, 12, 1),
+        predicted_income_vnd=predicted_income_vnd,
+        predicted_expense_vnd=predicted_expense_vnd,
+        source="ledger",
+        basis="synthetic",
+        seed_version="demo-ledger-v2",
+        cutoff_date=date(2026, 10, 31),
+    )
+    forecast_risk = compare_monthly_forecast_risk(snapshot, forecast, horizon_date)
+    return snapshot, horizon_date, forecast_risk
+
+
+def test_forecast_risk_gate_refuses_feasible_when_stress_month_breaches_reserve():
+    """Baseline passes (see `_forecast_and_horizon`'s docstring), but the
+    stress month's 80,000,000 expense on 2026-12-01 alone drops the balance
+    to 50,000,000 - 80,000,000 = -30,000,000 -- 40,000,000 below the
+    10,000,000 reserve -- before the 5,000,000 forecast income arrives on
+    2026-12-31. `shortfall_vnd = 10,000,000 - (-30,000,000) = 40,000,000 >
+    0`, so the gate must force `feasible` to `False` even though the
+    baseline-only check (computed first, inside `optimize_goals`, with zero
+    goals) reported `True`.
+    """
+    snapshot, horizon_date, forecast_risk = _forecast_and_horizon(
+        predicted_expense_vnd=80_000_000, predicted_income_vnd=5_000_000
+    )
+    assert forecast_risk.stress.shortfall_vnd == 40_000_000  # hand-verified above
+
+    result = optimize_goals(snapshot, [], horizon_date, forecast_risk=forecast_risk)
+
+    assert result["baseline_feasible"] is True
+    assert result["feasible"] is False
+    assert result["forecast_risk_checked"] is True
+    assert result["forecast_stress_breach"] is True
+    assert result["forecast_basis_calibrated"] is False  # basis is "synthetic", not "historical"
+    assert result["forecast_risk_basis"] == "synthetic"
+    assert result["forecast_risk_source"] == "ledger"
+    assert "40,000,000" in result["reason"]
+    assert "feasible" in result["reason"]
+
+
+def test_forecast_risk_gate_does_not_false_block_when_stress_also_passes():
+    """Same baseline, but a small forecast expense (5,000,000) never pushes
+    the stress-case balance below the reserve: minimum stress balance is
+    50,000,000 - 5,000,000 = 45,000,000 >= 10,000,000 reserve, so
+    `shortfall_vnd == 0` on the stress side too. The gate must not flip an
+    otherwise-feasible result to infeasible just because a forecast_risk
+    was supplied -- only an actual breach should do that.
+    """
+    snapshot, horizon_date, forecast_risk = _forecast_and_horizon(
+        predicted_expense_vnd=5_000_000, predicted_income_vnd=5_000_000
+    )
+    assert forecast_risk.stress.shortfall_vnd == 0  # hand-verified above
+
+    result = optimize_goals(snapshot, [], horizon_date, forecast_risk=forecast_risk)
+
+    assert result["feasible"] is True
+    assert result["baseline_feasible"] is True
+    assert result["forecast_risk_checked"] is True
+    assert result["forecast_stress_breach"] is False
+
+
+def test_forecast_risk_gate_rejects_mismatched_snapshot_or_horizon():
+    """A `forecast_risk` computed against a different snapshot or horizon
+    than this `optimize_goals()` call is a malformed request (a stale or
+    swapped-in comparison), not a normal infeasible result -- raised as
+    `ValueError`, the same convention every other request-shape error in
+    this module uses (mapped to 422 by the route layer)."""
+    snapshot, horizon_date, forecast_risk = _forecast_and_horizon(
+        predicted_expense_vnd=5_000_000, predicted_income_vnd=5_000_000
+    )
+    other_snapshot = Snapshot(
+        id="other-snapshot",
+        as_of=date(2026, 11, 28),
+        balance_vnd=50_000_000,
+        reserve_vnd=10_000_000,
+        items=(),
+    )
+    with pytest.raises(ValueError):
+        optimize_goals(other_snapshot, [], horizon_date, forecast_risk=forecast_risk)
+    with pytest.raises(ValueError):
+        optimize_goals(snapshot, [], date(2027, 6, 30), forecast_risk=forecast_risk)
+
+
+def test_optimize_goals_without_forecast_risk_is_byte_for_byte_unchanged():
+    """L6.1b transparency/no-regression check, same spirit as IL04's
+    `test_optimize_goals_route_matches_direct_call_with_no_hint_for_fresh_session`:
+    omitting `forecast_risk` (every caller before this slice, and the
+    default) must reproduce the exact pre-L6.1b result dict -- no new keys
+    silently added, nothing recomputed differently.
+    """
+    snapshot = _snapshot(balance_vnd=50_000_000, reserve_vnd=10_000_000)
+    goals = [
+        GoalSpec(
+            goal_id="g1",
+            name="high priority",
+            target_vnd=30_000_000,
+            funded_vnd=0,
+            deadline=date(2027, 1, 1),
+            priority=1,
+        )
+    ]
+    result = optimize_goals(snapshot, goals, date(2027, 6, 1))
+    assert set(result.keys()) == {
+        "snapshot_id",
+        "horizon_date",
+        "feasible",
+        "reason",
+        "reserve_vnd",
+        "minimum_balance_vnd",
+        "allocation",
+        "unmet_goals",
+    }
+    assert result["feasible"] is True
+    assert result["allocation"] == {"g1": 30_000_000}

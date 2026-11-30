@@ -1,16 +1,46 @@
 name: fintwin
 
-# First integration slice. PostgreSQL and the migration job are added in B03.
+# Local demo runs on PostgreSQL (schema via Alembic). The password comes from
+# FINTWIN_DEV_DB_PASSWORD (shell or the git-ignored .env); it is never committed.
 services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: fintwin
+      POSTGRES_DB: fintwin
+      POSTGRES_PASSWORD: ${FINTWIN_DEV_DB_PASSWORD:?Set FINTWIN_DEV_DB_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fintwin -d fintwin"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - fintwin_pg_data:/var/lib/postgresql/data
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+      target: runtime
+    environment:
+      FINTWIN_POSTGRES_URL: postgresql+psycopg://fintwin:${FINTWIN_DEV_DB_PASSWORD}@db:5432/fintwin
+    command: ["alembic", "-c", "alembic.ini", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+
   api:
     build:
       context: .
       dockerfile: Dockerfile.api
       target: runtime
     environment:
-      FINTWIN_DB_PATH: /data/fintwin.db
-    volumes:
-      - fintwin_data:/data
+      FINTWIN_POSTGRES_URL: postgresql+psycopg://fintwin:${FINTWIN_DEV_DB_PASSWORD}@db:5432/fintwin
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     ports:
       - "127.0.0.1:8000:8000"
 
@@ -33,4 +63,5 @@ services:
       - "127.0.0.1:8080:8080"
 
 volumes:
-  fintwin_data:
+  # The previous SQLite demo data stays in the unreferenced fintwin_data_v2 volume.
+  fintwin_pg_data:

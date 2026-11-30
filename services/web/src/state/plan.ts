@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../api";
 import type {
   OptimizationScenarioResult,
@@ -29,6 +29,8 @@ export type PlanDraftKind = "plan" | "restore";
 
 export interface PendingPlanDraft {
   draftId: string;
+  /** Authenticated owner for which the server created this draft. */
+  sessionId: string;
   /** Generated once with crypto.randomUUID() per draft (F06.2) and kept
    * stable across retries of the same draft, including a reload of this tab. */
   idempotencyKey: string;
@@ -51,11 +53,34 @@ function readStoredDraft(): PendingPlanDraft | null {
     const raw = sessionStorage.getItem(DRAFT_STORAGE_KEY);
     if (!raw) return null;
     const value: unknown = JSON.parse(raw);
-    if (value && typeof value === "object" && "draftId" in value && "idempotencyKey" in value && "kind" in value) {
-      return value as PendingPlanDraft;
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+      return null;
     }
+    const candidate = value as Partial<PendingPlanDraft>;
+    const isCommonShape =
+      typeof candidate.draftId === "string" &&
+      candidate.draftId.length > 0 &&
+      typeof candidate.sessionId === "string" &&
+      candidate.sessionId.length > 0 &&
+      typeof candidate.idempotencyKey === "string" &&
+      candidate.idempotencyKey.length > 0 &&
+      typeof candidate.baseSnapshotId === "string" &&
+      candidate.baseSnapshotId.length > 0 &&
+      typeof candidate.baseVersion === "number" &&
+      Number.isSafeInteger(candidate.baseVersion) &&
+      candidate.baseVersion >= 1;
+    if (
+      isCommonShape &&
+      ((candidate.kind === "plan" && typeof candidate.planPreview === "object" && candidate.planPreview !== null) ||
+        (candidate.kind === "restore" && typeof candidate.restorePreview === "object" && candidate.restorePreview !== null))
+    ) {
+      return candidate as PendingPlanDraft;
+    }
+    sessionStorage.removeItem(DRAFT_STORAGE_KEY);
     return null;
   } catch {
+    sessionStorage.removeItem(DRAFT_STORAGE_KEY);
     return null;
   }
 }
@@ -89,6 +114,8 @@ export interface PlanDraftState {
    * already-created scenario_id (from /tools/simulate-purchase or
    * /tools/optimize-goals), pinned to the profile's current snapshot/version. */
   createFromScenario: (scenarioId: string, note?: string) => Promise<void>;
+  /** Adopts a server-created agent draft into the same explicit confirm UI. */
+  adoptServerDraft: (response: PlanDraftResponse) => void;
   /** F06.4's "khôi phục phương án cũ" action: build a restore draft from an
    * old committed plan id. Never auto-confirms — still lands on the same
    * preview + explicit confirm tap below. */
@@ -104,15 +131,37 @@ export function usePlanDraft(
   token: string | null,
   profile: Profile | null,
   callbacks: PlanDraftCallbacks,
+  sessionId: string | null,
 ): PlanDraftState {
   const [pendingDraft, setPendingDraft] = useState<PendingPlanDraft | null>(readStoredDraft);
   const [creating, setCreating] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState("");
+  const currentContextRef = useRef({ sessionId, snapshotId: profile?.snapshot_id ?? null, version: profile?.version ?? null });
+  currentContextRef.current = { sessionId, snapshotId: profile?.snapshot_id ?? null, version: profile?.version ?? null };
+  const contextLoaded = Boolean(sessionId && profile);
+  const pendingDraftIsCurrent = Boolean(
+    pendingDraft &&
+      profile &&
+      sessionId &&
+      pendingDraft.sessionId === sessionId &&
+      pendingDraft.baseSnapshotId === profile.snapshot_id &&
+      pendingDraft.baseVersion === profile.version,
+  );
+  const visiblePendingDraft = contextLoaded && pendingDraftIsCurrent ? pendingDraft : null;
+
+  useEffect(() => {
+    // Keep a stored draft through the session/profile bootstrap on reload.
+    // Once both are loaded, a mismatch is stale and must be removed.
+    if (!contextLoaded || !pendingDraft || pendingDraftIsCurrent) return;
+    writeStoredDraft(null);
+    setPendingDraft(null);
+    setError("Bản nháp thuộc phiên hoặc snapshot cũ nên đã bị xóa. Hãy yêu cầu tạo lại.");
+  }, [contextLoaded, pendingDraft, pendingDraftIsCurrent]);
 
   const createFromScenario = useCallback(
     async (scenarioId: string, note = "") => {
-      if (!token || !profile || creating || pendingDraft) return;
+      if (!token || !profile || !sessionId || creating || pendingDraftIsCurrent) return;
       setCreating(true);
       setError("");
       try {
@@ -122,8 +171,21 @@ export function usePlanDraft(
           base_snapshot_id: profile.snapshot_id,
           base_version: profile.version,
         });
+        const current = currentContextRef.current;
+        if (
+          current.sessionId !== sessionId ||
+          current.snapshotId !== profile.snapshot_id ||
+          current.version !== profile.version ||
+          response.base_snapshot_id !== profile.snapshot_id ||
+          response.base_version !== profile.version
+        ) {
+          callbacks.refetch();
+          setError("Hồ sơ đã thay đổi trước khi bản nháp hiển thị. Hãy tải lại và tính lại phương án.");
+          return;
+        }
         const stored: PendingPlanDraft = {
           draftId: response.draft_id,
+          sessionId,
           idempotencyKey: crypto.randomUUID(),
           baseSnapshotId: response.base_snapshot_id,
           baseVersion: response.base_version,
@@ -149,18 +211,64 @@ export function usePlanDraft(
         setCreating(false);
       }
     },
-    [token, profile, creating, pendingDraft, callbacks],
+    [token, profile, sessionId, creating, pendingDraftIsCurrent, callbacks],
+  );
+
+  const adoptServerDraft = useCallback(
+    (response: PlanDraftResponse) => {
+      if (!profile || !sessionId) return;
+      if (pendingDraft?.draftId === response.draft_id && pendingDraftIsCurrent) return;
+      if (pendingDraftIsCurrent || creating) {
+        setError("Đang có một bản nháp khác. Hãy xác nhận hoặc hủy bản nháp đó trước.");
+        return;
+      }
+      if (
+        response.status !== "pending" ||
+        response.base_snapshot_id !== profile.snapshot_id ||
+        response.base_version !== profile.version
+      ) {
+        setError("Hồ sơ đã thay đổi trước khi bản nháp hiển thị. Hãy tải lại và yêu cầu tính lại.");
+        callbacks.refetch();
+        return;
+      }
+      const stored: PendingPlanDraft = {
+        draftId: response.draft_id,
+        sessionId,
+        idempotencyKey: crypto.randomUUID(),
+        baseSnapshotId: response.base_snapshot_id,
+        baseVersion: response.base_version,
+        kind: "plan",
+        planPreview: response.preview,
+      };
+      writeStoredDraft(stored);
+      setPendingDraft(stored);
+      setError("");
+    },
+    [profile, sessionId, pendingDraft, pendingDraftIsCurrent, creating, callbacks],
   );
 
   const createFromPlan = useCallback(
     async (planId: string) => {
-      if (!token || creating || pendingDraft) return;
+      if (!token || !profile || !sessionId || creating || pendingDraftIsCurrent) return;
       setCreating(true);
       setError("");
       try {
         const response = await api.restorePlanDraft(token, planId);
+        const current = currentContextRef.current;
+        if (
+          current.sessionId !== sessionId ||
+          current.snapshotId !== profile.snapshot_id ||
+          current.version !== profile.version ||
+          response.base_snapshot_id !== profile.snapshot_id ||
+          response.base_version !== profile.version
+        ) {
+          callbacks.refetch();
+          setError("Hồ sơ đã thay đổi trước khi bản nháp hiển thị. Hãy tải lại và thử khôi phục lại.");
+          return;
+        }
         const stored: PendingPlanDraft = {
           draftId: response.draft_id,
+          sessionId,
           idempotencyKey: crypto.randomUUID(),
           baseSnapshotId: response.base_snapshot_id,
           baseVersion: response.base_version,
@@ -182,11 +290,22 @@ export function usePlanDraft(
         setCreating(false);
       }
     },
-    [token, creating, pendingDraft],
+    [token, profile, sessionId, creating, pendingDraftIsCurrent, callbacks],
   );
 
   const confirmDraft = useCallback(async () => {
     if (!token || !pendingDraft || confirming) return;
+    if (!sessionId || !profile) return;
+    if (
+      pendingDraft.sessionId !== sessionId ||
+      pendingDraft.baseSnapshotId !== profile.snapshot_id ||
+      pendingDraft.baseVersion !== profile.version
+    ) {
+      writeStoredDraft(null);
+      setPendingDraft(null);
+      setError("Bản nháp đã hết hạn hoặc thuộc snapshot khác. Hãy yêu cầu tạo lại.");
+      return;
+    }
     setConfirming(true);
     setError("");
     try {
@@ -220,7 +339,7 @@ export function usePlanDraft(
     } finally {
       setConfirming(false);
     }
-  }, [token, pendingDraft, confirming, callbacks]);
+  }, [token, pendingDraft, confirming, sessionId, profile, callbacks]);
 
   const cancelDraft = useCallback(() => {
     // AGENTS.md: "Hủy" never writes anything — no network call here.
@@ -244,11 +363,12 @@ export function usePlanDraft(
   }, []);
 
   return {
-    pendingDraft,
+    pendingDraft: visiblePendingDraft,
     creating,
     confirming,
     error,
     createFromScenario,
+    adoptServerDraft,
     createFromPlan,
     confirmDraft,
     cancelDraft,

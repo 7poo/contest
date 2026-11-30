@@ -33,7 +33,10 @@ try {
     assert.equal(base.viewport, width);
     assert.ok(base.content <= width, "horizontal overflow at " + width + "px");
 
-    // Keyboard: Tab should reach the splash "start session" button, Enter activates it.
+    // Keyboard: Tab reaches the persona picker, then the "start session" button.
+    await page.keyboard.press("Tab");
+    const profilePicker = page.getByRole("combobox", { name: "Nhân vật demo" });
+    await assertFocused(page, profilePicker);
     await page.keyboard.press("Tab");
     const startButton = page.getByRole("button", { name: "Tạo phiên demo" });
     await assertFocused(page, startButton);
@@ -49,11 +52,33 @@ try {
     ]);
 
     if (await greeting.isVisible().catch(() => false)) {
-      // Keyboard-only turn: type a question, Enter sends it to the assistant (POST /agent/turns).
-      await page.getByLabel("Nhập câu hỏi cho trợ lý").focus();
-      await page.keyboard.type("tôi còn chi được bao nhiêu");
+      const reconciliationSummary = page.locator(".reconciliation-flow summary");
+      await reconciliationSummary.waitFor({ timeout: 8000 });
+      const summaryBox = await reconciliationSummary.boundingBox();
+      assert.ok(summaryBox && summaryBox.width >= 44 && summaryBox.height >= 44, "classic reconciliation summary is below 44px");
+      await reconciliationSummary.click();
+      await page.getByRole("button", { name: "Thêm dòng" }).click();
+      const workspaceTargets = await page.evaluate(() =>
+        Array.from(document.querySelectorAll(
+          ".reconciliation-flow summary, .reconciliation-flow button, .reconciliation-flow input:not([type=checkbox]), .reconciliation-flow select, .monthly-metric-panel summary, .monthly-metric-panel button",
+        ))
+          .filter((element) => element.getClientRects().length > 0)
+          .map((element) => {
+            const rect = element.getBoundingClientRect();
+            return { label: element.getAttribute("aria-label") || element.textContent?.trim(), width: rect.width, height: rect.height };
+          }),
+      );
+      assert.ok(workspaceTargets.length > 0, "classic workspace controls were not rendered");
+      assert.ok(
+        workspaceTargets.every((target) => target.width >= 44 && target.height >= 44),
+        "classic workspace target below 44px at " + width + "px: " + JSON.stringify(workspaceTargets.filter((target) => target.width < 44 || target.height < 44)),
+      );
+
+      const chipCount = await page.getByRole("group", { name: "Gợi ý câu hỏi" }).getByRole("button").count();
+      assert.ok(chipCount > 0, "missing suggestion chips");
+
+      await page.getByRole("group", { name: "Gợi ý câu hỏi" }).getByRole("button").first().focus();
       await page.keyboard.press("Enter");
-      await page.locator(".chat-bubble--assistant").first().waitFor({ timeout: 8000 });
       await page.getByText("đ", { exact: false }).first().waitFor({ timeout: 8000 });
 
       const overflowAfterAnswer = await page.evaluate(() => document.documentElement.scrollWidth);

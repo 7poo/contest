@@ -1,0 +1,263 @@
+from __future__ import annotations
+
+import calendar
+from datetime import date, timedelta
+
+from fastapi.testclient import TestClient
+from fintwin.app import create_app
+from fintwin.db_schema import agent_workflows, drafts, plans, scenarios
+from sqlalchemy import create_engine, func, select
+
+
+def _db_url(tmp_path):
+    return f"sqlite+pysqlite:///{tmp_path / 'agent-planning.db'}"
+
+
+def _open_session(api):
+    created = api.post("/demo/session", json={"profile_id": "steady_salary"}).json()
+    return created, {"Authorization": f"Bearer {created['token']}"}
+
+
+def _turn(api, headers, profile, text, *, workflow=None):
+    payload = {"input_text": text, "snapshot_id": profile["snapshot_id"]}
+    if workflow is not None:
+        payload.update(
+            workflow_id=workflow["workflow_id"],
+            workflow_revision=workflow["workflow_revision"],
+        )
+    return api.post("/agent/turns", headers=headers, json=payload)
+
+
+def _valid_horizon(profile):
+    as_of = date.fromisoformat(profile["as_of"])
+    next_month = (as_of.replace(day=28) + timedelta(days=4)).replace(day=1)
+    month_end = next_month.replace(day=calendar.monthrange(next_month.year, next_month.month)[1])
+    required = [month_end, *(date.fromisoformat(goal["deadline"]) for goal in profile["goals"])]
+    return max(required).isoformat()
+
+
+def _count(url, table, session_id):
+    engine = create_engine(url)
+    try:
+        with engine.connect() as connection:
+            return connection.execute(
+                select(func.count()).select_from(table).where(table.c.session_id == session_id)
+            ).scalar_one()
+    finally:
+        engine.dispose()
+
+
+def test_planning_start_and_goal_clarification_persist_only_typed_fields(tmp_path):
+    url = _db_url(tmp_path)
+    api = TestClient(create_app(url))
+    created, headers = _open_session(api)
+    profile = api.get("/profile", headers=headers).json()
+
+    started = _turn(api, headers, profile, "Lập kế hoạch tài chính của tôi")
+    assert started.status_code == 200
+    start_body = started.json()
+    assert start_body["events"] == []
+    assert start_body["workflow"]["status"] == "collecting"
+    assert start_body["workflow"]["missing_fields"] == ["goal", "horizon_date"]
+    assert start_body["workflow_id"]
+    assert start_body["workflow_revision"] == 0
+
+    selected = _turn(
+        api,
+        headers,
+        profile,
+        "Ưu tiên mục tiêu Emergency fund",
+        workflow=start_body,
+    )
+    assert selected.status_code == 200
+    selected_body = selected.json()
+    assert selected_body["workflow_revision"] == 1
+    assert selected_body["workflow"]["missing_fields"] == ["horizon_date"]
+    assert selected_body["events"] == []
+    assert "ngày tính đến" in selected_body["assistant_text"]
+    assert _count(url, scenarios, created["session_id"]) == 0
+    assert _count(url, drafts, created["session_id"]) == 0
+
+    engine = create_engine(url)
+    try:
+        with engine.connect() as connection:
+            row = connection.execute(
+                select(agent_workflows.c.state_json).where(
+                    agent_workflows.c.session_id == created["session_id"]
+                )
+            ).one()
+        serialized = str(row.state_json)
+        assert "Ưu tiên mục tiêu Emergency fund" not in serialized
+        assert "input_text" not in serialized
+        assert selected_body["workflow"]["selected_goal_id"]
+    finally:
+        engine.dispose()
+
+
+def test_planning_comparison_revisions_stale_options_draft_confirm_replay_and_reload(tmp_path):
+    url = _db_url(tmp_path)
+    api = TestClient(create_app(url))
+    created, headers = _open_session(api)
+    profile = api.get("/profile", headers=headers).json()
+    horizon = _valid_horizon(profile)
+
+    started = _turn(api, headers, profile, "Lập kế hoạch tài chính của tôi").json()
+    comparison_response = _turn(
+        api,
+        headers,
+        profile,
+        f"Ưu tiên mục tiêu Emergency fund, đến ngày {horizon}",
+        workflow=started,
+    )
+    assert comparison_response.status_code == 200
+    comparison = comparison_response.json()
+    assert comparison["workflow"]["status"] == "comparison_ready"
+    assert comparison["workflow_revision"] == 1
+    assert comparison["workflow"]["missing_fields"] == []
+    assert len(comparison["workflow"]["scenario_ids"]) == 2
+    event = comparison["events"][0]
+    assert event["type"] == "ui.comparison"
+    assert event["payload"]["workflow_id"] == comparison["workflow_id"]
+    assert event["payload"]["workflow_revision"] == comparison["workflow_revision"]
+    assert len(event["payload"]["options"]) == 2
+
+    forecast = comparison["workflow"]["forecast"]
+    expected_risk_month_start = (
+        date.fromisoformat(profile["as_of"]).replace(day=28) + timedelta(days=4)
+    ).replace(day=1)
+    assert forecast["basis"] == "synthetic"
+    assert forecast["source_table"] == "ledger_transactions"
+    assert forecast["model_version"] == "rolling_median_3m_v2"
+    assert forecast["history_scope"] == "seed_only"
+    assert len(forecast["training_months"]) == 3
+    assert forecast["risk_month_start"] == expected_risk_month_start.isoformat()
+    assert forecast["risk_month_end"] == (
+        expected_risk_month_start.replace(
+            day=calendar.monthrange(expected_risk_month_start.year, expected_risk_month_start.month)[1]
+        ).isoformat()
+    )
+    for option in event["payload"]["options"]:
+        assert option["assumptions"]["forecast"] == forecast
+        assert option["result"]["forecast_risk_checked"] is True
+        assert option["result"]["forecast_month_start"] == forecast["risk_month_start"]
+
+    old_option = event["payload"]["options"][0]["scenario_id"]
+    changed = _turn(
+        api,
+        headers,
+        profile,
+        "Ưu tiên mục tiêu Annual travel",
+        workflow=comparison,
+    )
+    assert changed.status_code == 200
+    changed_body = changed.json()
+    assert changed_body["workflow_revision"] == 2
+    assert changed_body["workflow"]["selected_goal_id"] != comparison["workflow"]["selected_goal_id"]
+    assert set(changed_body["workflow"]["scenario_ids"]).isdisjoint(
+        comparison["workflow"]["scenario_ids"]
+    )
+    assert [event["type"] for event in changed_body["events"]] == ["ui.comparison"]
+
+    stale_draft = api.post(
+        "/plans/drafts",
+        headers=headers,
+        json={
+            "scenario_id": old_option,
+            "base_snapshot_id": profile["snapshot_id"],
+            "base_version": profile["version"],
+        },
+    )
+    assert stale_draft.status_code == 409
+    assert _count(url, drafts, created["session_id"]) == 0
+
+    draft_turn = _turn(
+        api,
+        headers,
+        profile,
+        "Tạo bản nháp phương án 1",
+        workflow=changed_body,
+    )
+    assert draft_turn.status_code == 200, draft_turn.text
+    drafted = draft_turn.json()
+    assert drafted["workflow"]["status"] == "awaiting_confirmation"
+    assert drafted["workflow_revision"] == 3
+    assert drafted["events"][0]["type"] == "ui.draft"
+    draft_payload = drafted["events"][0]["payload"]
+    assert draft_payload["workflow_id"] == drafted["workflow_id"]
+    assert draft_payload["workflow_revision"] == drafted["workflow_revision"]
+    assert draft_payload["status"] == "pending"
+    assert api.get("/plans", headers=headers).json()["plans"] == []
+    assert _count(url, drafts, created["session_id"]) == 1
+    assert _count(url, plans, created["session_id"]) == 0
+    assert api.get("/profile", headers=headers).json()["version"] == profile["version"]
+
+    replayed_old_turn = _turn(
+        api,
+        headers,
+        profile,
+        "Tạo bản nháp phương án 2",
+        workflow=changed_body,
+    )
+    assert replayed_old_turn.status_code == 409
+    wrong_draft = api.post(
+        "/plans/not-the-workflow-draft/confirm",
+        headers=headers | {"Idempotency-Key": "planning-wrong-draft"},
+    )
+    assert wrong_draft.status_code == 404
+
+    confirm_headers = headers | {"Idempotency-Key": "planning-confirm-exact-draft"}
+    confirmed = api.post(f"/plans/{draft_payload['draft_id']}/confirm", headers=confirm_headers)
+    assert confirmed.status_code == 200
+    receipt = confirmed.json()
+    assert receipt["draft_id"] == draft_payload["draft_id"]
+    plans_after_confirm = api.get("/plans", headers=headers).json()["plans"]
+    assert len(plans_after_confirm) == 1
+    assert plans_after_confirm[0]["draft_id"] == receipt["draft_id"]
+    replayed = api.post(f"/plans/{draft_payload['draft_id']}/confirm", headers=confirm_headers)
+    assert replayed.status_code == 200
+    assert replayed.json() == receipt
+
+    reloaded_api = TestClient(create_app(url))
+    assert reloaded_api.get("/plans", headers=headers).json()["plans"][0]["draft_id"] == receipt["draft_id"]
+    engine = create_engine(url)
+    try:
+        with engine.connect() as connection:
+            workflow = connection.execute(
+                select(agent_workflows.c.status, agent_workflows.c.state_json).where(
+                    agent_workflows.c.session_id == created["session_id"]
+                )
+            ).one()
+        assert workflow.status == "completed"
+        assert workflow.state_json["draft_id"] == receipt["draft_id"]
+        assert _count(url, plans, created["session_id"]) == 1
+    finally:
+        engine.dispose()
+
+
+def test_planning_stale_revision_and_foreign_workflow_are_409_without_side_effects(tmp_path):
+    url = _db_url(tmp_path)
+    api = TestClient(create_app(url))
+    first, first_headers = _open_session(api)
+    second, second_headers = _open_session(api)
+    first_profile = api.get("/profile", headers=first_headers).json()
+    second_profile = api.get("/profile", headers=second_headers).json()
+
+    workflow = _turn(api, first_headers, first_profile, "Lập kế hoạch tài chính của tôi").json()
+    stale = _turn(
+        api,
+        first_headers,
+        first_profile,
+        "Ưu tiên mục tiêu Emergency fund",
+        workflow=workflow | {"workflow_revision": 9},
+    )
+    foreign = _turn(
+        api,
+        second_headers,
+        second_profile,
+        "Ưu tiên mục tiêu Emergency fund",
+        workflow=workflow,
+    )
+    assert stale.status_code == 409
+    assert foreign.status_code == 409
+    assert _count(url, scenarios, first["session_id"]) == 0
+    assert _count(url, scenarios, second["session_id"]) == 0

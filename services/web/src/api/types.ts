@@ -28,6 +28,224 @@ export interface Session {
   version: number;
   /** Bearer token, returned once by POST /demo/session. Never logged. */
   token: string;
+  /** Synthetic fixture selected at session creation. Optional for older stored sessions. */
+  profile_id?: string;
+  /** Demo ledger variant selected explicitly at session creation. */
+  ledger_variant?: "classic" | "expanded";
+  basis?: "synthetic";
+  history_start?: IsoDate | null;
+  history_end?: IsoDate | null;
+  transaction_count?: number;
+}
+
+export interface DemoProfileOption {
+  profile_id: string;
+  label: string;
+  description: string;
+  basis: "synthetic";
+}
+
+export interface DemoProfilesResponse {
+  profiles: DemoProfileOption[];
+  basis: "synthetic";
+}
+
+export interface DemoLedgerTransaction {
+  transaction_date: IsoDate;
+  direction: "income" | "expense";
+  amount_vnd: number;
+  category: string;
+  label: string;
+}
+
+export interface DemoLedgerMonth {
+  month: string;
+  income_vnd: number;
+  expense_vnd: number;
+  net_cashflow_vnd: number;
+  closing_balance_vnd: number;
+}
+
+export interface DemoLedgerHistory {
+  dataset: {
+    profile_id: string;
+    basis: "synthetic";
+    seed_version: string;
+    history_start: IsoDate;
+    history_end: IsoDate;
+    as_of: IsoDate;
+    opening_balance_vnd: number;
+    seed_snapshot_id: string;
+    seed_snapshot_balance_vnd: number;
+    transaction_count: number;
+    reconciles_to_seed_snapshot: boolean;
+  };
+  monthly: DemoLedgerMonth[];
+  transactions: DemoLedgerTransaction[];
+}
+
+export interface BillEligibleExpense {
+  transaction_id: string;
+  transaction_date: IsoDate;
+  category: string;
+  amount_vnd: number;
+}
+
+export interface BillEligibleExpensesResponse {
+  snapshot_id: string;
+  version: number;
+  expenses: BillEligibleExpense[];
+}
+
+export interface BillParticipantInput {
+  participant_id: string;
+}
+
+export interface BillItemInput {
+  item_id: string;
+  amount_vnd: number;
+  owner_participant_ids: string[];
+}
+
+export interface BillSplitDraftRequest {
+  source_transaction_id: string;
+  payer_participant_id: string;
+  participants: BillParticipantInput[];
+  items: BillItemInput[];
+  base_snapshot_id: string;
+  base_version: number;
+}
+
+export interface BillParticipantShare {
+  participant_id: string;
+  share_vnd: number;
+}
+
+export interface BillItemShare {
+  participant_id: string;
+  share_vnd: number;
+}
+
+export interface BillSplitPreviewItem {
+  item_id: string;
+  amount_vnd: number;
+  shares: BillItemShare[];
+}
+
+export interface BillSplitPreview {
+  source_transaction_id: string;
+  source_transaction_date: IsoDate;
+  source_category: string;
+  total_vnd: number;
+  payer_participant_id: string;
+  payer_share_vnd: number;
+  receivable_vnd: number;
+  cash_movement_added: false;
+  participants: BillParticipantShare[];
+  items: BillSplitPreviewItem[];
+}
+
+export interface BillSplitDraftResponse {
+  bill_draft_id: string;
+  status: "pending";
+  base_snapshot_id: string;
+  base_version: number;
+  preview: BillSplitPreview;
+}
+
+export interface BillSplitReceipt {
+  bill_draft_id: string;
+  status: "committed";
+  version: number;
+  source_transaction_id: string;
+  receivable_id: string;
+  total_vnd: number;
+  payer_share_vnd: number;
+  receivable_vnd: number;
+  cash_movement_added: false;
+  participants: BillParticipantShare[];
+  items: BillSplitPreviewItem[];
+  committed_at: string;
+}
+
+export interface ReconciliationEntryInput {
+  entry_id: string;
+  direction: "income" | "expense";
+  amount_vnd: number;
+  category: string;
+}
+
+export interface ReconciliationDraftRequest {
+  base_snapshot_id: string;
+  base_version: number;
+  transaction_date: IsoDate;
+  entries: ReconciliationEntryInput[];
+}
+
+export interface ReconciliationTotals {
+  income_vnd: number;
+  expense_vnd: number;
+  net_vnd: number;
+}
+
+export interface ReconciliationPreview {
+  transaction_date: IsoDate;
+  planned: ReconciliationTotals | null;
+  actual: ReconciliationTotals;
+  projected_actual: ReconciliationTotals;
+  variance: ReconciliationTotals | null;
+}
+
+export interface ReconciliationDraftResponse {
+  draft_id: string;
+  status: "pending";
+  base_snapshot_id: string;
+  base_version: number;
+  preview: ReconciliationPreview;
+}
+
+export interface ReconciliationReceipt {
+  draft_id: string;
+  status: "committed";
+  version: number;
+  transaction_ids: string[];
+  transaction_count: number;
+  committed_at: string;
+}
+
+export interface QueryMetricRequest {
+  metric: "total_income" | "actual_expense";
+  source: "ledger";
+  period: string;
+  group_by: "month";
+  metric_version?: "v1" | "v2";
+}
+
+export interface MetricGroup {
+  key: string;
+  value: number;
+}
+
+export interface QueryMetricResult {
+  session_id: string;
+  snapshot_id: string;
+  metric: "total_income" | "actual_expense";
+  metric_version: "v1" | "v2";
+  value: number | null;
+  unit: "vnd";
+  period: string;
+  period_start: IsoDate;
+  period_end: IsoDate;
+  filters: Record<string, string>;
+  compare_period: string | null;
+  compare_value: number | null;
+  delta: number | null;
+  source: "ledger";
+  basis: "synthetic";
+  seed_version: string;
+  history_scope: "seed_only" | "seed_plus_confirmed_reconciliation";
+  group_by: "month";
+  groups: MetricGroup[];
 }
 
 // ---------------------------------------------------------------------------
@@ -354,11 +572,46 @@ export interface RealtimeSessionResponse {
 
 export interface AgentTurnRequest {
   input_text: string;
-  /** Other amounts the speech recognizer heard (`amount_alternatives_vnd`); only makes the
-   * assistant ask "X hay Y?", never used as an amount by itself. */
-  heard_alternatives_vnd?: number[];
-  /** The text is a speech transcript (an unclear turn is asked again, not answered with help). */
-  from_voice?: boolean;
+  snapshot_id: string;
+  /** Server-issued cursor for a multi-turn workflow; both fields travel together. */
+  workflow_id?: string;
+  workflow_revision?: number;
+}
+
+export interface AgentWorkflowGoal {
+  goal_id: string;
+  name: string;
+  target_vnd: number;
+  funded_vnd: number;
+  deadline: IsoDate;
+  priority: number;
+  hard_deadline: boolean;
+}
+
+export interface AgentWorkflowForecast {
+  source: string;
+  source_table?: "ledger_transactions" | "ledger_transactions+ledger_reconciliation_entries";
+  history_scope?: "seed_only" | "seed_plus_confirmed_reconciliation";
+  basis: "synthetic";
+  cutoff: IsoDate;
+  seed_version: string;
+  model_version: string;
+  method: string;
+  training_months: [string, string, string];
+  [key: string]: unknown;
+}
+
+export interface AgentWorkflowDetails {
+  status: "collecting" | "comparison_ready" | "awaiting_confirmation" | "completed";
+  snapshot_id: string;
+  base_version: number;
+  missing_fields: string[];
+  available_goals: AgentWorkflowGoal[];
+  selected_goal_id: string | null;
+  horizon_date: IsoDate | null;
+  forecast: AgentWorkflowForecast | null;
+  scenario_ids: string[];
+  draft_id: string | null;
 }
 
 export interface UiEventEnvelope {
@@ -372,47 +625,18 @@ export interface UiEventEnvelope {
 }
 
 export interface AgentTurnResponse {
+  schema_version: 1;
+  session_id: string;
   turn_id: number;
-  /** For the screen ("25.000.000 đ"). */
+  snapshot_id: string;
   assistant_text: string;
-  /** Same reply worded for speech ("25 triệu đồng"). */
-  speech_text: string;
   events: UiEventEnvelope[];
-  /** What the assistant asked for and is waiting on (e.g. "amount_choice", "total_fees_vnd"). */
-  awaiting: string[];
-  tools_called: string[];
+  /** Server-owned workflow cursor. Null for a non-planning v0.6 turn. */
+  workflow_id?: string | null;
+  workflow_revision?: number | null;
+  workflow?: AgentWorkflowDetails | null;
 }
 
 export interface ReadyzResponse {
   status: "ready";
-}
-
-// ---------------------------------------------------------------------------
-// POST /voice/transcribe (implemented). Server-side Vietnamese STT fallback.
-// The transcript is UNTRUSTED input: the UI shows it for the user to review and
-// send as a normal text turn; amounts are candidates, never final figures.
-// ---------------------------------------------------------------------------
-
-export type VoiceClarification =
-  | "no_speech"
-  | "amount_ambiguous"
-  | "amount_unit_missing"
-  | "amount_uncertain";
-
-export interface VoiceTranscribeResponse {
-  transcript: string;
-  speech_detected: boolean;
-  amount_candidates_vnd: number[];
-  amount_ambiguous: boolean;
-  /** A spoken number >= 100 with no nghìn/triệu/k ("năm trăm"): ask the user, never guess. */
-  amount_unit_missing: boolean;
-  /** A re-decode at another speed heard a different amount: show the alternatives, ask to check. */
-  amount_uncertain: boolean;
-  amount_alternatives_vnd: number[];
-  needs_clarification: VoiceClarification[];
-  audio_ms: number;
-  speech_ms: number;
-  processing_ms: number;
-  engine: string;
-  trust: "untrusted_transcript";
 }

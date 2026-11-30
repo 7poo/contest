@@ -3,6 +3,7 @@ import CashflowPanel from "./CashflowPanel";
 import ComparisonTable from "./ComparisonTable";
 import ToolFailedCard from "./ToolFailedCard";
 import PlaceholderCard from "./PlaceholderCard";
+import { UI_EVENT_TYPES } from "../../state/eventReducer";
 
 /**
  * F04.1: the closed component registry. This is the FE's one allowlist for
@@ -13,13 +14,7 @@ import PlaceholderCard from "./PlaceholderCard";
  * and nothing here ever renders raw HTML/JS from a server/model response
  * (every entry is a typed React component, not `dangerouslySetInnerHTML`).
  */
-export const ALLOWLISTED_UI_TYPES = [
-  "ui.cashflow",
-  "ui.comparison",
-  "ui.draft",
-  "plan.committed",
-  "tool.failed",
-] as const;
+export const ALLOWLISTED_UI_TYPES = UI_EVENT_TYPES;
 
 export type UiComponentType = (typeof ALLOWLISTED_UI_TYPES)[number];
 

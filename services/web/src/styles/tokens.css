@@ -45,6 +45,11 @@
   /* Layout. */
   --tap-target-min: 44px;
   --input-bar-height: 64px;
+
+  /* Phone-frame mockup (desktop/demo presentation only, see app.css). Bezel
+     is a generic dark device-body color, not sampled from any screenshot. */
+  --phone-bezel: #15121a;
+  --phone-bezel-edge: #322a3b;
 }
 
 @media (prefers-color-scheme: dark) {

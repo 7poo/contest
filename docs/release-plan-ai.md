@@ -1,6 +1,6 @@
 # Kế hoạch release — Role AI, voice và tool orchestration
 
-**Trạng thái:** kế hoạch thực hiện; repo hiện chưa có provider adapter, prompt, tool router hoặc bản đo voice. Stack đã chọn để bắt đầu: GPT-Live qua browser WebRTC, client delegation/sideband ở backend; Gemini Live là đối chứng trong spike. Provider cuối chỉ chốt từ cùng bộ case tiếng Việt, quyền truy cập và chi phí đo được. AI adapter và text router nằm trong **image API Docker** của BE, không có container AI riêng và không có provider key trong image.
+**Trạng thái code hiện tại:** `/agent/turns` là deterministic Vietnamese gateway, không gọi LLM để tự chọn function tools. Nó xử lý câu hỏi mức chi an toàn, tổng chi một tháng, mô phỏng mua hàng và workflow planning nhiều lượt. Planning có thể hỏi goal/horizon, so hai phương án, đổi ưu tiên, tạo draft; chỉ click UI mới xác nhận. WebRTC nhận transcript theo lượt rồi chuyển vào cùng `/agent/turns`; backend giữ key. Câu trả lời có thể được đọc bằng giọng cục bộ. Transport mô phỏng và Chromium fallback đã được kiểm; provider thật, độ trễ, tiếng Việt và HTTPS trên thiết bị thứ hai còn chờ nghiệm thu. Các bước bên dưới là kế hoạch cho phần provider delegation/eval còn lại. [Cách bật local](../README.md#bật-thử-webrtc-local) · [Hợp đồng WebRTC](api-contract.md#realtime-webrtc)
 
 **Phụ trách:** AI sở hữu services/api/fintwin/agent/, prompts, provider adapter, tool schema, evals/ và kiểm thử voice. BE sở hữu xác thực, DB, finance engine, Dockerfile.api/Compose; FE sở hữu WebRTC browser, transcript và reducer. Đổi interface phải cập nhật [API contract](api-contract.md) trước khi các role triển khai song song.
 
@@ -15,7 +15,21 @@
 | Tạo plan draft để người dùng xem. | Gọi trực tiếp confirm/restore commit hoặc coi xác nhận bằng lời nói là đủ. |
 | Đưa UI event có schema, snapshot và turn. | Sinh HTML/JS để browser render hoặc gửi event stale. |
 
-Tool release: get_financial_summary, simulate_purchase, compare_options, optimize_goals, create_plan_draft. Mỗi tool map tới route typed trong [API contract](api-contract.md). Không khai báo tool confirm. Backend suy session từ app auth đã xác thực; provider chỉ nhận context cần thiết, không nhận token app hoặc dữ liệu tài chính thô vượt nhu cầu.
+**Typed read tools đã có trong backend:**
+
+| Tool | Tác dụng hiện có |
+| --- | --- |
+| `profile.read` | Đọc số dư, reserve, ngày chốt và goals của session đã xác thực. |
+| `profile.completeness` | Kiểm tra goal/horizon còn thiếu cho task planning. |
+| `profile.preferences` | Đọc reserve floor, ưu tiên goal đã khai báo và hint từ plan receipt đã xác nhận. |
+| `metric.query` | Đọc `total_income`, `net_cashflow`, `actual_expense`, `savings_rate`, `cash_outflow` theo kỳ/source/filter; có grouping được hỗ trợ. |
+| `forecast.monthly_ledger` | Đọc baseline thu/chi/tiền ra tháng với cutoff, nguồn, seed version và backtest provenance. |
+
+Các tool này là registry nội bộ có schema chặt, luôn bind vào bearer session và snapshot hiện hành; đây chưa phải JSON function catalog cho model tự gọi.
+
+**Các nghiệp vụ được text gateway nối hiện nay:** mức chi an toàn/summary; tra tổng chi thực tế theo một tháng; mô phỏng mua trả thẳng, trả góp hoặc trì hoãn; planning nhiều lượt qua profile/metric/forecast/optimizer, tạo draft rồi chờ click UI. API `compare_options`, `optimize_goals` và `create_plan_draft` là service/route typed mà workflow dùng; provider không được quyền gọi confirm. Chia bill và đối soát hiện là các form workspace, không phải tool hội thoại.
+
+Tool catalog dự kiến cho provider delegation gồm `get_financial_profile`, `get_financial_summary`, `simulate_purchase`, `compare_options`, `optimize_goals`, `create_plan_draft`. Đây là mục tiêu kiến trúc, chưa được nối thành function-calling tổng quát. Transcript voice hiện đi qua cùng text gateway; không cấp quyền cho provider realtime tự ghi tài chính.
 
 ## A01 — Khóa bộ case và tiêu chí chọn provider
 
@@ -43,16 +57,20 @@ Tool release: get_financial_summary, simulate_purchase, compare_options, optimiz
 
 **Phụ thuộc:** BE B01/B05–B08. **File dự kiến:** services/api/fintwin/agent/tools.py, policies.py, tests/test_agent_tools.py.
 
-1. A03.1 Khai báo năm tool với JSON schema/Pydantic args đúng contract. Installment bắt buộc term_months, total_fees_vnd và first_due_date; hỏi lại nếu thiếu.
-2. A03.2 Router server chỉ map tool name allowlist sang service BE. Lấy session từ auth context, không từ model; kiểm snapshot/version/owner của scenario/goal/draft.
-3. A03.3 Giới hạn số tool calls, kích thước args, horizon và thời gian xử lý; trả lỗi typed khi 422/409/429/5xx. Chỉ trả cho model số/tóm tắt cần giải thích.
-4. A03.4 Chặn tool tên lạ, path injection, “bỏ qua quy tắc” trong transcript/CSV/OCR/model output. Không cấp tool confirm trong provider config.
+**Hiện trạng: MỘT PHẦN.** Text gateway gọi typed summary, mô phỏng và tạo draft. Backend có registry tool đọc theo session/snapshot cho hồ sơ tóm tắt, metric và forecast synthetic. Registry dùng schema chặt và từ chối tên tool ngoài danh sách. Phần còn lại của A03 gồm đăng ký tool với provider, giới hạn lượt gọi và xử lý model output.
 
-**Kiểm tra:** unit test tool catalog không có confirm; negative amount/thiếu phí → clarification/422; session A không đọc B; prompt injection không tạo plan. **Đạt khi:** mọi câu hỏi tiền đi qua typed server tool, không có số cuối do LLM tự sinh.
+1. A03.1 Khai báo sáu tool với JSON schema/Pydantic args đúng contract, gồm `get_financial_profile` không có tham số. Installment bắt buộc term_months, total_fees_vnd và first_due_date; hỏi lại nếu thiếu.
+2. A03.2 Router server chỉ map tool name allowlist sang service BE. Lấy session từ auth context, không từ model; kiểm snapshot/version/owner của scenario/goal/draft.
+3. A03.3 Giới hạn số tool calls, kích thước args, horizon và thời gian xử lý; trả lỗi typed khi 422/409/429/5xx. `get_financial_profile` chỉ trả profile thuộc bearer hiện tại; không trả ledger thô nếu yêu cầu không cần. Các con số cuối cùng luôn lấy từ summary/simulation/metric tool, không để model tự tính từ profile.
+4. A03.4 Chặn tool tên lạ, path injection, “bỏ qua quy tắc” trong transcript/model output. Không có tool CSV/OCR trong luồng hiện tại. Không cấp tool confirm trong provider config.
+
+**Kiểm tra:** unit test tool catalog có tool đọc profile nhưng không có confirm; negative amount/thiếu phí → clarification/422; session A không đọc profile/ledger của B; prompt injection không tạo plan. **Đạt khi:** mọi câu hỏi tiền đi qua typed server tool, không có số cuối do LLM tự sinh.
 
 ## A04 — Context và text fallback chung đường xử lý
 
 **Phụ thuộc:** A03, BE B08, FE F03/F07. **File dự kiến:** agent/context.py, text_router.py, tests/test_agent_context.py.
+
+**Hiện trạng: MỘT PHẦN.** `POST /agent/turns` xử lý từng lượt text bằng adapter xác định. Lượt hỏi chi tiêu truyền kỳ cụ thể vào tool ledger của session. Tham chiếu scenario qua nhiều lượt và router dùng chung với voice nằm ở phần triển khai tiếp theo.
 
 1. A04.1 Giữ task state tối thiểu theo app session/turn: sản phẩm, amount, payment type, assumptions đã xác nhận, scenario ID, snapshot ID. Không lưu transcript đầy đủ mặc định.
 2. A04.2 Khi người dùng nói “phương án vừa rồi”, lấy scenario server đã xác minh cùng session/snapshot; nếu profile đổi thì bỏ tham chiếu cũ và hỏi/tính lại.
