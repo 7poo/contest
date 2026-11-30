@@ -2,6 +2,217 @@
 
 Newest entry on top. See `AGENTS.md` ("Handoff log") for what belongs here. Each entry: what changed, the exact test/lint command run and its result, what's left or blocked.
 
+## 2026-11-30 (late night) — Spoken conversation: /agent/turns + /agent/speak, demo scripts removed
+
+The owner pointed out that the product is a voice *conversation* (docs/release-plan-ai.md A01–A07), not dictation. They chose "local first, LLM later" because `OPENAI_API_KEY` is empty. They also asked to remove every canned script/demo from the app and keep only the voice path. Nothing is committed. Decision and numbers: D14 in `evals/asr_bench/DECISIONS.md`; quick report for the team: `docs/voice-report.md` (written by a helper agent, then corrected to the shipped behaviour).
+
+Changed:
+- **API** (proposed and documented in `docs/api-contract.md`):
+  - `POST /agent/turns`: rule-based planner in `services/api/fintwin/agent/` (`nlu.py`, `conversation.py`, `tools.py`, `state.py`, `replies.py`).
+    - It asks back about unclear amounts, missing units, terms, fees or dates, and never invents fees.
+    - Allowlisted tools only. There is NO confirm tool; tools call the same route functions and models.
+    - Context is per session, in memory, and dropped when the snapshot changes.
+    - `UiEvent`s carry session/turn/snapshot.
+    - Request fields: `heard_alternatives_vnd` and `from_voice`.
+  - `POST /agent/speak`: speaks the latest turn's reply (409 for an old turn, 503 with no engine).
+  - `voice/tts.py`: optional `piper-tts`, which is GPL-3.0. It is NOT in pyproject/uv.lock and is added at run time by `scripts/run-local.ps1`.
+  - `fetch_models.py --tts`.
+  - `vi_text.number_at()` for counts and dates, including "bốn tư" = 44.
+- **Web**:
+  - `state/conversation.ts`: each typed or spoken sentence is one turn; a newer turn or a mic tap cancels the old reply.
+  - `state/events.ts`: `acceptEvent` port, with tests.
+  - `voice/speech.ts`: server voice, then the browser's Vietnamese voice, then text only.
+  - `useVoiceInput`: stops by itself after 0.9 s of silence, gives up quietly after 7 s with no speech, and `listen()` re-opens the mic after a spoken reply.
+  - `InputBar`: barge-in; no more prefill.
+  - `usePlanDraft.adoptDraft`: the assistant's draft gets the confirm tap.
+- **Removed (owner request)**: suggestion chips, `LiveWorkspaceDemo`/`useLiveWorkspaceDemo` (F04 demo buttons), the `ActionPanel`/`SummaryCard` placeholders, `state/chat.ts` and the unused CSS. `PlanDraftFlow` now shows only the pending draft and the history.
+- **Eval**: `evals/asr_bench/conversation.py` runs the whole loop with audio (TTS → STT → /agent/turns). Results are in `results/conversation-*.md`. The 6-dialogue set is dev, not held-out (see D14).
+- **Docs**: api-contract, codemap (new `agent/` section), README ("Spoken conversation"), DECISIONS D14, results/INDEX, release-gates G4/G5 → PARTIAL with evidence.
+
+Checks run:
+- `uv run --frozen --extra dev --extra voice python -m pytest -q`: see the final line of this entry.
+- `uv run --frozen --extra dev ruff check .`: clean.
+- `services/web`: `npx tsc --noEmit` OK, `npx vitest run`, `npm run build` OK.
+- `node e2e/voice.spec.mjs` with real Chrome and a fake mic against `run-local.ps1`: heard "tôi mua điện thoại hai mươi lăm triệu ngay được không", replied with the 13.000.000 đ shortfall, `/agent/speak` 200.
+- `WEB_URL=http://127.0.0.1:5173/ node e2e/layout.spec.mjs`: 375/1280 px, no overflow, typed turn answered, targets ≥ 44 px.
+
+Left / risks:
+- The planner is keyword rules. An LLM or realtime provider can replace it behind `Planner` once a key exists.
+- Speech errors dominate the audio loop: typed 100% vs vais1000 76–94% of turns right.
+- No real human voices yet.
+- Conversation state is in memory in one process.
+- GPL `piper-tts` is acceptable for local/demo only; owner to decide.
+- Toneless typing: "vé máy bay" + "bay triệu" can be read into the amount (1.5% in the generated test). The reply always states the amount used.
+
+## 2026-11-30 (night) — Removed the synthetic mock data; voice testing on an empty DB
+
+Owner wants only the data the original code creates, to test voice input. Nothing is committed.
+
+- Deleted `scripts/mock_db.py` (5 invented personas), `scripts/mock_smoke.py`, `scripts/run-mock.ps1`, `services/web/mockPersonas.ts` + `mockPersonas.node.d.ts` (the `/__mock` picker), `services/web/e2e/mock.spec.mjs` and the git-ignored `.mock/` folder.
+- Restored `services/web/vite.config.ts` and `tsconfig.json` to HEAD (their only changes were for the picker).
+- New `scripts/run-local.ps1 [-Reset] [-NoVoice]`: API + web on an empty DB in git-ignored `.local/` (never `fintwin.db`), voice preload on. The only data is what "Tạo phiên demo" (`POST /demo/session`) creates. `.gitignore`: `.mock/` → `.local/`. README section and one DECISIONS line updated. The "afternoon" entry below describes the removed files.
+- Checks: `npx tsc --noEmit` OK; `npx vitest run` 39 passed; `pytest -q` 222 passed, 7 skipped; `ruff check .` clean. Started `run-local.ps1 -Reset`: every table has 0 rows, `/__mock` now serves the plain app.
+
+## 2026-11-30 (evening) — "Heard uncertainly" for amounts + held-out tests against overfitting
+
+Owner asked to research and improve the open voice issues without breaking anything, then to re-test on *different* cases so the fixes are not hardcoded. Nothing is committed. Decision and numbers: D13 in `evals/asr_bench/DECISIONS.md`.
+
+Changed:
+- **`voice/vi_text.py`:**
+  - `tone_slip_amounts()` re-reads a word next to a number word with its tone removed ("sáu mươi bà ngàn", "bốn cụ", "sáu trăm cà"). It only returns alternatives and never rewrites the transcript or the main amount.
+  - `parse_amounts()` now treats dot-grouped digits ("2.500.000") as VND even without "đồng". This bug was found by the generated test.
+- **`voice/pipeline.py`:** when a sentence has an amount, it re-decodes at 0.9× and 1.1× speed (`CHECK_STRETCH`). Disagreement or a tone slip sets the new `amount_uncertain` and `amount_alternatives_vnd`. `pipeline_from_env` turns this on unless `FINTWIN_VOICE_AMOUNT_CHECK=0`. The class default is off, so injected pipelines in tests are unchanged.
+- **`app.py`:** two additive response fields. `docs/api-contract.md` and `docs/codemap.md` are updated, with line refs remapped.
+- **Web:** `InputBar.tsx` shows "⚠ Nghe chưa chắc số tiền: X hay Y? Hãy sửa lại cho đúng.", or "Có phải bạn nói Y?" when no main amount was parsed. Types are updated.
+- **Tests and evals:**
+  - New `tests/spoken_vnd.py`: an independent generator of spoken VND amounts.
+  - New `tests/test_voice_text_generated.py`.
+  - 3 cross-check tests in `test_voice_api.py`.
+  - New `evals/asr_bench/holdout.py`.
+  - `scenarios.py` now counts a wrong amount that was asked about as handled and reports false asks.
+- **Measured and rejected:** GTCRN and DPDFNet denoisers (both lowered accuracy) and majority voting (no gain). The denoiser models were downloaded only to git-ignored `evals/asr_bench/models/enh/` for the study.
+
+Verified:
+- `uv run --frozen --extra dev --extra voice python -m pytest -q`: **222 passed, 7 skipped**. `ruff check .`: clean.
+- `services/web`: `npx tsc --noEmit` OK, `npx vitest run` **39 passed** (run from `D:\`).
+- Generated parser check: 40,000 sentences from unused seeds gave 0 wrong and 0 false asks.
+- Held-out seed 31337, run once: silent wrong amounts went from 42.9% to 32.9%; false asks 9.4%; P50 111 → 237 ms. Scenarios: **56/56** (`results/scenarios-20261130-171922.md`); human-speech WER unchanged.
+- Mock stack restarted (`scripts/run-mock.ps1 -Reset`). `mock_smoke.py` passed all checks; `e2e/mock.spec.mjs` 5/5. The repeated text in the E2E mic transcript comes from Chrome looping the 2.6 s fake-mic file over a 3.5 s recording, not from the code.
+
+Left:
+- **Owner decision:** keep the re-decode on by default? On the best voice (vais1000) it caught nothing extra on seed 31337 and asked about 4/31 right amounts. Most of its gain is on poor voices and heavy noise. Real-voice recordings (D6) should decide this.
+- Babble at SNR 0 can still give a wrong amount with no flag (1/3 takes). "năm hai nghìn không trăm…" (a spoken year) is flagged ambiguous, which is a harmless extra question.
+
+## 2026-11-30 (afternoon) — Voice fixes from scenario findings + mock DB for manual testing
+
+Owner asked to fix the issues the scenario tests found and to provide a mock DB to try the system. Nothing is committed. Decisions with measurements are D9–D12 in `evals/asr_bench/DECISIONS.md`.
+
+Changed:
+- **`app.py` (voice only):**
+  - The lazy pipeline load is now behind a lock, so concurrent first requests load the model once.
+  - Optional `FINTWIN_VOICE_PRELOAD=1` warms the model in a daemon thread at app start. The first voice request went from 2.3 s to 0.25 s; with models missing it still returns 503.
+  - Response gains the additive field `amount_unit_missing`.
+  - Line shift: +1 before the voice block, +14 after it. All `app.py` refs in `docs/codemap.md` were remapped and spot-checked against anchors.
+- **`voice/pipeline.py`:** `_speech_groups()` decodes the two sides of a pause separately only if the pause is **≥ 1 s and ≥ 30 dB quieter than the speech**. Mid-sentence silence made the model invent words.
+  - Unconditional splitting was tried first and rejected: FLEURS 8 kHz WER went from 11.3% to 14.6%, because Silero misses weak phone-band words.
+- **`voice/vi_text.py`:** new `unit_missing()`. A number ≥ 100 with no nghìn/triệu/k/đồng is flagged instead of guessed (the recognizer drops a sentence-final spoken "k"). Hotword boosting was tried and rejected (5/20 → 6/20, and it broke "làm hai ca").
+- **Web:**
+  - `InputBar.tsx` shows "Số tiền nghe được: 25.000.000 đ — đúng chưa?" plus a unit-missing hint; the amount line hides once the user edits the text. Types updated in `api/types.ts`.
+  - New dev-only Vite plugin `services/web/mockPersonas.ts` (+ `mockPersonas.node.d.ts` shim, so no `@types/node` dependency). It serves `/__mock` under `vite dev` only; the plugin is off in vitest. Verified the built `dist/` contains no mock code.
+- **Mock DB (new):**
+  - `scripts/mock_db.py` builds 5 personas into git-ignored `.mock/` **through the real API**: profile draft/confirm, tools, plan draft/confirm. It refuses to touch `fintwin.db`.
+  - `scripts/run-mock.ps1` runs API + web on it (ASCII-only: Windows PowerShell 5.1 misreads BOM-less UTF-8).
+  - `scripts/mock_smoke.py` runs HTTP end-to-end checks per persona.
+  - `services/web/e2e/mock.spec.mjs` is the real-Chrome check.
+  - Root `.gitignore` adds `.mock/`.
+- **Docs:** `docs/api-contract.md` (`amount_unit_missing`), `docs/codemap.md`, `README.md` (mock DB section, preload), DECISIONS D9–D12, `results/INDEX.md`.
+
+Verified:
+- `uv run --frozen --extra dev --extra voice python -m pytest -q`: **180 passed, 7 skipped** (Postgres). New tests were each checked to fail with their fix disabled: the race test without the lock, and `test_gap_with_missed_weak_speech_is_not_cut` with unconditional splitting.
+- `uv run --frozen --extra dev ruff check .`: clean.
+- `services/web`: `npm test` 37 passed, `npm run build` (includes `tsc`) OK.
+  - **Gotcha:** vitest fails with "failed to find the current suite" for every file if the shell's cwd uses a lowercase drive (`d:\…`). Run from `D:\…` (PowerShell `Set-Location D:\MoMo-contest\contest\services\web`). This is not a code problem.
+- `scripts/run-mock.ps1 -Reset` + `scripts/mock_smoke.py`: all checks pass for 5 personas, and the numbers were hand-checked (e.g. student: lowest balance −1.9M on 15/01 → 2.9M short of a 1M reserve). Voice requests took 108–135 ms with preload.
+- `node e2e/mock.spec.mjs`: 5/5 personas show their balance. The mic flow prefills the text without sending it and shows the 25.000.000 đ line. The token is never in the URL.
+- Scenario suite: **55/56** (`evals/asr_bench/results/scenarios-20261130-131724.md`). Real human speech: 8.7% clean, 11.4% at 8 kHz, 11.6% with 6 real talkers at SNR 5.
+
+Left:
+- **Babble misheard amount:** with loud background talk the recognizer can still return a wrong amount (25M → 15M) with no signal. The UI amount line (D11) is the mitigation; real-voice recordings are still needed.
+- **Mock tokens** expire after 24 h; rerun `scripts/mock_db.py --reset`.
+- **Docker:** enabling voice/preload in Docker remains a Backend decision.
+
+## 2026-11-30 (later) — Voice scenario tests through the real route
+
+Owner asked for automated scenario tests of the repo's voice processing. Nothing is committed.
+
+Changed:
+- New `evals/asr_bench/scenarios.py`. It drives the real `POST /voice/transcribe` (TestClient, real models).
+  - Covers about 60 cases: amounts, hard phrasings, 15 audio conditions, no-speech, spoken prompt injection, HTTP errors, rate limit, 8-way concurrency, a stress sweep, and 30 real FLEURS human clips × 7 conditions.
+  - Each TTS case is synthesised 3 times (piper is non-deterministic) and passes only if all 3 takes pass.
+- **Parser fix** `services/api/fintwin/voice/vi_text.py`: "ba mươi triệu lẻ năm trăm nghìn" was parsed as 30M + 500k; it is now 30.5M. Also handles "linh". A bare "hai triệu lẻ năm" is left as 2M, not guessed.
+  - Added 5 cases to `tests/test_voice_text.py`.
+- Docs: `evals/asr_bench/DECISIONS.md` (new D8 + "Thử nghiệm kịch bản" section), `evals/asr_bench/README.md`, `results/INDEX.md`.
+
+Results (`evals/asr_bench/results/scenarios-20261130-114338.md`): **53/56 graded pass.**
+- **Misses (STT mishearing, not parser):**
+  - "năm trăm k" → "cạn"/"tạ" (0/3).
+  - "hai củ rưỡi" (2/3).
+  - Pause mid-sentence: "hai mươi" → "hay mười" (2/3).
+- **Breaks at:** white noise SNR −5 and babble SNR 0. At babble SNR 0 it gives a *wrong* amount (15M for 25M) rather than an empty result.
+- **Real human speech via the route:** WER 8.7% clean, up to 11.6% with 6 real talkers at SNR 5.
+- **Confidence study (D8):** sherpa token log-probs do not separate right from wrong amounts (520 decodes). No confidence flag was added to the API; UI confirmation (D4) stays the guard.
+
+Verified:
+- `uv run --frozen --extra dev --extra voice python -m pytest -q`: **159 passed, 7 skipped** (Postgres).
+- `uv run --frozen --extra dev ruff check .`: all checks passed.
+- **Live uvicorn smoke** (throwaway DB in scratchpad, deleted afterwards):
+  - 25M and 18M were parsed correctly. "ngày hai mươi lăm tôi nhận lương" gave no amount. No bearer → 401.
+  - The server log contained no transcript text.
+  - **First request after start took ~2.3 s** (lazy model load); later requests took ~0.1 s.
+
+Left:
+- **Startup warm-up:** optionally load the model at startup (env-gated) to remove the 2.3 s cold start. Not done because it changes the app lifecycle; Backend should decide.
+- **`evals/voice-results.csv`** is intentionally left empty. Its columns (tool_ok, task_complete, interrupt_stop_ms) are for the realtime provider spike with human-read audio. Filling them from STT-only, TTS-based runs would be invented data.
+- **Local state:** the venv is now synced **with** the voice extra.
+
+## 2026-11-30 — Vietnamese voice input: ASR benchmark + `POST /voice/transcribe` + web mic (AI/voice, autonomous overnight session)
+
+Owner asked for this as an unattended overnight run: research Vietnamese voice input → build a benchmark → then build voice input into the repo. They asked not to be consulted, so provisional decisions are logged with evidence in **`evals/asr_bench/DECISIONS.md` (read this first; items marked [TẠM] need owner review)**. Nothing is committed.
+
+Changed:
+- **Benchmark** `evals/asr_bench/` (new):
+  - `bench.py` is a PEP 723 `uv run --script` (commands: `fleurs`, `tts`, `record`, `run`, `report`). `engines.py` holds the engine adapters. Also new: `finance_prompts.csv` (40 finance commands), README, DECISIONS, `results/INDEX.md`.
+  - Datasets live in `data/` and models in `models/`; both are git-ignored and re-downloadable. Only `report.md`, `summary.csv` and `run.json` are kept per run.
+- **Backend** `services/api/fintwin/voice/` (new package):
+  - `audio.py`: WAV PCM16 decode/bounds, 8–48 kHz → 16 kHz, 0.2–30 s, ≤ 6 MB.
+  - `stt.py`: Silero/energy VAD, sherpa-onnx Zipformer recognizer.
+  - `pipeline.py`: VAD gate, crop, STT, amount candidates.
+  - `vi_text.py`: Vietnamese normalisation and spoken-VND parser, shared with the benchmark.
+  - `fetch_models.py`.
+- **Route** `POST /voice/transcribe` in `app.py`:
+  - Bearer auth runs before any audio work. Errors: wrong type → 415, size → 413, rate limit per session (`FINTWIN_VOICE_RATE_LIMIT`, 30/60 s) → 429, model missing → 503.
+  - Returns `trust: "untrusted_transcript"`. It writes nothing to the DB and logs no audio or transcript.
+  - `create_app(..., voice_pipeline=)` lets tests inject a pipeline.
+- **Dependencies:**
+  - `pyproject.toml` extra `voice = ["sherpa-onnx>=2.0,<3"]`. `uv.lock` was regenerated with `uv lock`, never hand-edited.
+  - Root `.gitignore` adds `models/`.
+- **Web:**
+  - `src/voice/wav.ts`: downsample + WAV encoder, with tests.
+  - `useVoiceInput.ts`: tap to start, tap to stop, auto-stop at 28 s. Replaces `useMicDemo.ts`.
+  - `api/voice.ts`, plus a `rawBody` option in `api/client.ts`.
+  - `InputBar.tsx` **pre-fills** the transcript and never auto-sends. It shows an ambiguity hint and Vietnamese errors.
+  - `nginx.conf` sets `client_max_body_size 6m`.
+- **Docs:** `docs/api-contract.md` (route row + section), `docs/codemap.md` (voice module rows, app.py line refs re-mapped), `README.md` (Voice input section).
+
+Decisions (details and numbers in DECISIONS.md):
+- **Engine:** `sherpa-onnx-zipformer-vi-int8-2025-04-20`, Apache-2.0, 74 MB.
+  - FLEURS WER 7.7% (8.5% at SNR 10). P95 about 170–190 ms for a short command on 4500U CPU.
+  - PhoWhisper-small: WER 10.0%, P95 about 2.5 s, 464 MB.
+  - zipformer-vi-30M and Moonshine-vi were excluded because their licenses are **non-commercial**. An earlier note of mine wrongly said the 30M model was Apache; it is CC-BY-NC-ND.
+- **VAD gate:** Silero, fail closed (503 if the model is missing). Energy VAD is used only with `FINTWIN_VOICE_VAD=energy`; measured at SNR 10 it gave 50.6% WER on finance and 8% empty outputs.
+  - The gate takes hallucination on no-speech clips from 100% to 0%.
+- **Bug found by the benchmark and fixed:** Silero clipped the first words of quiet speech.
+  - The VAD now sees a peak-normalised copy (≤ +40 dB). The pipeline is now within 0.1 WER point of the raw model on FLEURS (7.66% vs 7.56% on 197 clips ≤ 30 s).
+  - Regression test `tests/test_voice_engine.py::test_quiet_speech_keeps_its_first_words`. Verified that it fails with the fix disabled.
+- **Beam search / finance hotwords:** gain of about 1.5 WER points, within the CI, on synthetic speech. Not enabled; re-test on real voices.
+
+Verified (commands run this session):
+- `uv sync --frozen --extra dev --extra voice` + `uv run --frozen --extra dev --extra voice python -m pytest -q`: **154 passed, 7 skipped** (Postgres URL not configured).
+- `uv sync --frozen --extra dev` (CI config) + `uv run --frozen --extra dev python -m pytest -q`: **148 passed, 8 skipped** (the real-model module skips without sherpa).
+- `uv run --frozen --extra dev ruff check .`: all checks passed.
+- `cd services/web`, then `npm run typecheck`, `npm test`, `npm run build`:
+  - Typecheck clean. 35 tests passed. Build OK (same pre-existing chunk-size warning).
+  - `e2e/voice.spec.mjs` passed in real Chrome with a fake mic file (16 kHz WAV sent, textbox pre-filled, not sent). The existing layout E2E still passes.
+- **Live uvicorn smoke** on a throwaway DB outside the repo: 120–185 ms per utterance; 401/415 checked. The server log had no transcript or audio.
+- **Benchmark runs:** `evals/asr_bench/results/` (index in `INDEX.md`).
+
+Left / needs owner:
+- **Real voices:** all finance audio is synthetic TTS. Run `uv run --script evals/asr_bench/bench.py record --speaker <name>` (40 sentences, about 5 min per person, ideally ≥ 3 regional accents), then `run`.
+- **Docker:** the image does not install the `voice` extra or the models, so the route answers 503 in compose. Enabling it is a Backend/QA call, about +60 MB plus a 75 MB model mount.
+- **Gates:** G3 (realtime provider spike) is untouched and still NOT STARTED. This work is a server-side STT input path and text fallback, not a replacement for GPT-Live/Gemini Live. `docs/release-gates.md` was not edited.
+- **Streaming:** recognition is offline (speak, then send), which is fine for 2–3 s commands at about 0.15 s processing.
+- **Local state:** the venv is currently synced **without** the voice extra (CI config). Re-sync with `--extra voice` before running `tests/test_voice_engine.py` or the app with voice.
+
 ## 2026-11-28 — F06 Plan confirmation and history (Frontend)
 
 Changed (scope: `docs/release-plan-fe.md` F06.1-F06.4, plus the dead-code cleanup B07's handoff flagged; files touched: `services/web/src/api/plans.ts`, `services/web/src/api/types.ts`, `services/web/src/api/index.ts`, new `services/web/src/state/plan.ts` (+`plan.test.ts`), new `services/web/src/components/PlanDraftCard.tsx`/`PlanHistory.tsx`/`PlanDraftFlow.tsx`, `services/web/src/components/workspace/useLiveWorkspaceDemo.ts`/`LiveWorkspaceDemo.tsx`/`WorkspaceArea.tsx`, `services/web/src/App.tsx`, `services/web/src/styles/app.css`; did not touch `services/api/`, any `Dockerfile*`/`compose.yaml`, `docs/release-plan-be.md`/`docs/release-plan-ai.md`/`docs/demo-plan.md`/`docs/api-contract.md`/`docs/release-gates.md`. No other agent was active in this working tree during this session; `git status` showed a clean tree at `e551fff` (B07) at the start):

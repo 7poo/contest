@@ -25,20 +25,28 @@ by `scripts/harness/block-protected-writes.sh`; see AGENTS.md).
 
 import hashlib
 import os
+import threading
 import time
 from collections import defaultdict, deque
 from contextlib import contextmanager
+from dataclasses import asdict
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Literal
 from uuid import uuid4
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from sqlalchemy import Engine, create_engine, select
 from sqlalchemy.engine import Connection, Row
+from starlette.concurrency import run_in_threadpool
 
+from .agent.conversation import Facts, RulePlanner
+from .agent.nlu import add_months
+from .agent.state import StateStore
+from .agent.tools import ToolError, ToolRouter
 from .db_schema import cashflow_items, drafts, financial_snapshots, goals, metadata, plans, sessions
+from .events import UI_TYPES, UiEvent
 from .finance import CashItem, Snapshot, safe_to_spend, simulate_purchase
 from .optimizer import GoalSpec, optimize_goals
 from .repository import (
@@ -57,6 +65,10 @@ from .repository import (
     write_audit_event,
 )
 from .seed import seed_demo_session
+from .voice.audio import MAX_BYTES as VOICE_MAX_BYTES
+from .voice.audio import AudioRejected
+from .voice.stt import VoiceUnavailable
+from .voice.tts import TtsUnavailable
 
 PROFILE_DRAFT_TTL = timedelta(minutes=30)
 PLAN_DRAFT_TTL = timedelta(minutes=30)
@@ -118,6 +130,28 @@ class PlanDraftRequest(BaseModel):
     note: str = Field(default="", max_length=500)
     base_snapshot_id: str = Field(min_length=1, max_length=36)
     base_version: int = Field(ge=1, strict=True)
+
+
+class AgentTurnRequest(BaseModel):
+    """POST /agent/turns: one user turn as text (typed, or a transcript from /voice/transcribe).
+
+    ``heard_alternatives_vnd`` are the other amounts the speech recognizer heard
+    (``amount_alternatives_vnd`` from /voice/transcribe). They are untrusted and only ever make
+    the assistant ask "X hay Y?"; they are never used as an amount on their own.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+    input_text: str = Field(min_length=1, max_length=500)
+    heard_alternatives_vnd: list[Annotated[int, Field(gt=0, le=MAX_VND, strict=True)]] = Field(
+        default_factory=list, max_length=3
+    )
+    # The text is a speech transcript: unclear turns are asked again instead of answered with help.
+    from_voice: bool = Field(default=False, strict=True)
+
+
+class AgentSpeakRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    turn_id: int = Field(ge=1, strict=True)
 
 
 class CashflowItemInput(BaseModel):
@@ -214,7 +248,21 @@ def _database_url(explicit: str | None) -> str:
     return f"sqlite+pysqlite:///{db_path}"
 
 
-def create_app(database_url: str | None = None) -> FastAPI:
+VOICE_CONTENT_TYPES = {"audio/wav", "audio/x-wav", "audio/wave", "audio/vnd.wave"}
+VOICE_REJECT_STATUS = {"too_large": 413, "too_long": 413, "unsupported_format": 415,
+                       "too_short": 422}
+
+
+def create_app(
+    database_url: str | None = None,
+    voice_pipeline: Any | None = None,
+    speaker: Any | None = None,
+    planner: Any | None = None,
+) -> FastAPI:
+    """``voice_pipeline`` (a ``fintwin.voice.pipeline.VoiceInputPipeline``), ``speaker``
+    (``fintwin.voice.tts.Speaker``) and ``planner`` (``fintwin.agent.conversation.Planner``) are
+    injectable for tests; by default the voice pieces load lazily from env on first use and the
+    planner is the rule-based one."""
     engine: Engine = create_engine(_database_url(database_url), future=True)
     metadata.create_all(engine, checkfirst=True)
 
@@ -237,6 +285,64 @@ def create_app(database_url: str | None = None) -> FastAPI:
         limit=int(os.environ.get("FINTWIN_DEMO_SESSION_RATE_LIMIT", "20")),
         window_seconds=float(os.environ.get("FINTWIN_DEMO_SESSION_RATE_WINDOW_S", "60")),
     )
+
+    voice_limiter = _RateLimiter(
+        limit=int(os.environ.get("FINTWIN_VOICE_RATE_LIMIT", "30")),
+        window_seconds=float(os.environ.get("FINTWIN_VOICE_RATE_WINDOW_S", "60")),
+    )
+    voice_state: dict[str, Any] = {"pipeline": voice_pipeline}
+    voice_load_lock = threading.Lock()
+
+    def _voice_pipeline():
+        # The lock stops two first requests from each loading the ~200 MB model.
+        with voice_load_lock:
+            if voice_state["pipeline"] is None:
+                from .voice.pipeline import pipeline_from_env
+
+                voice_state["pipeline"] = pipeline_from_env()  # raises VoiceUnavailable
+            return voice_state["pipeline"]
+
+    def _preload_voice() -> None:
+        try:
+            _voice_pipeline()
+        except VoiceUnavailable:
+            pass  # the route still answers 503; nothing else depends on voice
+
+    if voice_pipeline is None and os.environ.get("FINTWIN_VOICE_PRELOAD", "").lower() in ("1", "true"):
+        # Measured: the first request after start took ~2.3 s (model load) vs ~0.1 s afterwards.
+        threading.Thread(target=_preload_voice, name="voice-preload", daemon=True).start()
+
+    agent_limiter = _RateLimiter(
+        limit=int(os.environ.get("FINTWIN_AGENT_RATE_LIMIT", "60")),
+        window_seconds=float(os.environ.get("FINTWIN_AGENT_RATE_WINDOW_S", "60")),
+    )
+    agent_store = StateStore()
+    agent_planner = planner if planner is not None else RulePlanner()
+    tts_state: dict[str, Any] = {"speaker": speaker, "failed": False}
+    tts_lock = threading.Lock()
+
+    def _speaker():
+        with tts_lock:
+            if tts_state["speaker"] is None:
+                if tts_state["failed"]:
+                    raise TtsUnavailable("tts unavailable")
+                from .voice.tts import speaker_from_env
+
+                try:
+                    tts_state["speaker"] = speaker_from_env()
+                except TtsUnavailable:
+                    tts_state["failed"] = True  # don't retry the import on every reply
+                    raise
+            return tts_state["speaker"]
+
+    def _preload_tts() -> None:
+        try:
+            _speaker()
+        except TtsUnavailable:
+            pass
+
+    if speaker is None and os.environ.get("FINTWIN_VOICE_PRELOAD", "").lower() in ("1", "true"):
+        threading.Thread(target=_preload_tts, name="tts-preload", daemon=True).start()
 
     @contextmanager
     def db():
@@ -853,6 +959,147 @@ def create_app(database_url: str | None = None) -> FastAPI:
     def list_plans_route(session: Annotated[Row, Depends(current_session)]):
         with db() as connection:
             return {"plans": list_plans(connection, session_id=session.id)}
+
+    @app.post("/voice/transcribe")
+    async def voice_transcribe(request: Request, session: Annotated[Row, Depends(current_session)]):
+        """Vietnamese speech -> transcript + amount candidates. Untrusted output: it never calls
+        a tool or writes data; the client shows it for the user to review and send as text.
+        Neither audio nor transcript is stored or logged."""
+        content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
+        if content_type not in VOICE_CONTENT_TYPES:
+            raise HTTPException(status_code=415, detail="send audio/wav (16-bit PCM)")
+        declared = request.headers.get("content-length")
+        if declared and declared.isdigit() and int(declared) > VOICE_MAX_BYTES:
+            raise HTTPException(status_code=413, detail="audio too large")
+        if not voice_limiter.allow(session.id):
+            raise HTTPException(status_code=429, detail="too many voice requests; slow down")
+        body = bytearray()
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > VOICE_MAX_BYTES:
+                raise HTTPException(status_code=413, detail="audio too large")
+        try:
+            pipeline = await run_in_threadpool(_voice_pipeline)
+            result = await run_in_threadpool(pipeline.process, bytes(body))
+        except VoiceUnavailable as exc:
+            raise HTTPException(status_code=503, detail="voice input is not available") from exc
+        except AudioRejected as exc:
+            raise HTTPException(
+                status_code=VOICE_REJECT_STATUS.get(exc.code, 422), detail=exc.code
+            ) from exc
+        return {
+            "transcript": result.transcript,
+            "speech_detected": result.speech_detected,
+            "amount_candidates_vnd": result.amount_candidates_vnd,
+            "amount_ambiguous": result.amount_ambiguous,
+            "amount_unit_missing": result.amount_unit_missing,
+            "amount_uncertain": result.amount_uncertain,
+            "amount_alternatives_vnd": result.amount_alternatives_vnd,
+            "needs_clarification": result.needs_clarification,
+            "audio_ms": result.audio_ms,
+            "speech_ms": result.speech_ms,
+            "processing_ms": result.processing_ms,
+            "engine": result.engine,
+            "trust": "untrusted_transcript",
+        }
+
+    def _next_income(profile: dict[str, Any]) -> date | None:
+        as_of = date.fromisoformat(profile["as_of"])
+        upcoming = []
+        for item in profile["items"]:
+            if item["kind"] != "income":
+                continue
+            first = due = date.fromisoformat(item["due_date"])
+            months = 0
+            while item.get("recurrence") == "monthly" and due < as_of and months < 600:
+                months += 1
+                due = add_months(first, months)
+            if due >= as_of:
+                upcoming.append(due)
+        return min(upcoming) if upcoming else None
+
+    def _agent_tools(session: Row) -> ToolRouter:
+        """Allowlisted tools, each running the same typed request model + route logic as the
+        public endpoint, for the bearer's own session. No confirm tool exists (AGENTS.md)."""
+
+        def run(handler, model, args):
+            try:
+                return handler(model(**args), session) if model else handler(session)
+            except HTTPException as exc:
+                raise ToolError(exc.status_code, str(exc.detail)) from exc
+            except ValidationError as exc:
+                raise ToolError(422, "invalid tool arguments") from exc
+
+        return ToolRouter({
+            "get_financial_summary": lambda a: run(financial_summary, FinancialSummaryRequest, a),
+            "simulate_purchase": lambda a: run(simulate, PurchaseRequest, a),
+            "compare_options": lambda a: run(compare_options, CompareOptionsRequest, a),
+            "optimize_goals": lambda a: run(optimize_goals_route, OptimizeGoalsRequest, a),
+            "create_plan_draft": lambda a: run(create_plan_draft, PlanDraftRequest, a),
+            "list_plans": lambda a: run(list_plans_route, None, a),
+        })
+
+    @app.post("/agent/turns")
+    def agent_turn(request: AgentTurnRequest, session: Annotated[Row, Depends(current_session)]):
+        """One conversation turn (text or a voice transcript): the assistant asks back, or calls
+        allowlisted tools and answers from their results. Writes at most a pending plan draft;
+        only the UI confirm tap commits. Neither the text nor the reply is stored or logged."""
+        if not agent_limiter.allow(session.id):
+            raise HTTPException(status_code=429, detail="too many turns; slow down")
+        with db() as connection:
+            profile = _load_profile(connection, session.id)
+        facts = Facts(
+            as_of=date.fromisoformat(profile["as_of"]),
+            snapshot_id=profile["snapshot_id"],
+            version=profile["version"],
+            reserve_vnd=profile["reserve_vnd"],
+            balance_vnd=profile["balance_vnd"],
+            next_income=_next_income(profile),
+        )
+        router = _agent_tools(session)
+        with agent_store.lock():  # turns of a session run one at a time (single process)
+            state = agent_store.get(session.id)
+            state.turn += 1
+            turn_id = state.turn
+            outcome = agent_planner.respond(
+                request.input_text,
+                heard_alternatives=request.heard_alternatives_vnd,
+                state=state,
+                facts=facts,
+                tools=router,
+                spoken=request.from_voice,
+            )
+            state.last_speech = outcome.reply.speech
+        events = [
+            asdict(UiEvent(1, session.id, turn_id, str(uuid4()), e.snapshot_id, e.type, e.payload))
+            for e in outcome.events
+            if e.type in UI_TYPES
+        ]
+        return {
+            "turn_id": turn_id,
+            "assistant_text": outcome.reply.text,
+            "speech_text": outcome.reply.speech,
+            "events": events,
+            "awaiting": outcome.awaiting,
+            "tools_called": router.calls,
+        }
+
+    @app.post("/agent/speak")
+    def agent_speak(request: AgentSpeakRequest, session: Annotated[Row, Depends(current_session)]):
+        """Speech (WAV) for the assistant's reply of the session's *latest* turn. Only replies the
+        server wrote can be spoken; an older turn id is 409 (the user has moved on)."""
+        if not voice_limiter.allow(session.id):
+            raise HTTPException(status_code=429, detail="too many voice requests; slow down")
+        with agent_store.lock():
+            state = agent_store.get(session.id)
+            text = state.last_speech if request.turn_id == state.turn else ""
+        if not text:
+            raise HTTPException(status_code=409, detail="not the latest turn")
+        try:
+            wav = _speaker().speak(text)
+        except TtsUnavailable as exc:
+            raise HTTPException(status_code=503, detail="speech output is not available") from exc
+        return Response(content=wav, media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
     return app
 

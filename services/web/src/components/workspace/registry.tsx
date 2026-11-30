@@ -6,9 +6,8 @@ import PlaceholderCard from "./PlaceholderCard";
 
 /**
  * F04.1: the closed component registry. This is the FE's one allowlist for
- * rendering a structured "UI event" (today, only the demo trigger in
- * `useLiveWorkspaceDemo.ts`; later, a real `/agent/turns`/realtime event —
- * F05). It mirrors `services/api/fintwin/events.py`'s `UI_TYPES` exactly
+ * rendering a structured "UI event" (the `/agent/turns` conversation
+ * today; a realtime provider adapter later). It mirrors `services/api/fintwin/events.py`'s `UI_TYPES` exactly
  * (same 5 strings) and `docs/api-contract.md`'s allowlist line — any type
  * outside this fixed set is rejected before its payload is ever touched,
  * and nothing here ever renders raw HTML/JS from a server/model response
@@ -27,11 +26,9 @@ export type UiComponentType = (typeof ALLOWLISTED_UI_TYPES)[number];
 /**
  * A structured UI event to render. This is intentionally smaller than the
  * backend's full `UiEventEnvelope` (`schema_version`, `session_id`,
- * `turn_id`, `tool_call_id`, `snapshot_id`) — rejecting a *stale* envelope
- * by turn/snapshot is F05's event reducer, which needs a real active-turn
- * tracker this slice does not build (there is no voice/text event stream
- * yet to validate). `type` allowlisting is the piece F04.1 asks for, and it
- * stands alone from turn/snapshot staleness checking.
+ * `turn_id`, `tool_call_id`, `snapshot_id`): stale envelopes are already
+ * dropped by `acceptEvent` (`state/events.ts`) before anything reaches here.
+ * This layer still re-checks `type` against the allowlist on its own.
  */
 export interface UiComponentEvent {
   type: string;

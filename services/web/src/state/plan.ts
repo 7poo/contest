@@ -1,6 +1,13 @@
 import { useCallback, useState } from "react";
 import { api, ApiError } from "../api";
-import type { OptimizationScenarioResult, PlanDraftPreview, Profile, Receipt, SimulatePurchaseResult } from "../api";
+import type {
+  OptimizationScenarioResult,
+  PlanDraftPreview,
+  PlanDraftResponse,
+  Profile,
+  Receipt,
+  SimulatePurchaseResult,
+} from "../api";
 
 /**
  * F06's plan draft/confirm/restore flow (docs/release-plan-fe.md F06.1-F06.4),
@@ -88,6 +95,9 @@ export interface PlanDraftState {
   createFromPlan: (planId: string) => Promise<void>;
   confirmDraft: () => Promise<void>;
   cancelDraft: () => void;
+  /** A plan draft the assistant already created on the server (`ui.draft` event from
+   * POST /agent/turns): shown for the same explicit confirm tap, never auto-confirmed. */
+  adoptDraft: (response: PlanDraftResponse) => void;
 }
 
 export function usePlanDraft(
@@ -219,6 +229,20 @@ export function usePlanDraft(
     setError("");
   }, []);
 
+  const adoptDraft = useCallback((response: PlanDraftResponse) => {
+    const stored: PendingPlanDraft = {
+      draftId: response.draft_id,
+      idempotencyKey: crypto.randomUUID(),
+      baseSnapshotId: response.base_snapshot_id,
+      baseVersion: response.base_version,
+      kind: "plan",
+      planPreview: response.preview,
+    };
+    writeStoredDraft(stored);
+    setPendingDraft(stored);
+    setError("");
+  }, []);
+
   return {
     pendingDraft,
     creating,
@@ -228,5 +252,6 @@ export function usePlanDraft(
     createFromPlan,
     confirmDraft,
     cancelDraft,
+    adoptDraft,
   };
 }

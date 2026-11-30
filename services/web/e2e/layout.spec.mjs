@@ -49,11 +49,11 @@ try {
     ]);
 
     if (await greeting.isVisible().catch(() => false)) {
-      const chipCount = await page.getByRole("group", { name: "Gợi ý câu hỏi" }).getByRole("button").count();
-      assert.ok(chipCount > 0, "missing suggestion chips");
-
-      await page.getByRole("group", { name: "Gợi ý câu hỏi" }).getByRole("button").first().focus();
+      // Keyboard-only turn: type a question, Enter sends it to the assistant (POST /agent/turns).
+      await page.getByLabel("Nhập câu hỏi cho trợ lý").focus();
+      await page.keyboard.type("tôi còn chi được bao nhiêu");
       await page.keyboard.press("Enter");
+      await page.locator(".chat-bubble--assistant").first().waitFor({ timeout: 8000 });
       await page.getByText("đ", { exact: false }).first().waitFor({ timeout: 8000 });
 
       const overflowAfterAnswer = await page.evaluate(() => document.documentElement.scrollWidth);

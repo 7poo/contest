@@ -12,6 +12,9 @@ Mọi trường tiền đều là VND dạng số nguyên. Ngày theo định d�
 | POST | `/plans/drafts` | Tính lại một kịch bản (scenario) và lưu thành draft đang chờ (pending) |
 | POST | `/plans/{draft_id}/confirm` | Xác nhận ghi (commit) rõ ràng; yêu cầu header `Idempotency-Key` |
 | GET | `/plans` | Liệt kê các plan đã commit của session hiện tại |
+| POST | `/voice/transcribe` | **Đã triển khai (2026-11-30).** Một câu nói (WAV PCM16) → transcript tiếng Việt *chưa tin cậy* + ứng viên số tiền; không gọi tool, không ghi gì. Chi tiết bên dưới. |
+| POST | `/agent/turns` | **Đã triển khai (2026-11-30, D14).** Một lượt hội thoại (gõ hoặc transcript): hỏi lại hoặc gọi tool allowlist, trả lời + UI event. Tạo được tối đa một *draft*; không có đường confirm. Chi tiết bên dưới. |
+| POST | `/agent/speak` | **Đã triển khai (2026-11-30, D14).** WAV đọc câu trả lời của lượt mới nhất. Chi tiết bên dưới. |
 
 Ví dụ mô phỏng:
 
@@ -31,6 +34,64 @@ Engine yêu cầu phải biết trước tổng phí trả góp và ngày đến
 
 Đối với các event UI, dùng `schema_version=1`, `session_id`, `turn_id`, `tool_call_id`, `snapshot_id`, `type`, `payload`. Client phải từ chối bất kỳ event nào có session, turn hoặc snapshot khác với trạng thái hiện tại. Allowlist gồm: `ui.cashflow`, `ui.comparison`, `ui.draft`, `plan.committed`, `tool.failed`.
 
+### `POST /voice/transcribe` (đã triển khai — STT phía server, đường dự phòng/text)
+
+Đây **không** phải `/realtime/session` (provider WebRTC vẫn là đường chính dự kiến). Nó cho phép nói một câu khi chưa có hoặc mất provider realtime, và là bằng chứng đo được cho chất lượng STT tiếng Việt (`evals/asr_bench/`).
+
+- **Request:** bearer app session; `Content-Type: audio/wav`; body là WAV PCM 16-bit mono/stereo, 8–48 kHz, 0,2–30 s, ≤ 6 MB. Không nhận webm/opus/mp3 (browser tự mã hoá WAV 16 kHz — `services/web/src/voice/wav.ts`).
+- **Response 200:**
+
+```json
+{
+  "transcript": "tôi mua điện thoại hai mươi lăm triệu ngay được không",
+  "speech_detected": true,
+  "amount_candidates_vnd": [25000000],
+  "amount_ambiguous": false,
+  "amount_unit_missing": false,
+  "amount_uncertain": false,
+  "amount_alternatives_vnd": [],
+  "needs_clarification": [],
+  "audio_ms": 2608, "speech_ms": 2120, "processing_ms": 184,
+  "engine": "sherpa:sherpa-onnx-zipformer-vi-int8-2025-04-20",
+  "trust": "untrusted_transcript"
+}
+```
+
+- `needs_clarification` ⊆ {`no_speech`, `amount_ambiguous`, `amount_unit_missing`, `amount_uncertain`}. `amount_ambiguous=true` khi câu như "hai năm triệu"/"2 5 triệu" (2,5 hay 25?) — client phải hỏi lại, không đoán.
+- `amount_unit_missing=true` (thêm 2026-11-30, additive) khi có số ≥ 100 không kèm nghìn/triệu/k/đồng ("nạp điện thoại năm trăm" — STT hay nuốt chữ "k" cuối câu). Không tính số đếm/đo lường/năm/%. Client hỏi lại đơn vị, không tự thêm "nghìn".
+- `amount_uncertain=true` (thêm 2026-11-30, additive): khi câu có số tiền, server nhận dạng lại ở tốc độ ×0,9 và ×1,1; nếu một lần nghe ra số khác thì bật cờ này. `amount_alternatives_vnd` chứa các số khác đó (có thể rỗng nếu lần nhận dạng lại không nghe được số). Client hiện cả hai cách nghe và yêu cầu người dùng sửa; không tự chọn. Tắt bằng `FINTWIN_VOICE_AMOUNT_CHECK=0`. Lý do và số đo: `evals/asr_bench/DECISIONS.md` D13.
+- `amount_candidates_vnd` chỉ là gợi ý để hiển thị; **số tiền đi vào tool vẫn phải qua request typed + Pydantic `strict=True`** như mọi input khác. Transcript là input không tin cậy (AGENTS.md).
+- **Lỗi:** 401 thiếu/sai bearer (trước mọi xử lý audio) · 413 quá 6 MB hoặc quá 30 s · 415 sai `Content-Type`/không phải WAV PCM16 · 422 ngắn hơn 0,2 s · 429 vượt `FINTWIN_VOICE_RATE_LIMIT` (mặc định 30 lần/60 s **mỗi session**) · 503 server chưa cài extra `voice` hoặc chưa có model (các route khác không bị ảnh hưởng).
+- **Riêng tư:** không lưu audio/transcript, không ghi `audit_events`, không log nội dung.
+
+### `POST /agent/turns` (đã triển khai — hội thoại, đường text và voice chung một router)
+
+- **Request:** bearer app session; JSON `{"input_text": str (1–500), "heard_alternatives_vnd": [int > 0] (≤ 3, mặc định []), "from_voice": bool (mặc định false)}`. Trường lạ → 422; không nhận `session_id`/`user_id`. `heard_alternatives_vnd` lấy từ `amount_alternatives_vnd` của `/voice/transcribe` và chỉ khiến trợ lý hỏi "X hay Y?", không bao giờ được dùng làm số tiền. `from_voice=true`: câu không hiểu được sẽ được hỏi lại ("nói lại giúp mình") thay vì trả lời bằng hướng dẫn chung.
+- **Response 200:**
+
+```json
+{
+  "turn_id": 3,
+  "assistant_text": "Nếu trả thẳng 25.000.000 đ ngay: Có lúc số dư chỉ còn 2.000.000 đ, thấp hơn quỹ dự phòng 13.000.000 đ. Bạn muốn thử trả góp hoặc hoãn mua không?",
+  "speech_text": "Nếu trả thẳng 25 triệu đồng ngay: ...",
+  "events": [{"schema_version": 1, "session_id": "...", "turn_id": 3, "tool_call_id": "...", "snapshot_id": "...", "type": "ui.cashflow", "payload": {"source": "simulate_purchase", "...": "..."}}],
+  "awaiting": [],
+  "tools_called": ["simulate_purchase"]
+}
+```
+
+- `turn_id` tăng theo session (server cấp). Client chỉ nhận event có `(session_id, turn_id, snapshot_id)` khớp lượt hiện tại (`state/events.ts`). `awaiting` ⊆ {`amount_choice`, `amount_vnd`, `term_months`, `total_fees_vnd`, `first_due_date`, `defer_date`}: những gì trợ lý vừa hỏi.
+- **Tool allowlist** (`agent/tools.py`): `get_financial_summary`, `simulate_purchase`, `compare_options`, `optimize_goals`, `create_plan_draft`, `list_plans`. Mỗi tool chạy đúng request model + logic của route công khai tương ứng, session lấy từ bearer; tối đa 3 lời gọi mỗi lượt. **Không có tool confirm/restore**: `ui.draft` chỉ là bản nháp, lưu cần click `POST /plans/{draft_id}/confirm`.
+- Số tiền trong `assistant_text` chỉ lấy từ kết quả tool hoặc từ số người dùng đã nói. Trả góp thiếu kỳ hạn/phí/kỳ đầu → hỏi lại, không tự điền.
+- Ngữ cảnh ("phương án vừa rồi") lưu trong RAM theo session; bị bỏ khi snapshot đổi. Không lưu/log transcript.
+- **Lỗi:** 401 thiếu/sai bearer · 422 sai shape · 429 vượt `FINTWIN_AGENT_RATE_LIMIT` (mặc định 60 lượt/60 s mỗi session).
+
+### `POST /agent/speak` (đã triển khai — câu trả lời bằng giọng nói)
+
+- **Request:** bearer; JSON `{"turn_id": int}`. Chỉ đọc `speech_text` của **lượt mới nhất** do server viết; lượt cũ → 409. Không nhận text tuỳ ý.
+- **Response 200:** `audio/wav` (PCM16), `Cache-Control: no-store`.
+- **503** khi server không có engine TTS (gói `piper-tts` là GPL nên không nằm trong dependency, chỉ thêm khi chạy local) hoặc thiếu model (`fetch_models --tts`); client chuyển sang giọng trình duyệt hoặc chỉ hiện chữ. 429 dùng chung `FINTWIN_VOICE_RATE_LIMIT`.
+
 API cục bộ hiện **chưa có** endpoint cấp credential cho voice công khai. Chỉ thêm endpoint này sau khi đã có spike chọn provider, và phải bảo vệ bằng xác thực, giới hạn tốc độ theo từng session, và mức trần chi phí (spend cap).
 
 ## Đề xuất v0.2 cho kế hoạch release (CHƯA triển khai)
@@ -47,7 +108,7 @@ Ba track triển khai theo [`release-plan-be.md`](release-plan-be.md), [`release
 | POST | `/tools/optimize-goals` | `goal_ids[]`, ràng buộc/deadline typed → `snapshot_id`, `feasible`, `allocation`, `unmet_goals`, `reason`; không âm thầm hạ reserve. |
 | POST | `/plans/{plan_id}/restore-drafts` | **Đã triển khai (B07.3).** Tạo draft (`kind='restore'`) từ plan cũ thuộc session hiện tại; 404 nếu plan thuộc phiên khác hoặc không tồn tại, không tiết lộ cái nào. Không sửa plan cũ. Dùng lại `POST /plans/{draft_id}/confirm` sau click UI để append phiên bản mới (`plans.previous_plan_id` trỏ về plan cũ). |
 | POST | `/realtime/session` | Bearer app session + `sdp_offer` → `sdp_answer` và ID phiên nội bộ; backend trao đổi SDP với provider và giữ API key gốc. Rate limit/quota. Tên field provider cụ thể nằm trong adapter, không lộ qua contract này. |
-| POST | `/agent/turns` | Text fallback: `input_text` → `turn_id`, `assistant_text`, `events[]` theo cùng tool router; server gắn session và turn. Không nhận `session_id`/`user_id` từ body. |
+| POST | `/agent/turns` | **Đã triển khai** — xem mục riêng phía trên. |
 
 `POST /tools/simulate-purchase` (B05.3) và `POST /tools/optimize-goals` (B06.3) đã trả `scenario_id` do server tạo; mọi scenario chỉ đọc được bởi owner cùng session (`ScenarioNotFound` → 404, không tiết lộ tồn tại hay không). `PATCH /profile` đã bị xoá hoàn toàn (B04), không còn route này để bypass xác nhận.
 

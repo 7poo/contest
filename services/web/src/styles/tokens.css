@@ -25,7 +25,7 @@
   --color-heading: #231d2a; /* estimated: dark neutral used for headline text in all four screenshots */
   --color-body: #68636e; /* estimated: secondary gray body text */
   --color-border: #ebe5ef; /* estimated: light neutral divider, not a saturated color so not pixel-distinguishable from anti-aliasing noise */
-  --color-warning-text: #9b164b; /* derived from --color-primary-strong; paired with icon/text, never color-only (see ActionPanel/InputBar) */
+  --color-warning-text: #9b164b; /* derived from --color-primary-strong; paired with icon/text, never color-only */
   --color-danger-bg: #ffe7ef;
 
   /* Estimated (visual proportion, not pixel-measured — see note above). */

@@ -1,13 +1,10 @@
 /**
- * Runtime guards for the `payload` carried inside a workspace UI component
- * event. `payload` always arrives as `unknown`: whether it comes from a
- * future `/agent/turns` event stream (F05, not built yet) or — for this
- * slice — from wrapping a real tool response ourselves in
- * `useLiveWorkspaceDemo.ts` — AGENTS.md treats model/transcript-adjacent
- * output as untrusted input that must be validated at a boundary before
- * anything renders it. These guards are that boundary for the workspace
- * registry (`registry.tsx`): a payload that doesn't match is rejected, never
- * rendered with a best-effort guess.
+ * Runtime guards for the `payload` carried inside a workspace UI event from
+ * `POST /agent/turns`. `payload` always arrives as `unknown`: AGENTS.md treats
+ * model/transcript-adjacent output as untrusted input that must be validated
+ * at a boundary before anything renders it. These guards are that boundary
+ * for the workspace registry (`registry.tsx`): a payload that doesn't match is
+ * rejected, never rendered with a best-effort guess.
  */
 import type { CashPoint } from "../../api";
 

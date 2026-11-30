@@ -354,6 +354,11 @@ export interface RealtimeSessionResponse {
 
 export interface AgentTurnRequest {
   input_text: string;
+  /** Other amounts the speech recognizer heard (`amount_alternatives_vnd`); only makes the
+   * assistant ask "X hay Y?", never used as an amount by itself. */
+  heard_alternatives_vnd?: number[];
+  /** The text is a speech transcript (an unclear turn is asked again, not answered with help). */
+  from_voice?: boolean;
 }
 
 export interface UiEventEnvelope {
@@ -368,10 +373,46 @@ export interface UiEventEnvelope {
 
 export interface AgentTurnResponse {
   turn_id: number;
+  /** For the screen ("25.000.000 đ"). */
   assistant_text: string;
+  /** Same reply worded for speech ("25 triệu đồng"). */
+  speech_text: string;
   events: UiEventEnvelope[];
+  /** What the assistant asked for and is waiting on (e.g. "amount_choice", "total_fees_vnd"). */
+  awaiting: string[];
+  tools_called: string[];
 }
 
 export interface ReadyzResponse {
   status: "ready";
+}
+
+// ---------------------------------------------------------------------------
+// POST /voice/transcribe (implemented). Server-side Vietnamese STT fallback.
+// The transcript is UNTRUSTED input: the UI shows it for the user to review and
+// send as a normal text turn; amounts are candidates, never final figures.
+// ---------------------------------------------------------------------------
+
+export type VoiceClarification =
+  | "no_speech"
+  | "amount_ambiguous"
+  | "amount_unit_missing"
+  | "amount_uncertain";
+
+export interface VoiceTranscribeResponse {
+  transcript: string;
+  speech_detected: boolean;
+  amount_candidates_vnd: number[];
+  amount_ambiguous: boolean;
+  /** A spoken number >= 100 with no nghìn/triệu/k ("năm trăm"): ask the user, never guess. */
+  amount_unit_missing: boolean;
+  /** A re-decode at another speed heard a different amount: show the alternatives, ask to check. */
+  amount_uncertain: boolean;
+  amount_alternatives_vnd: number[];
+  needs_clarification: VoiceClarification[];
+  audio_ms: number;
+  speech_ms: number;
+  processing_ms: number;
+  engine: string;
+  trust: "untrusted_transcript";
 }

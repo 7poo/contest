@@ -25,6 +25,8 @@ import * as profile from "./profile";
 import * as tools from "./tools";
 import * as plans from "./plans";
 import * as realtime from "./realtime";
+import * as voice from "./voice";
+import * as agent from "./agent";
 
 export const api = {
   createSession: session.createDemoSession,
@@ -47,5 +49,8 @@ export const api = {
   restorePlanDraft: plans.restorePlanDraft,
 
   createRealtimeSession: realtime.createRealtimeSession,
-  postAgentTurn: realtime.postAgentTurn,
+  postAgentTurn: agent.postAgentTurn,
+  speakTurn: agent.speakTurn,
+
+  transcribeVoice: voice.transcribeVoice,
 };
