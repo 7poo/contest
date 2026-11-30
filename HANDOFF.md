@@ -2,6 +2,18 @@
 
 Newest entry on top. See `AGENTS.md` ("Handoff log") for what belongs here. Each entry: what changed, the exact test/lint command you ran and its result, what's left or blocked. <!-- header -->
 
+## 2026-12-01 — LLM fallback DeepSeek cho `/agent/turns` (nhánh `feat/deepseek-planner`)
+
+Thêm `agent/llm_client.py` (client JSON mode qua `urllib`, không thêm dependency) và `agent/llm_nlu.py` (schema đóng, validate strict, merge với parser). `app.py` chỉ gọi model khi parser deterministic không ra intent dùng được, kể cả lượt planning mà parser không đọc ra mục tiêu/ngày. Parser thắng khi hai bên cùng có trường. Purchase từ dữ kiện model được đọc lại trước kết quả. Model không thấy ID, token hay số dư. Một ngân sách gọi model toàn tiến trình (`FINTWIN_LLM_GLOBAL_RATE_LIMIT`) chặn đốt key. Request/response không đổi; hợp đồng ở `docs/api-contract.md` v0.9. Compose truyền `FINTWIN_LLM_*` vào container API, mặc định tắt.
+
+- `uv run --frozen --extra dev python -m pytest -q` → 321 passed, 9 skipped (thêm 29 test trong `tests/test_agent_llm.py`; mutation thử đảo luật merge → 2 test đỏ như mong đợi).
+- `uv run --frozen --extra dev ruff check .` → pass. `git -c core.safecrlf=false diff --check` → pass. `docker compose config --quiet` với mật khẩu giả → pass.
+- Smoke với DeepSeek thật (`deepseek-chat`, script tạm, SQLite tạm, profile `standard` và `steady_salary`): 10/10 câu đúng hành vi, mỗi lượt khoảng 0,5–1,2 s. Gồm “25 củ” → 25.000.000 VND, “tháng trước” → 10/2026 (18.000.000 VND), trả góp 12 tháng phí 2 triệu, bản nháp pending không có plan, prompt injection → clarification, thiếu dữ kiện → hỏi lại, mở planning và đổi mục tiêu bằng lời tự nhiên.
+
+Còn mở: chưa có bộ eval LLM đủ lớn (10 câu smoke là dev, không phải held-out); latency phụ thuộc mạng tới DeepSeek; câu người dùng được gửi tới DeepSeek nên chỉ phù hợp dữ liệu giả lập. Engine hội thoại D14 không đưa vào nhánh này theo quyết định của chủ dự án.
+
+Ghi chú cho người làm voice: trên nhánh `feat/voice-input-pipeline`, merge `main` (7d72f8d) làm `tests/test_agent.py` (31 failed, thiếu `snapshot_id` theo contract v0.7) và `tests/test_voice_api.py` (13 errors + 7 failed, `create_app()` không còn nhận `voice_pipeline`) hỏng, vì `app.py` của `main` không mount `/voice/transcribe` và `/agent/speak`. Khi ghép lại, `create_app()` giờ có thêm tham số keyword `intent_interpreter`.
+
 ## 2026-11-30 — Đồng bộ mô tả tool agent
 
 Sửa phần đầu `docs/release-plan-ai.md` đang ghi cũ rằng chưa có planning nhiều lượt. Tài liệu hiện tách rõ 5 typed read tools nội bộ, các intent deterministic `/agent/turns`, tool catalog provider mới chỉ là mục tiêu, và bill/reconciliation là form workspace chứ không phải tool hội thoại.

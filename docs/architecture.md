@@ -25,7 +25,7 @@ flowchart LR
 
 - Khi mở phiên demo, backend tạo snapshot, lịch thu/chi, goals và ledger từ fixture có phiên bản. UI cho chọn một trong bốn nhân vật; mỗi phiên có bearer, profile và dữ liệu riêng. [Quy trình mock](mock-data.md)
 - Local dùng SQLite. Docker Compose dùng PostgreSQL và Alembic. Metric và forecast đọc ledger nguồn cùng các dòng đối soát đã xác nhận theo phiên. Star schema `dwh` giữ vai trò QA; đối soát warehouse không phải điều kiện hoàn thành L2 cho demo. [Chi tiết lưu trữ](architecture-intelligence-layers.md#l2--financial-data-platform)
-- Router hội thoại dùng mẫu xác định và tool typed. Khi bật WebRTC, trình duyệt thu âm một lượt và chờ transcript của item đã chốt từ OpenAI. Transcript đi vào cùng `/agent/turns`. UI đọc kết quả server đã chấp nhận qua giọng cục bộ nếu có. Chromium đã kiểm đường truyền mô phỏng và text fallback. Provider thật và HTTPS vẫn chờ nghiệm thu. [Kế hoạch AI và voice](release-plan-ai.md) · [Release gates](release-gates.md)
+- Router hội thoại dùng mẫu xác định và tool typed. Khi parser không hiểu câu, LLM fallback DeepSeek (tùy chọn) chỉ trích ý định và dữ kiện vào cùng intent đóng; server validate và tự tính mọi số. [Hợp đồng v0.9](api-contract.md#v09--llm-fallback-cho-câu-tự-nhiên-deepseek-đã-triển-khai) Khi bật WebRTC, trình duyệt thu âm một lượt và chờ transcript của item đã chốt từ OpenAI. Transcript đi vào cùng `/agent/turns`. UI đọc kết quả server đã chấp nhận qua giọng cục bộ nếu có. Chromium đã kiểm đường truyền mô phỏng và text fallback. Provider thật và HTTPS vẫn chờ nghiệm thu. [Kế hoạch AI và voice](release-plan-ai.md) · [Release gates](release-gates.md)
 
 ## 3. Hoạch định qua hội thoại
 

@@ -1,6 +1,6 @@
 # Kế hoạch release — Role AI, voice và tool orchestration
 
-**Trạng thái code hiện tại:** `/agent/turns` là deterministic Vietnamese gateway, không gọi LLM để tự chọn function tools. Nó xử lý câu hỏi mức chi an toàn, tổng chi một tháng, mô phỏng mua hàng và workflow planning nhiều lượt. Planning có thể hỏi goal/horizon, so hai phương án, đổi ưu tiên, tạo draft; chỉ click UI mới xác nhận. WebRTC nhận transcript theo lượt rồi chuyển vào cùng `/agent/turns`; backend giữ key. Câu trả lời có thể được đọc bằng giọng cục bộ. Transport mô phỏng và Chromium fallback đã được kiểm; provider thật, độ trễ, tiếng Việt và HTTPS trên thiết bị thứ hai còn chờ nghiệm thu. Các bước bên dưới là kế hoạch cho phần provider delegation/eval còn lại. [Cách bật local](../README.md#bật-thử-webrtc-local) · [Hợp đồng WebRTC](api-contract.md#realtime-webrtc)
+**Trạng thái code hiện tại:** `/agent/turns` là deterministic Vietnamese gateway, có LLM fallback DeepSeek (v0.9) chỉ dùng khi parser không hiểu câu; model trả JSON intent trong schema đóng chứ không tự gọi function tools. Nó xử lý câu hỏi mức chi an toàn, tổng chi một tháng, mô phỏng mua hàng và workflow planning nhiều lượt. Planning có thể hỏi goal/horizon, so hai phương án, đổi ưu tiên, tạo draft; chỉ click UI mới xác nhận. WebRTC nhận transcript theo lượt rồi chuyển vào cùng `/agent/turns`; backend giữ key. Câu trả lời có thể được đọc bằng giọng cục bộ. Transport mô phỏng và Chromium fallback đã được kiểm; provider thật, độ trễ, tiếng Việt và HTTPS trên thiết bị thứ hai còn chờ nghiệm thu. Các bước bên dưới là kế hoạch cho phần provider delegation/eval còn lại. [Cách bật local](../README.md#bật-thử-webrtc-local) · [Hợp đồng WebRTC](api-contract.md#realtime-webrtc)
 
 **Phụ trách:** AI sở hữu services/api/fintwin/agent/, prompts, provider adapter, tool schema, evals/ và kiểm thử voice. BE sở hữu xác thực, DB, finance engine, Dockerfile.api/Compose; FE sở hữu WebRTC browser, transcript và reducer. Đổi interface phải cập nhật [API contract](api-contract.md) trước khi các role triển khai song song.
 
@@ -57,7 +57,7 @@ Tool catalog dự kiến cho provider delegation gồm `get_financial_profile`, 
 
 **Phụ thuộc:** BE B01/B05–B08. **File dự kiến:** services/api/fintwin/agent/tools.py, policies.py, tests/test_agent_tools.py.
 
-**Hiện trạng: MỘT PHẦN.** Text gateway gọi typed summary, mô phỏng và tạo draft. Backend có registry tool đọc theo session/snapshot cho hồ sơ tóm tắt, metric và forecast synthetic. Registry dùng schema chặt và từ chối tên tool ngoài danh sách. Phần còn lại của A03 gồm đăng ký tool với provider, giới hạn lượt gọi và xử lý model output.
+**Hiện trạng: MỘT PHẦN.** Text gateway gọi typed summary, mô phỏng và tạo draft. Backend có registry tool đọc theo session/snapshot cho hồ sơ tóm tắt, metric và forecast synthetic. Registry dùng schema chặt và từ chối tên tool ngoài danh sách. Từ v0.9, output của model (DeepSeek) được validate strict thành intent đóng, giới hạn một lần gọi mỗi lượt cộng ngân sách toàn tiến trình, không có intent xác nhận; prompt injection quay về clarification (`tests/test_agent_llm.py`). Phần còn lại của A03 là function-calling tổng quát cho provider realtime.
 
 1. A03.1 Khai báo sáu tool với JSON schema/Pydantic args đúng contract, gồm `get_financial_profile` không có tham số. Installment bắt buộc term_months, total_fees_vnd và first_due_date; hỏi lại nếu thiếu.
 2. A03.2 Router server chỉ map tool name allowlist sang service BE. Lấy session từ auth context, không từ model; kiểm snapshot/version/owner của scenario/goal/draft.
@@ -70,7 +70,7 @@ Tool catalog dự kiến cho provider delegation gồm `get_financial_profile`, 
 
 **Phụ thuộc:** A03, BE B08, FE F03/F07. **File dự kiến:** agent/context.py, text_router.py, tests/test_agent_context.py.
 
-**Hiện trạng: MỘT PHẦN.** `POST /agent/turns` xử lý từng lượt text bằng adapter xác định. Lượt hỏi chi tiêu truyền kỳ cụ thể vào tool ledger của session. Tham chiếu scenario qua nhiều lượt và router dùng chung với voice nằm ở phần triển khai tiếp theo.
+**Hiện trạng: MỘT PHẦN.** `POST /agent/turns` xử lý từng lượt text bằng adapter xác định. Lượt hỏi chi tiêu truyền kỳ cụ thể vào tool ledger của session. Câu tự nhiên ("25 củ", "tháng trước", "cuối tháng sau", chọn mục tiêu bằng lời) đi qua LLM fallback v0.9 và được đọc lại trước kết quả. Tham chiếu scenario qua nhiều lượt và router dùng chung với voice nằm ở phần triển khai tiếp theo.
 
 1. A04.1 Giữ task state tối thiểu theo app session/turn: sản phẩm, amount, payment type, assumptions đã xác nhận, scenario ID, snapshot ID. Không lưu transcript đầy đủ mặc định.
 2. A04.2 Khi người dùng nói “phương án vừa rồi”, lấy scenario server đã xác minh cùng session/snapshot; nếu profile đổi thì bỏ tham chiếu cũ và hỏi/tính lại.

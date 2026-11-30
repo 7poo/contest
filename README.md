@@ -4,7 +4,7 @@ FinTwin Live là trợ lý hoạch định tài chính trên dữ liệu giả l
 
 | Phần | Trạng thái |
 | --- | --- |
-| Workspace và API | Text gateway, thu chi theo tháng, mô phỏng, hoạch định nhiều lượt, bản nháp, xác nhận và lịch sử kế hoạch đã chạy local. |
+| Workspace và API | Text gateway có LLM fallback DeepSeek cho câu tự nhiên, thu chi theo tháng, mô phỏng, hoạch định nhiều lượt, bản nháp, xác nhận và lịch sử kế hoạch đã chạy local. |
 | Chia hóa đơn và đối soát | Workspace chia khoản chi hiện có trong phiên expanded. Đối soát nhận dòng thu/chi giả lập theo ngày lịch sử. Cả hai có preview, nút xác nhận và biên nhận. |
 | Giọng nói | Fallback văn bản đã qua Chromium. Tích hợp WebRTC có cờ bật riêng để thử chép lời bằng OpenAI. Nghiệm thu với provider thật và thiết bị thứ hai còn mở. |
 
@@ -56,6 +56,16 @@ Mở web tại `http://127.0.0.1:8080/`. DB local ở `127.0.0.1:5433`, database
 Trong terminal API, đặt `FINTWIN_REALTIME_ENABLED=1` và cấp `FINTWIN_OPENAI_API_KEY` hoặc `OPENAI_API_KEY` qua biến môi trường runtime. Trong terminal Vite, đặt `VITE_FINTWIN_REALTIME_ENABLED=1`, rồi khởi động lại hai tiến trình. Cờ Vite là cấu hình công khai. Key chỉ nằm ở backend.
 
 Trên localhost hoặc HTTPS, nút mic bắt đầu lượt thu âm và lần bấm tiếp theo chốt transcript. Transcript đi qua cùng API hội thoại như text. Kết quả được đọc bằng giọng Việt cài cục bộ nếu trình duyệt có hỗ trợ. [Luồng WebRTC và kiểm quyền](docs/api-contract.md#realtime-webrtc)
+
+## Bật LLM DeepSeek cho câu tự nhiên
+
+Đặt `FINTWIN_LLM_ENABLED=1` và `FINTWIN_DEEPSEEK_API_KEY` trong file `.env` đã được Git bỏ qua (mẫu ở `.env.example`), rồi chạy API bằng:
+
+```powershell
+uv run --frozen --env-file .env uvicorn fintwin.app:app --host 127.0.0.1 --port 8000
+```
+
+Parser có sẵn vẫn chạy trước. DeepSeek chỉ được hỏi khi parser không hiểu câu, ví dụ “Mình định mua con iPhone 25 củ trả thẳng hôm nay, tính tới cuối tháng sau xem sao”. Server đọc lại dữ kiện đã hiểu rồi mới đưa kết quả tính. Mất mạng hoặc lỗi model thì trợ lý hỏi lại như khi tắt LLM. Docker Compose truyền các biến `FINTWIN_LLM_*` từ `.env` vào container API lúc chạy. [Hợp đồng v0.9](docs/api-contract.md#v09--llm-fallback-cho-câu-tự-nhiên-deepseek-đã-triển-khai)
 
 ## Kiểm tra
 

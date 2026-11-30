@@ -286,9 +286,20 @@ Lượt hỏi chi tiêu lịch sử nhận mẫu như “Tổng chi tiêu thực
 - Câu hỏi tóm tắt tài chính/chi tiêu an toàn gọi typed `financial-summary`. Nếu người dùng không nêu ngày hoặc khoảng thời gian, router dùng `as_of` của snapshot làm mốc hiện tại và nói rõ mốc đó; không mặc định 30 ngày. Ngày ISO hoặc khoảng thời gian được nêu rõ (`N ngày/tháng tới`, `tháng này`, `hết năm sau`) được giải thành ngày cụ thể trong adapter và kiểm tra ở server.
 - Ý định mô phỏng mua hàng chỉ gọi typed `simulate-purchase` khi có đủ số tiền VND dương, hình thức thanh toán, ngày mua và horizon. Trả góp còn cần `term_months`, `total_fees_vnd`, `first_due_date`; nếu thiếu trường nào thì hỏi lại và không ghi scenario/draft.
 - Ý định tạo bản nháp chỉ gọi theo thứ tự `simulate-purchase` → `POST /plans/drafts` với `scenario_id` và snapshot/version server đọc lại. Tạo draft không xác nhận hoặc commit; UI vẫn phải yêu cầu click/tap xác nhận qua route confirm hiện có.
-- Text khác hoặc không parse được yêu cầu clarification; không tự chọn horizon, amount, payment type, SQL, URL hay tool khác. Các số cuối chỉ lấy từ response tool BE đã xác minh. Transcript không lưu.
+- Text khác hoặc không parse được thì thử LLM fallback v0.9 nếu được bật, sau đó mới yêu cầu clarification; không tự chọn horizon, amount, payment type, SQL, URL hay tool khác. Các số cuối chỉ lấy từ response tool BE đã xác minh. Transcript không lưu.
 
 Bearer sai/hết hạn → 401; stale `snapshot_id` → 409; request body sai shape/giới hạn → 422; vượt `FINTWIN_AGENT_TURN_RATE_LIMIT` trong `FINTWIN_AGENT_TURN_RATE_WINDOW_S` → 429; tool validation/ownership errors giữ status 4xx của route BE tương ứng. Nếu snapshot đổi trong lúc xử lý, gateway trả 409 và không phát event cho snapshot cũ. `turn_id` và rate limit hiện dùng trạng thái process-local; triển khai nhiều worker cần shared turn sequencing/rate limiting trước public release.
+
+### v0.9 — LLM fallback cho câu tự nhiên (DeepSeek, đã triển khai)
+
+Request và response của `POST /agent/turns` không đổi. Parser deterministic (v0.6/v0.7) luôn chạy trước. Server chỉ gọi model khi parser không ra intent dùng được: `unknown`, purchase còn thiếu trường, tháng lịch sử không hợp lệ, horizon summary không hợp lệ, hoặc một lượt planning mà parser không đọc ra mục tiêu/ngày/phương án.
+
+- Model nhận đúng bốn trường: `today` (ngày hồ sơ), `planning_in_progress`, `goal_names` và `user_text`. Model không thấy session/workflow/snapshot/goal ID, bearer, số dư hay ledger.
+- Model trả một JSON object trong schema đóng: `intent` thuộc `summary`, `historical_expense`, `purchase`, `planning`, `unknown`, cùng các trường đã trích xuất. Server validate strict: VND là số nguyên trong `[1, 100.000.000.000]`, ngày ISO trong khoảng `as_of − 400 ngày` đến `as_of + 3660 ngày`, field lạ thì bỏ cả câu trả lời. Ngày ngoài khoảng bị bỏ và hệ thống hỏi lại.
+- Trường parser đã trích xuất luôn thắng. Model chỉ điền chỗ trống và không đổi được loại intent mà parser đã nhận ra; riêng purchase chưa có số tiền thì được nhường cho planning. Mục tiêu được server khớp theo đúng tên trong hồ sơ.
+- Khi purchase được thực thi từ dữ kiện model trích xuất, `assistant_text` bắt đầu bằng “Mình hiểu yêu cầu là: …” và đọc lại số tiền, cách trả, các ngày, kỳ hạn, phí. Mọi số kết quả vẫn lấy từ `simulate-purchase`, `financial-summary`, metric ledger hoặc optimizer. Model không có intent xác nhận; tạo bản nháp vẫn chờ click confirm.
+- Lỗi mạng, timeout, HTTP lỗi, JSON hỏng, output ngoài schema, hoặc vượt `FINTWIN_LLM_GLOBAL_RATE_LIMIT` trong `FINTWIN_LLM_GLOBAL_RATE_WINDOW_S` (mặc định 60 lần/60 giây cho cả tiến trình) đều quay về phản hồi clarification như khi tắt LLM; route không trả lỗi mới.
+- Cấu hình runtime: `FINTWIN_LLM_ENABLED`, `FINTWIN_LLM_PROVIDER=deepseek`, `FINTWIN_LLM_BASE_URL` (https), `FINTWIN_LLM_MODEL`, `FINTWIN_DEEPSEEK_API_KEY`, `FINTWIN_LLM_TEMPERATURE`, `FINTWIN_LLM_MAX_TOKENS`, `FINTWIN_LLM_TIMEOUT_S`. Bật mà thiếu key hoặc URL không phải https thì app lỗi lúc khởi động. Không log prompt, câu người dùng, response hay key. Câu người dùng được gửi tới máy chủ DeepSeek; demo chỉ dùng dữ liệu giả lập.
 
 ## v0.7 — Multi-turn planning workflow (`POST /agent/turns`)
 
