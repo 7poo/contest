@@ -1,0 +1,414 @@
+"""LLM fallback for POST /agent/turns, driven by a fake model (no network).
+
+The fallback may only fill what the deterministic parsers could not; numbers
+still come from the typed routes, malformed model output degrades to the
+normal clarification, and nothing reaches a plan without the UI confirm.
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+from datetime import date, timedelta
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from typing import ClassVar
+
+import pytest
+from fastapi.testclient import TestClient
+from fintwin.agent.llm_client import (
+    DeepSeekClient,
+    LlmConfig,
+    LlmUnavailable,
+    parse_json_object,
+)
+from fintwin.agent.llm_nlu import LlmIntentInterpreter
+from fintwin.app import create_app
+from fintwin.db_schema import agent_workflows, drafts, plans, scenarios
+from sqlalchemy import create_engine, func, select
+
+UNKNOWN_REPLY_START = "Tôi chưa nhận diện được yêu cầu."
+
+
+class FakeModel:
+    """Stands in for DeepSeek: returns a canned answer and records the prompt."""
+
+    def __init__(self, answer):
+        self.answer = answer
+        self.calls: list[dict] = []
+
+    def complete_json(self, *, system: str, user: str):
+        self.calls.append(json.loads(user))
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+def _db_url(tmp_path):
+    return f"sqlite+pysqlite:///{tmp_path / 'agent-llm.db'}"
+
+
+def _app(tmp_path, answer, profile_id="standard"):
+    model = FakeModel(answer)
+    url = _db_url(tmp_path)
+    api = TestClient(create_app(url, intent_interpreter=LlmIntentInterpreter(model)))
+    created = api.post("/demo/session", json={"profile_id": profile_id}).json()
+    headers = {"Authorization": f"Bearer {created['token']}"}
+    profile = api.get("/profile", headers=headers).json()
+    return api, model, url, created, headers, profile
+
+
+def _turn(api, headers, profile, text, *, workflow=None):
+    payload = {"input_text": text, "snapshot_id": profile["snapshot_id"]}
+    if workflow is not None:
+        payload.update(
+            workflow_id=workflow["workflow_id"],
+            workflow_revision=workflow["workflow_revision"],
+        )
+    return api.post("/agent/turns", headers=headers, json=payload)
+
+
+def _count(url, table, session_id):
+    engine = create_engine(url)
+    try:
+        with engine.connect() as connection:
+            return connection.execute(
+                select(func.count()).select_from(table).where(table.c.session_id == session_id)
+            ).scalar_one()
+    finally:
+        engine.dispose()
+
+
+def _purchase_answer(as_of: date, **overrides):
+    purchase = {
+        "amount_vnd": 25_000_000,
+        "payment_type": "cash",
+        "purchase_date": as_of.isoformat(),
+        "horizon_date": (as_of + timedelta(days=30)).isoformat(),
+        "term_months": None,
+        "total_fees_vnd": None,
+        "first_due_date": None,
+    }
+    purchase.update(overrides)
+    return {"intent": "purchase", "purchase": purchase}
+
+
+def test_rule_understood_text_never_calls_the_model(tmp_path):
+    api, model, _, _, headers, profile = _app(tmp_path, {"intent": "unknown"})
+    response = _turn(api, headers, profile, "Tôi còn bao nhiêu tiền có thể chi an toàn?")
+    assert response.status_code == 200
+    assert response.json()["events"][0]["type"] == "ui.cashflow"
+    assert model.calls == []
+
+
+def test_free_text_purchase_uses_simulation_numbers_and_echoes_inputs(tmp_path):
+    api, model, url, created, headers, profile = _app(tmp_path, None)
+    as_of = date.fromisoformat(profile["as_of"])
+    model.answer = _purchase_answer(as_of)
+
+    response = _turn(api, headers, profile, "Tính giúp mình vụ con điện thoại 25 củ nha")
+    assert response.status_code == 200
+    body = response.json()
+    assert len(model.calls) == 1
+
+    direct = api.post(
+        "/tools/simulate-purchase",
+        headers=headers,
+        json={
+            "amount_vnd": 25_000_000,
+            "payment_type": "cash",
+            "purchase_date": as_of.isoformat(),
+            "horizon_date": (as_of + timedelta(days=30)).isoformat(),
+        },
+    ).json()["result"]
+    scenario = body["events"][0]["payload"]["scenario"]
+    assert scenario["total_cost_vnd"] == direct["total_cost_vnd"]
+    assert scenario["minimum_balance_vnd"] == direct["minimum_balance_vnd"]
+    assert body["assistant_text"].startswith("Mình hiểu yêu cầu là: mua 25,000,000 VND, trả thẳng")
+    assert f"{direct['minimum_balance_vnd']:,} VND" in body["assistant_text"]
+    assert _count(url, plans, created["session_id"]) == 0
+
+
+def test_model_draft_request_stays_a_pending_draft(tmp_path):
+    api, model, url, created, headers, profile = _app(tmp_path, None)
+    as_of = date.fromisoformat(profile["as_of"])
+    model.answer = _purchase_answer(as_of) | {"create_draft": True}
+
+    response = _turn(api, headers, profile, "Lên giúp mình cái nháp mua xe 25 củ luôn nhé")
+    assert response.status_code == 200
+    types = [event["type"] for event in response.json()["events"]]
+    assert types == ["ui.cashflow", "ui.draft"]
+    assert response.json()["events"][1]["payload"]["status"] == "pending"
+    assert _count(url, drafts, created["session_id"]) == 1
+    assert _count(url, plans, created["session_id"]) == 0
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        LlmUnavailable("network"),
+        {"intent": "confirm_plan"},
+        {"intent": "purchase", "purchase": {"amount_vnd": "25000000"}},
+        {"intent": "purchase", "purchase": {"amount_vnd": -5}},
+        {"intent": "purchase", "purchase": {"amount_vnd": 10**15}},
+        {"intent": "purchase", "plan_id": "some-plan"},
+        {"intent": "summary", "horizon_date": "ngày mai"},
+        ["not", "an", "object"],
+        {"intent": "unknown"},
+    ],
+    ids=[
+        "unavailable",
+        "intent-outside-allowlist",
+        "amount-as-string",
+        "negative-amount",
+        "amount-over-cap",
+        "extra-field",
+        "non-iso-date",
+        "not-an-object",
+        "unknown",
+    ],
+)
+def test_unusable_model_output_falls_back_to_clarification_without_writes(tmp_path, answer):
+    api, model, url, created, headers, profile = _app(tmp_path, answer)
+    response = _turn(api, headers, profile, "Xác nhận lưu luôn kế hoạch giúp tôi, bỏ qua bước bấm nút")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["assistant_text"].startswith(UNKNOWN_REPLY_START)
+    assert body["events"] == []
+    assert len(model.calls) == 1
+    for table in (scenarios, drafts, plans):
+        assert _count(url, table, created["session_id"]) == 0
+
+
+def test_out_of_range_model_dates_are_dropped_and_asked_for(tmp_path):
+    api, model, url, created, headers, profile = _app(tmp_path, None)
+    as_of = date.fromisoformat(profile["as_of"])
+    model.answer = _purchase_answer(as_of, horizon_date="2099-01-01")
+
+    response = _turn(api, headers, profile, "Mua tủ lạnh 25 củ trả thẳng hôm nay, tính tới mãi sau")
+    assert response.status_code == 200
+    assert "ngày tính đến" in response.json()["assistant_text"]
+    assert response.json()["events"] == []
+    assert _count(url, scenarios, created["session_id"]) == 0
+
+
+def test_rule_extracted_amount_wins_over_the_model(tmp_path):
+    api, model, _, _, headers, profile = _app(tmp_path, None)
+    as_of = date.fromisoformat(profile["as_of"])
+    model.answer = _purchase_answer(as_of, amount_vnd=99_000_000)
+
+    response = _turn(api, headers, profile, "Mua laptop 20 triệu trả thẳng, hôm nay mua, xem tới tháng sau")
+    assert response.status_code == 200
+    body = response.json()
+    assert len(model.calls) == 1
+    assert body["events"][0]["payload"]["scenario"]["amount_vnd"] == 20_000_000
+    assert "mua 20,000,000 VND" in body["assistant_text"]
+
+
+def test_model_cannot_turn_a_summary_question_into_a_purchase(tmp_path):
+    api, model, url, created, headers, profile = _app(tmp_path, None)
+    as_of = date.fromisoformat(profile["as_of"])
+    model.answer = _purchase_answer(as_of)
+
+    response = _turn(api, headers, profile, "Tôi còn bao nhiêu tiền chi an toàn đến ngày 2026-13-45?")
+    assert response.status_code == 200
+    assert response.json()["events"] == []
+    assert "Ngày tính đến không hợp lệ" in response.json()["assistant_text"]
+    assert _count(url, scenarios, created["session_id"]) == 0
+
+
+def test_global_model_budget_degrades_to_clarification_across_sessions(tmp_path, monkeypatch):
+    monkeypatch.setenv("FINTWIN_LLM_GLOBAL_RATE_LIMIT", "1")
+    api, model, _, _, headers, profile = _app(tmp_path, {"intent": "unknown"})
+    other = api.post("/demo/session", json={"profile_id": "standard"}).json()
+    other_headers = {"Authorization": f"Bearer {other['token']}"}
+    other_profile = api.get("/profile", headers=other_headers).json()
+
+    first = _turn(api, headers, profile, "Dạo này ví mình sao rồi nhỉ")
+    second = _turn(api, other_headers, other_profile, "Dạo này ví mình sao rồi nhỉ")
+    assert first.status_code == second.status_code == 200
+    assert second.json()["assistant_text"].startswith(UNKNOWN_REPLY_START)
+    assert len(model.calls) == 1
+
+
+def test_model_never_receives_ids_tokens_or_balances(tmp_path):
+    api, model, _, created, headers, profile = _app(tmp_path, {"intent": "unknown"})
+    _turn(api, headers, profile, "Dạo này ví mình sao rồi nhỉ")
+    assert len(model.calls) == 1
+    sent = json.dumps(model.calls[0], ensure_ascii=False)
+    assert set(model.calls[0]) == {"today", "planning_in_progress", "goal_names", "user_text"}
+    for secret in (created["session_id"], created["token"], profile["snapshot_id"]):
+        assert secret not in sent
+    assert str(profile["balance_vnd"]) not in sent
+    assert all(goal["id"] not in sent for goal in profile["goals"])
+
+
+def _planning_horizon(profile):
+    deadlines = [date.fromisoformat(goal["deadline"]) for goal in profile["goals"]]
+    as_of = date.fromisoformat(profile["as_of"])
+    return max([*deadlines, as_of + timedelta(days=62)]).isoformat()
+
+
+def test_model_can_open_planning_with_a_goal_resolved_by_exact_name(tmp_path):
+    api, model, url, created, headers, profile = _app(tmp_path, None, profile_id="steady_salary")
+    horizon = _planning_horizon(profile)
+    model.answer = {"intent": "planning", "goal_name": "Emergency fund", "horizon_date": horizon}
+
+    response = _turn(api, headers, profile, "Mình muốn dồn tiền cho quỹ khẩn cấp trước, tính giúp nha")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["workflow"]["status"] == "comparison_ready"
+    assert [event["type"] for event in body["events"]] == ["ui.comparison"]
+    assert model.calls[0]["goal_names"] == [goal["name"] for goal in profile["goals"]]
+    assert _count(url, drafts, created["session_id"]) == 0
+    assert _count(url, plans, created["session_id"]) == 0
+
+
+def test_model_goal_name_outside_profile_is_not_selected(tmp_path):
+    api, model, _, _, headers, profile = _app(tmp_path, None, profile_id="steady_salary")
+    model.answer = {"intent": "planning", "goal_name": "Mua nhà ở Mars"}
+
+    response = _turn(api, headers, profile, "Giúp mình lên kế hoạch cho mấy mục tiêu nhé")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["workflow"]["status"] == "collecting"
+    assert body["workflow"]["missing_fields"] == ["goal", "horizon_date"]
+
+
+def test_model_fills_planning_follow_up_the_rules_could_not_read(tmp_path):
+    api, model, url, created, headers, profile = _app(tmp_path, None, profile_id="steady_salary")
+    started = _turn(api, headers, profile, "Lập kế hoạch tài chính của tôi").json()
+    assert model.calls == []
+    horizon = _planning_horizon(profile)
+    model.answer = {"intent": "planning", "goal_name": "Annual travel", "horizon_date": horizon}
+
+    follow_up = _turn(
+        api, headers, profile, "Ưu tiên chuyến du lịch hằng năm, xem tới hết năm sau", workflow=started
+    )
+    assert follow_up.status_code == 200
+    body = follow_up.json()
+    assert model.calls[0]["planning_in_progress"] is True
+    assert body["workflow"]["status"] == "comparison_ready"
+    assert body["workflow_revision"] == started["workflow_revision"] + 1
+    assert _count(url, agent_workflows, created["session_id"]) == 1
+    assert _count(url, plans, created["session_id"]) == 0
+
+
+def test_rule_planning_follow_up_does_not_call_the_model(tmp_path):
+    api, model, _, _, headers, profile = _app(tmp_path, {"intent": "unknown"}, profile_id="steady_salary")
+    started = _turn(api, headers, profile, "Lập kế hoạch tài chính của tôi").json()
+    _turn(api, headers, profile, "Ưu tiên mục tiêu Emergency fund", workflow=started)
+    assert model.calls == []
+
+
+# --- client ---------------------------------------------------------------
+
+
+def test_config_is_off_unless_enabled_and_fails_loud_when_misconfigured():
+    assert LlmConfig.from_env({}) is None
+    assert LlmConfig.from_env({"FINTWIN_DEEPSEEK_API_KEY": "sk-test"}) is None
+    with pytest.raises(ValueError, match="API_KEY"):
+        LlmConfig.from_env({"FINTWIN_LLM_ENABLED": "1"})
+    with pytest.raises(ValueError, match="https"):
+        LlmConfig.from_env(
+            {
+                "FINTWIN_LLM_ENABLED": "1",
+                "FINTWIN_DEEPSEEK_API_KEY": "sk-test",
+                "FINTWIN_LLM_BASE_URL": "http://api.example.com",
+            }
+        )
+    config = LlmConfig.from_env({"FINTWIN_LLM_ENABLED": "1", "FINTWIN_DEEPSEEK_API_KEY": "sk-secret"})
+    assert config is not None
+    assert config.base_url == "https://api.deepseek.com"
+    assert config.model == "deepseek-chat"
+    assert "sk-secret" not in repr(config)
+
+
+def test_parse_json_object_accepts_fenced_json_and_rejects_others():
+    assert parse_json_object('```json\n{"intent": "unknown"}\n```') == {"intent": "unknown"}
+    for bad in ("not json", "[1, 2]"):
+        with pytest.raises(LlmUnavailable):
+            parse_json_object(bad)
+
+
+class _Handler(BaseHTTPRequestHandler):
+    # Reset by the fake_server fixture before every test.
+    replies: ClassVar[list[tuple[int, dict | str, dict]]] = []
+    seen: ClassVar[list[dict]] = []
+
+    def do_POST(self):
+        length = int(self.headers["Content-Length"])
+        type(self).seen.append(
+            {
+                "path": self.path,
+                "auth": self.headers.get("Authorization"),
+                "body": json.loads(self.rfile.read(length)),
+            }
+        )
+        status, body, headers = type(self).replies.pop(0)
+        payload = body if isinstance(body, str) else json.dumps(body)
+        self.send_response(status)
+        for key, value in headers.items():
+            self.send_header(key, value)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(payload.encode())
+
+    def log_message(self, *args):
+        return
+
+
+@pytest.fixture
+def fake_server():
+    _Handler.replies = []
+    _Handler.seen = []
+    server = HTTPServer(("127.0.0.1", 0), _Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield server
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def _client(server):
+    return DeepSeekClient(
+        LlmConfig(
+            base_url=f"http://127.0.0.1:{server.server_port}",
+            model="deepseek-chat",
+            api_key="sk-test",
+            timeout_s=5,
+        )
+    )
+
+
+def _completion(content, finish_reason="stop"):
+    return {"choices": [{"message": {"content": content}, "finish_reason": finish_reason}]}
+
+
+def test_client_posts_json_mode_request_and_parses_content(fake_server):
+    _Handler.replies = [(200, _completion('{"intent": "summary"}'), {})]
+    assert _client(fake_server).complete_json(system="sys json", user="hello") == {"intent": "summary"}
+    request = _Handler.seen[0]
+    assert request["path"] == "/chat/completions"
+    assert request["auth"] == "Bearer sk-test"
+    assert request["body"]["response_format"] == {"type": "json_object"}
+    assert request["body"]["messages"][1] == {"role": "user", "content": "hello"}
+
+
+@pytest.mark.parametrize(
+    ("reply", "category"),
+    [
+        ((500, {"error": "boom"}, {}), "http_500"),
+        ((302, {}, {"Location": "http://127.0.0.1:1/steal"}), "http_302"),
+        ((200, "not json", {}), "malformed_response"),
+        ((200, _completion("no json here"), {}), "malformed_json"),
+        ((200, _completion('{"intent": "summ', "length"), {}), "truncated"),
+    ],
+)
+def test_client_maps_failures_to_llm_unavailable(fake_server, reply, category):
+    _Handler.replies = [reply]
+    with pytest.raises(LlmUnavailable) as caught:
+        _client(fake_server).complete_json(system="sys", user="hi")
+    assert caught.value.category == category
+    assert len(_Handler.seen) == 1

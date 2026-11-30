@@ -41,7 +41,15 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import Engine, and_, create_engine, select
 from sqlalchemy.engine import Connection, Row
 
-from .agent.planning import is_planning_start, parse_planning_command
+from .agent.llm_client import client_from_env
+from .agent.llm_nlu import (
+    Interpretation,
+    LlmIntentInterpreter,
+    PlanningHints,
+    is_actionable,
+    merge_with_rules,
+)
+from .agent.planning import PlanningCommand, is_planning_start, parse_planning_command
 from .agent.read_tools import (
     ForecastProvenance,
     LedgerPeriodNotCovered,
@@ -54,7 +62,12 @@ from .agent.read_tools import (
     assess_task_completeness,
     bind_authenticated_read_context,
 )
-from .agent.text_router import missing_purchase_fields, parse_text_intent
+from .agent.text_router import (
+    PurchaseArguments,
+    TextIntent,
+    missing_purchase_fields,
+    parse_text_intent,
+)
 from .agent.workflows import (
     ActiveWorkflowExists,
     StaleWorkflowRevision,
@@ -534,7 +547,72 @@ def _database_url(explicit: str | None) -> str:
     return f"sqlite+pysqlite:///{db_path}"
 
 
-def create_app(database_url: str | None = None) -> FastAPI:
+_INTERPRETER_FROM_ENV: Any = object()
+
+
+def _interpreter_from_env() -> LlmIntentInterpreter | None:
+    client = client_from_env()
+    return LlmIntentInterpreter(client) if client is not None else None
+
+
+def _planning_command_is_empty(command: PlanningCommand) -> bool:
+    return (
+        command.goal_id is None
+        and command.horizon_date is None
+        and command.draft_option is None
+        and not command.invalid_date
+        and not command.ambiguous_goal
+    )
+
+
+def _llm_starts_planning(intent: TextIntent, interpretation: Interpretation | None) -> bool:
+    """The model may open planning only where the rules found nothing concrete.
+
+    A rule "purchase" without an amount is usually the draft marker "lập kế
+    hoạch" matching a goal-planning sentence, so it may yield as well.
+    """
+    if interpretation is None or interpretation.planning is None:
+        return False
+    if intent.kind == "unknown":
+        return True
+    return intent.kind == "purchase" and (
+        intent.purchase is None or intent.purchase.amount_vnd is None
+    )
+
+
+_PAYMENT_LABELS = {"cash": "trả thẳng", "installment": "trả góp", "defer": "trì hoãn"}
+
+
+def _understood_purchase_text(purchase: PurchaseArguments) -> str:
+    """Echo the inputs the model extracted so a mis-heard amount is visible."""
+    parts = [
+        f"mua {purchase.amount_vnd:,} VND",
+        _PAYMENT_LABELS.get(purchase.payment_type or "", "chưa rõ cách trả"),
+        f"ngày mua {purchase.purchase_date.isoformat()}" if purchase.purchase_date else None,
+        f"tính đến {purchase.horizon_date.isoformat()}" if purchase.horizon_date else None,
+    ]
+    if purchase.payment_type == "installment":
+        parts.extend(
+            (
+                f"{purchase.term_months} tháng" if purchase.term_months else None,
+                f"tổng phí {purchase.total_fees_vnd:,} VND"
+                if purchase.total_fees_vnd is not None
+                else None,
+                f"kỳ đầu {purchase.first_due_date.isoformat()}" if purchase.first_due_date else None,
+            )
+        )
+    return "Mình hiểu yêu cầu là: " + ", ".join(part for part in parts if part) + ". "
+
+
+def create_app(
+    database_url: str | None = None,
+    *,
+    intent_interpreter: LlmIntentInterpreter | None = _INTERPRETER_FROM_ENV,
+) -> FastAPI:
+    """Build the API. ``intent_interpreter`` defaults to the FINTWIN_LLM_* settings;
+    pass ``None`` to disable the LLM fallback or a fake for tests."""
+    if intent_interpreter is _INTERPRETER_FROM_ENV:
+        intent_interpreter = _interpreter_from_env()
     engine: Engine = create_engine(_database_url(database_url), future=True)
     metadata.create_all(engine, checkfirst=True)
 
@@ -562,6 +640,25 @@ def create_app(database_url: str | None = None) -> FastAPI:
         limit=int(os.environ.get("FINTWIN_AGENT_TURN_RATE_LIMIT", "30")),
         window_seconds=float(os.environ.get("FINTWIN_AGENT_TURN_RATE_WINDOW_S", "60")),
     )
+    # Process-wide cap on paid model calls: per-session limits alone do not
+    # bound cost because anyone can open more demo sessions.
+    llm_call_limiter = _RateLimiter(
+        limit=int(os.environ.get("FINTWIN_LLM_GLOBAL_RATE_LIMIT", "60")),
+        window_seconds=float(os.environ.get("FINTWIN_LLM_GLOBAL_RATE_WINDOW_S", "60")),
+    )
+
+    def _llm_interpret(
+        text: str, *, as_of: date, goal_names: tuple[str, ...], planning_in_progress: bool
+    ) -> Interpretation | None:
+        """Ask the model, or ``None`` when it is off or the global budget is spent."""
+        if intent_interpreter is None or not llm_call_limiter.allow("global"):
+            return None
+        return intent_interpreter.interpret(
+            text,
+            as_of=as_of,
+            goal_names=goal_names,
+            planning_in_progress=planning_in_progress,
+        )
 
     @contextmanager
     def db():
@@ -2735,9 +2832,15 @@ def create_app(database_url: str | None = None) -> FastAPI:
         session: Row,
         profile: dict[str, Any],
         turn_id: int,
+        start_hints: PlanningHints | None = None,
     ) -> dict[str, Any] | None:
+        """Planning workflow turn.
+
+        ``start_hints`` comes from the LLM fallback when the rule parser did not
+        recognize a planning request; goal names are resolved to IDs here.
+        """
         start = body.workflow_id is None
-        if start and not is_planning_start(body.input_text):
+        if start and start_hints is None and not is_planning_start(body.input_text):
             return None
 
         if start:
@@ -2752,8 +2855,12 @@ def create_app(database_url: str | None = None) -> FastAPI:
                     typed_profile = _planning_profile(
                         connection, session_id=session.id, snapshot_id=profile["snapshot_id"]
                     )
-                    command = parse_planning_command(
-                        body.input_text, available_goals=typed_profile.goals
+                    command = (
+                        start_hints.to_command(typed_profile.goals)
+                        if start_hints is not None
+                        else parse_planning_command(
+                            body.input_text, available_goals=typed_profile.goals
+                        )
                     )
                     available_goals = _goal_descriptors(typed_profile)
                     state: dict[str, Any] = {
@@ -2868,6 +2975,15 @@ def create_app(database_url: str | None = None) -> FastAPI:
             assert isinstance(typed_profile, ProfileReadResult)
 
         command = parse_planning_command(body.input_text, available_goals=typed_profile.goals)
+        if _planning_command_is_empty(command):
+            interpretation = _llm_interpret(
+                body.input_text,
+                as_of=date.fromisoformat(profile["as_of"]),
+                goal_names=tuple(goal.name for goal in typed_profile.goals),
+                planning_in_progress=True,
+            )
+            if interpretation is not None and interpretation.planning is not None:
+                command = interpretation.planning.to_command(typed_profile.goals)
         if command.ambiguous_goal:
             return _planning_response(
                 record=current,
@@ -2990,12 +3106,15 @@ def create_app(database_url: str | None = None) -> FastAPI:
     def agent_text_turn(
         body: AgentTurnRequest, session: Annotated[Row, Depends(current_session)]
     ):
-        """Text-only deterministic adapter through the existing typed BE routes.
+        """Text gateway through the existing typed BE routes.
 
-        This route intentionally has no provider/model dependency. It parses a
-        small Vietnamese demo-intent allowlist and delegates every financial
-        number to the existing summary/simulation/draft endpoints. Free text
-        outside that allowlist gets clarification without a tool call.
+        Deterministic parsers run first. Only when they find no actionable
+        intent does the optional LLM fallback (``intent_interpreter``) map the
+        text onto the same closed intent set; its output is validated and the
+        rule-extracted fields win. Every financial number still comes from the
+        summary/simulation/draft/planning routes, and nothing commits without
+        the UI confirm click. Text nobody understands gets clarification
+        without a tool call.
         """
         if not agent_turn_limiter.allow(session.id):
             raise HTTPException(status_code=429, detail="too many agent turns; slow down")
@@ -3013,6 +3132,23 @@ def create_app(database_url: str | None = None) -> FastAPI:
         if planning_response is not None:
             return planning_response
         intent = parse_text_intent(body.input_text, as_of=as_of)
+        understood_by_llm = False
+        if not is_actionable(intent):
+            interpretation = _llm_interpret(
+                body.input_text,
+                as_of=as_of,
+                goal_names=tuple(goal["name"] for goal in profile["goals"]),
+                planning_in_progress=False,
+            )
+            if _llm_starts_planning(intent, interpretation):
+                assert interpretation is not None and interpretation.planning is not None
+                return _agent_planning_turn(
+                    body, session, profile, turn_id, start_hints=interpretation.planning
+                )
+            if interpretation is not None and interpretation.intent is not None:
+                merged = merge_with_rules(intent, interpretation.intent)
+                understood_by_llm = merged is not intent
+                intent = merged
         events: list[dict[str, Any]] = []
         assistant_text: str
 
@@ -3217,6 +3353,8 @@ def create_app(database_url: str | None = None) -> FastAPI:
                         f"{result['minimum_balance_vnd']:,} VND và phần thiếu so với "
                         f"quỹ dự trữ là {result['reserve_shortfall_vnd']:,} VND."
                     )
+                if understood_by_llm:
+                    assistant_text = _understood_purchase_text(purchase) + assistant_text
         else:
             assistant_text = (
                 "Tôi chưa nhận diện được yêu cầu. Bạn có thể hỏi số tiền an toàn để chi "
