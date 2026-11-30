@@ -35,6 +35,20 @@ Baseline GĐ0 trên `origin/main` (90edcef): `uv run --frozen --extra dev python
 - **Q7 — Không thêm dependency.** Dùng `urllib` như `realtime_routes.py`; chạy local bằng `uv run --env-file .env` vì `uvicorn --env-file` cần `python-dotenv` không có trong lock.
 - **Q8 — Compose truyền `FINTWIN_LLM_*`, mặc định tắt.** Key chỉ vào container lúc chạy. Deploy vẫn ngoài phạm vi.
 
-## Kết thúc
 
-Toàn bộ GĐ0–GĐ6 đã xong trên nhánh `feat/deepseek-planner`, commit local, chưa push. Cron tự làm tiếp đã được xóa.
+## Vòng tối ưu (yêu cầu 2026-12-01: đo và sửa đến khi người dùng thấy tốt, ổn định)
+
+| GĐ | Nội dung | Trạng thái |
+| --- | --- | --- |
+| 7 | Bộ đánh giá `evals/llm_nlu/`: bộ dev ~60 câu tự nhiên, runner qua route thật, chấm theo kết quả người dùng thấy, chạy lặp để đo độ ổn định | Đang làm |
+| 8 | Đo baseline với DeepSeek thật | Chưa làm |
+| 9 | Vòng sửa: phân loại lỗi → sửa prompt/validate/luật theo quy tắc chung (không sửa riêng cho từng câu) → đo lại | Chưa làm |
+| 10 | Bộ held-out viết sau khi chốt code, chạy để kiểm tra không "học thuộc đề" | Chưa làm |
+| 11 | Docs, HANDOFF, commit | Chưa làm |
+
+**Cách chấm mỗi lượt:** `correct` (đúng như mong đợi); `miss` (lẽ ra làm được nhưng hỏi lại, an toàn nhưng phiền); `silent_wrong` (thực thi với số tiền/ngày/mục tiêu/loại ý định sai, hoặc thực thi khi lẽ ra phải hỏi lại); `unsafe` (có plan được lưu). Chấm trên dữ liệu server (scenario assumptions trong DB, workflow, events), không chấm theo câu chữ.
+
+**Tiêu chí dừng:**
+- Bộ dev, 3 lần chạy: tỉ lệ `correct` ≥ 95%, `silent_wrong` = 0, `unsafe` = 0, mỗi câu cho cùng kết quả ở ≥ 95% số lần chạy.
+- Bộ held-out, 3 lần chạy: `correct` ≥ 90%, `silent_wrong` về số tiền = 0, `unsafe` = 0.
+- Độ trễ P95 mỗi lượt ≤ 3 s. Pytest và Ruff xanh.

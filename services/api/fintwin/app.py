@@ -46,8 +46,8 @@ from .agent.llm_nlu import (
     Interpretation,
     LlmIntentInterpreter,
     PlanningHints,
-    is_actionable,
     merge_with_rules,
+    rule_is_confident,
 )
 from .agent.planning import PlanningCommand, is_planning_start, parse_planning_command
 from .agent.read_tools import (
@@ -3132,8 +3132,12 @@ def create_app(
         if planning_response is not None:
             return planning_response
         intent = parse_text_intent(body.input_text, as_of=as_of)
-        understood_by_llm = False
-        if not is_actionable(intent):
+        # Echo purchase inputs whenever they did not come from a confident rule
+        # reading (model reading, or a doubtful rule reading kept because the
+        # model was unavailable), so a misread amount or date is visible.
+        confident = rule_is_confident(intent, body.input_text)
+        echo_purchase_inputs = not confident
+        if not confident:
             interpretation = _llm_interpret(
                 body.input_text,
                 as_of=as_of,
@@ -3146,9 +3150,7 @@ def create_app(
                     body, session, profile, turn_id, start_hints=interpretation.planning
                 )
             if interpretation is not None and interpretation.intent is not None:
-                merged = merge_with_rules(intent, interpretation.intent)
-                understood_by_llm = merged is not intent
-                intent = merged
+                intent = merge_with_rules(intent, interpretation.intent)
         events: list[dict[str, Any]] = []
         assistant_text: str
 
@@ -3353,7 +3355,7 @@ def create_app(
                         f"{result['minimum_balance_vnd']:,} VND và phần thiếu so với "
                         f"quỹ dự trữ là {result['reserve_shortfall_vnd']:,} VND."
                     )
-                if understood_by_llm:
+                if echo_purchase_inputs:
                     assistant_text = _understood_purchase_text(purchase) + assistant_text
         else:
             assistant_text = (

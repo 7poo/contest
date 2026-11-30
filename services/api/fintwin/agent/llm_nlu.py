@@ -17,6 +17,7 @@ and the gateway keeps its normal clarification reply.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from typing import Literal
@@ -201,36 +202,25 @@ def to_interpretation(understanding: LlmUnderstanding, *, as_of: date) -> Interp
 
 
 def merge_with_rules(rule_intent: TextIntent, llm_intent: TextIntent) -> TextIntent:
-    """Prefer what the deterministic parser already extracted; fill only its gaps.
+    """Combine the rule reading with the model reading of the same text.
 
     A rule intent of a different known kind wins outright: the model may not
-    turn, for example, a summary question into a purchase.
+    turn, for example, a summary question into a purchase. For a purchase the
+    model is consulted only when the rule reading is incomplete or not
+    trustworthy (see ``rule_is_confident``), and measured evals showed the rule
+    parser misreads exactly those sentences (compound amounts, corrections,
+    several dates). So the model's purchase fields replace the rule fields
+    wholesale; a field the model left empty is asked for, never back-filled
+    from the doubtful rule reading. The gateway echoes the values it used.
     """
     if rule_intent.kind == "unknown":
         return llm_intent
     if rule_intent.kind != llm_intent.kind:
         return rule_intent
     if rule_intent.kind == "purchase":
-        rule_purchase = rule_intent.purchase
-        llm_purchase = llm_intent.purchase
-        if rule_purchase is None:
-            purchase = llm_purchase
-        elif llm_purchase is None:
-            purchase = rule_purchase
-        else:
-            purchase = PurchaseArguments(
-                **{
-                    name: getattr(rule_purchase, name)
-                    if getattr(rule_purchase, name) is not None
-                    else getattr(llm_purchase, name)
-                    for name in PurchaseArguments.__dataclass_fields__
-                }
-            )
         return replace(
-            rule_intent,
-            purchase=purchase,
+            llm_intent,
             create_draft=rule_intent.create_draft or llm_intent.create_draft,
-            invalid_fields=(),
         )
     if rule_intent.kind == "historical_expense":
         return llm_intent if llm_intent.period else rule_intent
@@ -240,7 +230,7 @@ def merge_with_rules(rule_intent: TextIntent, llm_intent: TextIntent) -> TextInt
 
 
 def is_actionable(intent: TextIntent) -> bool:
-    """Whether the rule result can be served without asking the model."""
+    """Whether the rule result is complete enough to serve."""
     if intent.kind == "unknown":
         return False
     if intent.kind == "summary":
@@ -248,6 +238,32 @@ def is_actionable(intent: TextIntent) -> bool:
     if intent.kind == "historical_expense":
         return intent.period is not None and not intent.invalid_fields
     return not missing_purchase_fields(intent)
+
+
+# Folded (lowercase, no diacritics) cues that the rule purchase reading is not
+# trustworthy even when complete: a spoken self-correction, several or
+# compound amounts. Installments always go to the model because the rule
+# parser assigns their several dates by position.
+_CORRECTION = re.compile(r"(?:^|[\s,.;!?])(?:a khong|o khong|nham|y la|khong phai|sua lai|doi lai)(?=$|[\s,.;!?])")
+_MONEY_MENTION = re.compile(
+    r"\d[\d.,]*\s*(?:trieu|tr|cu|k|nghin|ngan|ty|ti|vnd|dong|d)(?![a-z])"
+)
+_COMPOUND_AMOUNT = re.compile(r"\d\s*(?:trieu|tr|cu|ty|ti)\s*\d")
+
+
+def rule_is_confident(intent: TextIntent, text: str) -> bool:
+    """Whether the rule result can be served without asking the model."""
+    if not is_actionable(intent):
+        return False
+    if intent.kind != "purchase":
+        return True
+    assert intent.purchase is not None
+    if intent.purchase.payment_type == "installment":
+        return False
+    folded = fold_text(text)
+    if _CORRECTION.search(folded) or _COMPOUND_AMOUNT.search(folded):
+        return False
+    return len(_MONEY_MENTION.findall(folded)) == 1
 
 
 class LlmIntentInterpreter:

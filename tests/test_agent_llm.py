@@ -191,17 +191,66 @@ def test_out_of_range_model_dates_are_dropped_and_asked_for(tmp_path):
     assert _count(url, scenarios, created["session_id"]) == 0
 
 
-def test_rule_extracted_amount_wins_over_the_model(tmp_path):
+def test_simple_complete_rule_purchase_never_calls_the_model(tmp_path):
+    api, model, _, _, headers, profile = _app(tmp_path, {"intent": "unknown"})
+    response = _turn(
+        api,
+        headers,
+        profile,
+        "Mua laptop 20 triệu trả thẳng ngày 2026-11-28, tính đến ngày 2026-12-28",
+    )
+    assert response.status_code == 200
+    assert response.json()["events"][0]["payload"]["scenario"]["amount_vnd"] == 20_000_000
+    assert model.calls == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Mua xe đạp 5 triệu, à không 7 triệu, trả thẳng ngày 2026-11-28, tính đến ngày 2026-12-28",
+        "Mua tivi 18tr500 trả thẳng ngày 2026-11-28, tính đến ngày 2026-12-28",
+        "Mua tai nghe 8 triệu 500k trả thẳng ngày 2026-11-28, tính đến ngày 2026-12-28",
+    ],
+    ids=["self-correction", "compound-tr", "two-mentions"],
+)
+def test_doubtful_rule_purchase_is_read_by_the_model_and_echoed(tmp_path, text):
     api, model, _, _, headers, profile = _app(tmp_path, None)
     as_of = date.fromisoformat(profile["as_of"])
-    model.answer = _purchase_answer(as_of, amount_vnd=99_000_000)
+    model.answer = _purchase_answer(as_of, amount_vnd=7_000_000)
 
-    response = _turn(api, headers, profile, "Mua laptop 20 triệu trả thẳng, hôm nay mua, xem tới tháng sau")
+    response = _turn(api, headers, profile, text)
     assert response.status_code == 200
     body = response.json()
     assert len(model.calls) == 1
-    assert body["events"][0]["payload"]["scenario"]["amount_vnd"] == 20_000_000
-    assert "mua 20,000,000 VND" in body["assistant_text"]
+    assert body["events"][0]["payload"]["scenario"]["amount_vnd"] == 7_000_000
+    assert body["assistant_text"].startswith("Mình hiểu yêu cầu là: mua 7,000,000 VND")
+
+
+def test_field_the_model_left_empty_is_asked_not_back_filled_from_rules(tmp_path):
+    api, model, url, created, headers, profile = _app(tmp_path, None)
+    as_of = date.fromisoformat(profile["as_of"])
+    model.answer = _purchase_answer(as_of, amount_vnd=None)
+
+    response = _turn(api, headers, profile, "Mua laptop khoảng 20-25 triệu trả thẳng hôm nay, xem tới tháng sau")
+    assert response.status_code == 200
+    assert "số tiền" in response.json()["assistant_text"]
+    assert _count(url, scenarios, created["session_id"]) == 0
+
+
+def test_model_unavailable_keeps_a_complete_rule_reading(tmp_path):
+    api, model, _, _, headers, profile = _app(tmp_path, LlmUnavailable("network"))
+    response = _turn(
+        api,
+        headers,
+        profile,
+        "Mua xe đạp 5 triệu, à không 7 triệu, trả thẳng ngày 2026-11-28, tính đến ngày 2026-12-28",
+    )
+    assert response.status_code == 200
+    assert len(model.calls) == 1
+    body = response.json()
+    assert body["events"][0]["type"] == "ui.cashflow"
+    # The doubtful rule reading is still served, but its inputs are read back.
+    assert body["assistant_text"].startswith("Mình hiểu yêu cầu là: mua 5,000,000 VND")
 
 
 def test_model_cannot_turn_a_summary_question_into_a_purchase(tmp_path):
