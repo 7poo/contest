@@ -1,6 +1,6 @@
 # Kế hoạch release — Role AI, voice và tool orchestration
 
-**Trạng thái:** WebRTC chép lời theo lượt dùng OpenAI Realtime và chuyển transcript vào `POST /agent/turns`. Backend giữ key, xác thực phiên và giới hạn số lượt mở. Provider chỉ chép lời. Trình duyệt có thể đọc câu trả lời server bằng giọng cục bộ. Lượt kiểm hiện có dùng transport mô phỏng và Chromium fallback. So sánh provider, độ trễ, nhận dạng tiếng Việt và HTTPS trên thiết bị thứ hai còn chờ nghiệm thu. Các bước bên dưới giữ kế hoạch spike đầy đủ. [Cách bật local](../README.md#bật-thử-webrtc-local) · [Hợp đồng WebRTC](api-contract.md#realtime-webrtc)
+**Trạng thái code hiện tại:** `/agent/turns` là deterministic Vietnamese gateway, không gọi LLM để tự chọn function tools. Nó xử lý câu hỏi mức chi an toàn, tổng chi một tháng, mô phỏng mua hàng và workflow planning nhiều lượt. Planning có thể hỏi goal/horizon, so hai phương án, đổi ưu tiên, tạo draft; chỉ click UI mới xác nhận. WebRTC nhận transcript theo lượt rồi chuyển vào cùng `/agent/turns`; backend giữ key. Câu trả lời có thể được đọc bằng giọng cục bộ. Transport mô phỏng và Chromium fallback đã được kiểm; provider thật, độ trễ, tiếng Việt và HTTPS trên thiết bị thứ hai còn chờ nghiệm thu. Các bước bên dưới là kế hoạch cho phần provider delegation/eval còn lại. [Cách bật local](../README.md#bật-thử-webrtc-local) · [Hợp đồng WebRTC](api-contract.md#realtime-webrtc)
 
 **Phụ trách:** AI sở hữu services/api/fintwin/agent/, prompts, provider adapter, tool schema, evals/ và kiểm thử voice. BE sở hữu xác thực, DB, finance engine, Dockerfile.api/Compose; FE sở hữu WebRTC browser, transcript và reducer. Đổi interface phải cập nhật [API contract](api-contract.md) trước khi các role triển khai song song.
 
@@ -15,9 +15,21 @@
 | Tạo plan draft để người dùng xem. | Gọi trực tiếp confirm/restore commit hoặc coi xác nhận bằng lời nói là đủ. |
 | Đưa UI event có schema, snapshot và turn. | Sinh HTML/JS để browser render hoặc gửi event stale. |
 
-Tool release: get_financial_profile, get_financial_summary, simulate_purchase, compare_options, optimize_goals, create_plan_draft. `get_financial_profile` là tool đọc không có tham số, dùng session đã xác thực để lấy profile từ DB (không nhận ID do model chọn); chỉ gọi khi tác vụ cần thông tin hồ sơ. Mọi phép tính tiền cuối vẫn phải qua tool tài chính typed. Các tool map tới route/service trong [API contract](api-contract.md); tuyệt đối không khai báo tool confirm. Backend suy session từ app auth đã xác thực; provider chỉ nhận context cần thiết, không nhận token app.
+**Typed read tools đã có trong backend:**
 
-Lát hiện có trong code chỉ nhận một allowlist intent deterministic cho câu hỏi tổng quan an toàn, mô phỏng mua hàng đủ trường và tạo plan draft qua route hiện có. Chưa có provider, JSON tool catalog tổng quát, context hội thoại nhiều turn, hoặc voice delegation. Không đánh dấu A03/A04 hoàn thành dựa trên lát này.
+| Tool | Tác dụng hiện có |
+| --- | --- |
+| `profile.read` | Đọc số dư, reserve, ngày chốt và goals của session đã xác thực. |
+| `profile.completeness` | Kiểm tra goal/horizon còn thiếu cho task planning. |
+| `profile.preferences` | Đọc reserve floor, ưu tiên goal đã khai báo và hint từ plan receipt đã xác nhận. |
+| `metric.query` | Đọc `total_income`, `net_cashflow`, `actual_expense`, `savings_rate`, `cash_outflow` theo kỳ/source/filter; có grouping được hỗ trợ. |
+| `forecast.monthly_ledger` | Đọc baseline thu/chi/tiền ra tháng với cutoff, nguồn, seed version và backtest provenance. |
+
+Các tool này là registry nội bộ có schema chặt, luôn bind vào bearer session và snapshot hiện hành; đây chưa phải JSON function catalog cho model tự gọi.
+
+**Các nghiệp vụ được text gateway nối hiện nay:** mức chi an toàn/summary; tra tổng chi thực tế theo một tháng; mô phỏng mua trả thẳng, trả góp hoặc trì hoãn; planning nhiều lượt qua profile/metric/forecast/optimizer, tạo draft rồi chờ click UI. API `compare_options`, `optimize_goals` và `create_plan_draft` là service/route typed mà workflow dùng; provider không được quyền gọi confirm. Chia bill và đối soát hiện là các form workspace, không phải tool hội thoại.
+
+Tool catalog dự kiến cho provider delegation gồm `get_financial_profile`, `get_financial_summary`, `simulate_purchase`, `compare_options`, `optimize_goals`, `create_plan_draft`. Đây là mục tiêu kiến trúc, chưa được nối thành function-calling tổng quát. Transcript voice hiện đi qua cùng text gateway; không cấp quyền cho provider realtime tự ghi tài chính.
 
 ## A01 — Khóa bộ case và tiêu chí chọn provider
 

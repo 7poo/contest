@@ -2,6 +2,15 @@
 
 Newest entry on top. See `AGENTS.md` ("Handoff log") for what belongs here. Each entry: what changed, the exact test/lint command you ran and its result, what's left or blocked. <!-- header -->
 
+## 2026-11-30 — Đồng bộ mô tả tool agent
+
+Sửa phần đầu `docs/release-plan-ai.md` đang ghi cũ rằng chưa có planning nhiều lượt. Tài liệu hiện tách rõ 5 typed read tools nội bộ, các intent deterministic `/agent/turns`, tool catalog provider mới chỉ là mục tiêu, và bill/reconciliation là form workspace chứ không phải tool hội thoại.
+
+- `git -c core.safecrlf=false diff --check` → pass.
+- Không chạy test vì lượt này chỉ sửa tài liệu.
+
+Không có code/runtime behavior thay đổi.
+
 ## 2026-11-30 — Chốt L1/L2 demo và roster L5/L6
 
 Đánh dấu L1 tạo dữ liệu giả lập và L2 lưu dữ liệu theo session là hoàn tất trong phạm vi demo; backup/restore và đối soát DWH không còn là gate. Màn splash cho chọn An/standard, Bình/steady_salary, Chi/variable_income hoặc Dũng/tight_budget. Bill split dùng nhóm bạn demo cố định, mặc định chọn profile đang mở làm payer, cho chọn 2–4 thành viên và hiện tên thay cho mã participant. Tên/quan hệ là fixture UI; API và DB vẫn xử lý ID, không gộp hồ sơ giữa session. Đồng bộ README, architecture, mock-data, API contract, codemap và release plans/gates.
