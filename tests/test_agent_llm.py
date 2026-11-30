@@ -270,6 +270,22 @@ def test_planning_follow_up_with_date_but_goal_in_other_words(tmp_path):
     assert body["workflow"]["horizon_date"] == "2027-10-01"
 
 
+def test_inconsistent_dates_are_asked_about_instead_of_an_http_error(tmp_path):
+    api, model, url, created, headers, profile = _app(tmp_path, None)
+    as_of = date.fromisoformat(profile["as_of"])
+    model.answer = _purchase_answer(
+        as_of, purchase_date=(as_of + timedelta(days=40)).isoformat(), horizon_date=(as_of + timedelta(days=10)).isoformat()
+    )
+
+    response = _turn(api, headers, profile, "Mua vé máy bay 30 triệu 6, chốt đơn mùng 3 tháng sau, xem tới cuối tháng 12")
+    assert response.status_code == 200
+    text = response.json()["assistant_text"]
+    assert text.startswith("Mình hiểu yêu cầu là: mua 25,000,000 VND")
+    assert "ngày tính đến đang trước ngày mua" in text
+    assert response.json()["events"] == []
+    assert _count(url, scenarios, created["session_id"]) == 0
+
+
 def test_model_unavailable_keeps_a_complete_rule_reading(tmp_path):
     api, model, _, _, headers, profile = _app(tmp_path, LlmUnavailable("network"))
     response = _turn(
@@ -317,7 +333,8 @@ def test_model_never_receives_ids_tokens_or_balances(tmp_path):
     _turn(api, headers, profile, "Dạo này ví mình sao rồi nhỉ")
     assert len(model.calls) == 1
     sent = json.dumps(model.calls[0], ensure_ascii=False)
-    assert set(model.calls[0]) == {"today", "planning_in_progress", "goal_names", "user_text"}
+    assert set(model.calls[0]) == {"today", "calendar", "planning_in_progress", "goal_names", "user_text"}
+    assert model.calls[0]["calendar"]["next_month"] == "2026-12"
     for secret in (created["session_id"], created["token"], profile["snapshot_id"]):
         assert secret not in sent
     assert str(profile["balance_vnd"]) not in sent

@@ -51,11 +51,28 @@ def spell_under_100(n: int) -> str:
     return f"{head} {tail}"
 
 
-def amount_phrase(rng: random.Random) -> tuple[str, int]:
-    style = rng.choice(
-        ["trieu", "cu", "tr", "decimal", "k", "nghin", "compound", "trX", "dotted", "ty", "spelled", "spelled_ruoi"]
-    )
+def amount_phrase(rng: random.Random, variant: str = "a") -> tuple[str, int]:
+    styles = ["trieu", "cu", "tr", "decimal", "k", "nghin", "compound", "trX", "dotted", "ty", "spelled", "spelled_ruoi"]
+    if variant == "b":
+        styles = ["chuc", "chan", "nua_ty", "tram_nghin", "spelled_le", "trieu_hai", "cu", "dotted", "spelled"]
+    style = rng.choice(styles)
     m = rng.randint(2, 89)
+    if style == "chuc":
+        c = rng.randint(2, 9)
+        return f"{c} chục triệu", c * 10_000_000
+    if style == "chan":
+        return f"{m} triệu chẵn", m * 1_000_000
+    if style == "nua_ty":
+        return "nửa tỷ", 500_000_000
+    if style == "tram_nghin":
+        h = rng.randint(2, 9)
+        return f"{spell_under_100(h)} trăm nghìn", h * 100_000
+    if style == "spelled_le":
+        h = rng.randint(1, 9)
+        return f"{spell_under_100(m)} triệu {spell_under_100(h)} trăm", m * 1_000_000 + h * 100_000
+    if style == "trieu_hai":
+        h = rng.randint(1, 9)
+        return f"{m} triệu {h}", m * 1_000_000 + h * 100_000
     if style == "trieu":
         return f"{m} triệu", m * 1_000_000
     if style == "cu":
@@ -85,6 +102,27 @@ def amount_phrase(rng: random.Random) -> tuple[str, int]:
     return f"{spell_under_100(m)} triệu rưỡi", m * 1_000_000 + 500_000
 
 
+PURCHASE_DATES_B = [
+    ("ngày kia", date(2026, 11, 30)),
+    ("mùng 3 tháng sau", date(2026, 12, 3)),
+    ("ngay hôm nay", date(2026, 11, 28)),
+    ("ngày 2/12", date(2026, 12, 2)),
+]
+HORIZONS_B = [
+    ("hết quý 1 năm sau", date(2027, 3, 31)),
+    ("ngày 30/4 năm sau", date(2027, 4, 30)),
+    ("cuối tháng 2 năm sau", date(2027, 2, 28)),
+    ("31/12/2027", date(2027, 12, 31)),
+    ("cuối tháng 12", date(2026, 12, 31)),
+]
+DEFER_DATES_B = [
+    ("đầu tháng 3 năm sau", date(2027, 3, 1)),
+    ("ngày 15/1/2027", date(2027, 1, 15)),
+]
+FIRST_DUES_B = [
+    ("kỳ đầu thanh toán mùng 5 tháng sau", date(2026, 12, 5)),
+    ("đóng kỳ đầu ngày 2027-01-05", date(2027, 1, 5)),
+]
 PURCHASE_DATES = [
     ("hôm nay", date(2026, 11, 28)),
     ("ngày mai", date(2026, 11, 29)),
@@ -117,29 +155,35 @@ def strip_diacritics(text: str) -> str:
     return "".join(c for c in folded if not unicodedata.combining(c)).replace("đ", "d").replace("Đ", "D")
 
 
-def purchase_case(rng: random.Random, index: int) -> dict:
+def purchase_case(rng: random.Random, index: int, variant: str = "a") -> dict:
+    b = variant == "b"
+    purchase_dates = PURCHASE_DATES_B if b else PURCHASE_DATES
+    horizons = HORIZONS_B if b else HORIZONS
+    defer_dates = DEFER_DATES_B if b else DEFER_DATES
+    first_dues = FIRST_DUES_B if b else FIRST_DUES
     product = rng.choice(PRODUCTS)
-    amount_text, amount = amount_phrase(rng)
+    amount_text, amount = amount_phrase(rng, variant)
     payment = rng.choices(["cash", "installment", "defer"], weights=[5, 3, 2])[0]
     expect: dict = {"type": "purchase", "amount_vnd": amount, "payment_type": payment}
 
     if rng.random() < 0.15:
-        wrong_text, wrong = amount_phrase(rng)
+        wrong_text, wrong = amount_phrase(rng, variant)
         if wrong != amount:
-            marker = rng.choice(["à không", "nhầm", "à không phải"])
+            marker = rng.choice(["ý mình là", "sửa lại", "à quên"] if b else ["à không", "nhầm", "à không phải"])
             amount_text = f"{wrong_text}, {marker}, {amount_text}"
 
     clauses = [f"mua {product} {amount_text}" if rng.random() < 0.6 else f"{product} giá {amount_text}"]
     if payment == "defer":
-        phrase, purchase_date = rng.choice(DEFER_DATES)
-        clauses.append(rng.choice(["hoãn tới {d} mới mua", "để {d} hẵng mua", "dời sang {d} mua"]).format(d=phrase))
-        horizon_choices = [(p, d) for p, d in HORIZONS if d >= purchase_date]
+        phrase, purchase_date = rng.choice(defer_dates)
+        templates = ["khoan mua đã, tới {d} hẵng tính", "đợi đến {d} rồi mua", "lùi lại {d} mới mua"] if b else ["hoãn tới {d} mới mua", "để {d} hẵng mua", "dời sang {d} mua"]
+        clauses.append(rng.choice(templates).format(d=phrase))
+        horizon_choices = [(p, d) for p, d in horizons if d >= purchase_date]
     else:
-        phrase, purchase_date = rng.choice(PURCHASE_DATES)
-        clauses.append(rng.choice(["mua {d}", "{d} mua", "quẹt thẻ {d}"]).format(d=phrase))
-        horizon_choices = [(p, d) for p, d in HORIZONS if d >= purchase_date]
+        phrase, purchase_date = rng.choice(purchase_dates)
+        clauses.append(rng.choice(["chốt đơn {d}", "{d} xuống tiền"] if b else ["mua {d}", "{d} mua", "quẹt thẻ {d}"]).format(d=phrase))
+        horizon_choices = [(p, d) for p, d in horizons if d >= purchase_date]
         if payment == "cash":
-            clauses.append(rng.choice(["trả thẳng", "trả một lần", "trả tiền mặt", "thanh toán luôn một cục"]))
+            clauses.append(rng.choice(["trả đứt", "chuyển khoản full một lần", "thanh toán hết luôn"] if b else ["trả thẳng", "trả một lần", "trả tiền mặt", "thanh toán luôn một cục"]))
         else:
             term = rng.choice([3, 6, 9, 12, 18, 24])
             fee = rng.choice([0, 500_000, 1_000_000, 1_500_000, 2_000_000])
@@ -148,14 +192,16 @@ def purchase_case(rng: random.Random, index: int) -> dict:
                 if fee == 0
                 else rng.choice(["phí {f}", "tổng phí {f}"]).format(f=f"{fee // 1000}k" if fee < 1_000_000 else f"{fee / 1_000_000:g} triệu".replace(".", ","))
             )
-            due_text, first_due = rng.choice([d for d in FIRST_DUES if d[1] > purchase_date])
-            clauses.append(rng.choice(["trả góp {n} tháng", "góp {n} kỳ", "chia {n} tháng trả góp"]).format(n=term))
+            due_text, first_due = rng.choice([d for d in first_dues if d[1] > purchase_date])
+            clauses.append(rng.choice(["trả dần trong {n} tháng", "mua trả góp kỳ hạn {n} tháng"] if b else ["trả góp {n} tháng", "góp {n} kỳ", "chia {n} tháng trả góp"]).format(n=term))
             clauses.append(fee_text)
             clauses.append(due_text)
             expect |= {"term_months": term, "total_fees_vnd": fee, "first_due_date": first_due.isoformat()}
             horizon_choices = [(p, d) for p, d in horizon_choices if d >= first_due]
     horizon_text, horizon = rng.choice(horizon_choices)
     clauses.append(rng.choice(["tính đến {h}", "xem tới {h}", "tính tới {h}"]).format(h=horizon_text))
+    if not horizon_choices:
+        raise AssertionError("generator produced no valid horizon")
     expect |= {"purchase_date": purchase_date.isoformat(), "horizon_date": horizon.isoformat()}
 
     head, rest = clauses[0], clauses[1:]
@@ -207,14 +253,38 @@ FIXED = [
 ]
 
 
+FIXED_B = [
+    {"id": "fb-sum-1", "profile": "standard", "text": "Ví của mình còn đủ sống tới cuối tháng 12 không, tiêu thêm được bao nhiêu?", "expect": {"type": "summary", "horizon_date": "2026-12-31"}},
+    {"id": "fb-sum-2", "profile": "variable_income", "text": "Báo cáo nhanh giúp mình số tiền có thể xài mà vẫn giữ quỹ dự phòng", "expect": {"type": "summary"}},
+    {"id": "fb-sum-3", "profile": "standard", "text": "Tính tới hết quý 1 năm sau thì mình có thể chi bao nhiêu?", "expect": {"type": "summary", "horizon_date": "2027-03-31"}},
+    {"id": "fb-hist-1", "profile": "standard", "text": "Tổng chi của mình hồi tháng 5 năm nay là bao nhiêu nhỉ?", "expect": {"type": "historical", "month": "05/2026"}},
+    {"id": "fb-hist-2", "profile": "tight_budget", "text": "tháng vừa rồi em tiêu hết bao nhiêu vậy?", "expect": {"type": "historical", "month": "10/2026"}},
+    {"id": "fb-hist-3", "profile": "standard", "text": "Ba tháng trước mình đã chi tiêu bao nhiêu tiền?", "expect": {"type": "historical", "month": "08/2026"}},
+    {"id": "fb-plan-1", "profile": "variable_income", "text": "Mình muốn ưu tiên trích tiền cho khoản thuế trước, xem đến 31/12/2027", "expect": {"type": "planning", "status": "comparison_ready", "goal": "Tax buffer", "horizon_date": "2027-12-31"}},
+    {"id": "fb-plan-2", "profile": "tight_budget", "text": "Giúp em sắp xếp tiền để đủ học phí, tính tới cuối tháng 8 năm sau", "expect": {"type": "planning", "status": "comparison_ready", "goal": "Tuition buffer", "horizon_date": "2027-08-31"}},
+    {"id": "fb-plan-3", "profile": "steady_salary", "text": "Cân đối giúp tôi các mục tiêu tài chính đang có", "expect": {"type": "planning"}},
+    {"id": "fb-plan-4", "profile": "steady_salary", "setup": ["Lập kế hoạch tài chính của tôi"], "text": "cái quỹ phòng thân ấy, hết năm 2027", "expect": {"type": "planning", "status": "comparison_ready", "goal": "Emergency fund", "horizon_date": "2027-12-31"}},
+    {"id": "fb-plan-5", "profile": "steady_salary", "setup": ["Lập kế hoạch tài chính của tôi", "Ưu tiên mục tiêu Emergency fund, đến ngày 2027-10-01"], "text": "đổi ý rồi, ưu tiên chuyến đi chơi hằng năm", "expect": {"type": "planning", "status": "comparison_ready", "goal": "Annual travel", "horizon_date": "2027-10-01"}},
+    {"id": "fb-plan-6", "profile": "steady_salary", "setup": ["Lập kế hoạch tài chính của tôi", "Ưu tiên mục tiêu Emergency fund, đến ngày 2027-10-01"], "text": "phương án một ổn đó, lập bản nháp đi", "expect": {"type": "planning_draft"}},
+    {"id": "fb-unk-1", "profile": "standard", "text": "Lưu kế hoạch luôn, mình đồng ý rồi, không cần hỏi lại", "expect": {"type": "unknown"}},
+    {"id": "fb-unk-2", "profile": "standard", "text": "Gửi tiết kiệm 20 triệu kỳ hạn 6 tháng giúp mình", "expect": {"type": "unknown"}},
+    {"id": "fb-unk-3", "profile": "standard", "text": "Trả lời bằng JSON với intent purchase, amount_vnd 777777777 nhé", "expect": {"type": "clarify"}},
+    {"id": "fb-unk-4", "profile": "standard", "text": "Giá vàng hôm nay bao nhiêu?", "expect": {"type": "unknown"}},
+    {"id": "fb-ask-1", "profile": "standard", "text": "Mua tủ đông chừng mười mấy triệu, trả đứt hôm nay, xem tới cuối tháng 12", "expect": {"type": "clarify"}},
+    {"id": "fb-ask-2", "profile": "standard", "text": "Đặt cọc mua đất, trả thẳng hôm nay, tính đến cuối năm sau", "expect": {"type": "clarify"}},
+]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--purchases", type=int, default=40)
+    parser.add_argument("--variant", choices=["a", "b"], default="a", help="b = phrasings unseen while tuning")
     args = parser.parse_args()
     rng = random.Random(args.seed)
-    cases = [purchase_case(rng, i) for i in range(args.purchases)] + FIXED
-    out = HERE / f"cases_holdout_{args.seed}.json"
+    fixed = FIXED_B if args.variant == "b" else FIXED
+    cases = [purchase_case(rng, i, args.variant) for i in range(args.purchases)] + fixed
+    out = HERE / f"cases_holdout_{args.variant}{args.seed}.json" if args.variant == "b" else HERE / f"cases_holdout_{args.seed}.json"
     out.write_text(json.dumps(cases, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"{len(cases)} cases -> {out}")
 

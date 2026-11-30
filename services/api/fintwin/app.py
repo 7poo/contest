@@ -37,7 +37,7 @@ from uuid import uuid4
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from sqlalchemy import Engine, and_, create_engine, select
 from sqlalchemy.engine import Connection, Row
 
@@ -1400,6 +1400,34 @@ def create_app(
             "minimum_balance_vnd": result["minimum_balance_vnd"],
             "series": result["series"],
         }
+
+    _INVALID_PURCHASE_REASONS = {
+        "horizon precedes purchase": "ngày tính đến đang trước ngày mua",
+        "horizon precedes snapshot": "ngày tính đến đang trước ngày hồ sơ",
+        "invalid amount or purchase date": "số tiền hoặc ngày mua chưa hợp lệ (ngày mua cần từ ngày hồ sơ trở đi)",
+        "first_due_date must be on or after purchase": "kỳ trả góp đầu tiên đang trước ngày mua",
+        "term_months must be 1..60": "số tháng trả góp cần từ 1 đến 60",
+        "installment fees must be known and nonnegative": "phí trả góp chưa hợp lệ",
+    }
+
+    def _simulate_for_turn(
+        purchase_data: dict[str, Any], session: Row
+    ) -> tuple[dict[str, Any] | None, str | None]:
+        """Run the purchase simulation for a chat turn.
+
+        Inputs that fail the route's own validation become a spoken reason the
+        gateway asks about, instead of surfacing as an HTTP 422 to the chat.
+        """
+        try:
+            request = PurchaseRequest(**purchase_data)
+        except ValidationError:
+            return None, "số tiền hoặc các ngày nằm ngoài phạm vi cho phép"
+        try:
+            return simulate(request, session), None
+        except HTTPException as exc:
+            if exc.status_code != 422:
+                raise
+            return None, _INVALID_PURCHASE_REASONS.get(str(exc.detail), "dữ kiện mua hàng chưa nhất quán")
 
     @app.post("/tools/simulate-purchase")
     def simulate(request: PurchaseRequest, session: Annotated[Row, Depends(current_session)]):
@@ -3289,82 +3317,89 @@ def create_app(
                         total_fees_vnd=purchase.total_fees_vnd,
                         first_due_date=purchase.first_due_date,
                     )
-                scenario = simulate(PurchaseRequest(**purchase_data), session)
-                if scenario["snapshot_id"] != profile["snapshot_id"]:
-                    raise HTTPException(
-                        status_code=409,
-                        detail="snapshot changed before simulation; retry with current profile",
+                scenario, invalid_reason = _simulate_for_turn(purchase_data, session)
+                if scenario is None:
+                    assistant_text = (
+                        _understood_purchase_text(purchase)
+                        + f"Mình chưa mô phỏng được vì dữ kiện chưa hợp lệ: {invalid_reason}. "
+                        "Bạn kiểm tra lại số tiền và các ngày giúp mình. Tôi chưa tạo scenario hoặc bản nháp."
                     )
-                result = scenario["result"]
-                cashflow_event = UiEvent(
-                    schema_version=1,
-                    session_id=session.id,
-                    turn_id=turn_id,
-                    tool_call_id=str(uuid4()),
-                    snapshot_id=profile["snapshot_id"],
-                    type="ui.cashflow",
-                    payload={
-                        "source": "simulate_purchase",
-                        "snapshot_id": scenario["snapshot_id"],
-                        "reserve_vnd": profile["reserve_vnd"],
-                        "series": result["series"],
-                        "scenario": {
-                            "payment_type": result["payment_type"],
-                            "amount_vnd": result["amount_vnd"],
-                            "total_cost_vnd": result["total_cost_vnd"],
-                            "fees_vnd": result["fees_vnd"],
-                            "minimum_balance_vnd": result["minimum_balance_vnd"],
-                            "reserve_shortfall_vnd": result["reserve_shortfall_vnd"],
-                        },
-                    },
-                )
-                if not accept_event(
-                    cashflow_event,
-                    session_id=session.id,
-                    active_turn=turn_id,
-                    snapshot_id=profile["snapshot_id"],
-                ):
-                    raise HTTPException(status_code=409, detail="generated UI event is stale")
-                if intent.create_draft:
-                    draft_result = create_plan_draft(
-                        PlanDraftRequest(
-                            scenario_id=scenario["scenario_id"],
-                            base_snapshot_id=profile["snapshot_id"],
-                            base_version=profile["version"],
-                        ),
-                        session,
-                    )
-                    event = UiEvent(
+                else:
+                    if scenario["snapshot_id"] != profile["snapshot_id"]:
+                        raise HTTPException(
+                            status_code=409,
+                            detail="snapshot changed before simulation; retry with current profile",
+                        )
+                    result = scenario["result"]
+                    cashflow_event = UiEvent(
                         schema_version=1,
                         session_id=session.id,
                         turn_id=turn_id,
                         tool_call_id=str(uuid4()),
                         snapshot_id=profile["snapshot_id"],
-                        type="ui.draft",
-                        payload=draft_result,
+                        type="ui.cashflow",
+                        payload={
+                            "source": "simulate_purchase",
+                            "snapshot_id": scenario["snapshot_id"],
+                            "reserve_vnd": profile["reserve_vnd"],
+                            "series": result["series"],
+                            "scenario": {
+                                "payment_type": result["payment_type"],
+                                "amount_vnd": result["amount_vnd"],
+                                "total_cost_vnd": result["total_cost_vnd"],
+                                "fees_vnd": result["fees_vnd"],
+                                "minimum_balance_vnd": result["minimum_balance_vnd"],
+                                "reserve_shortfall_vnd": result["reserve_shortfall_vnd"],
+                            },
+                        },
                     )
                     if not accept_event(
-                        event,
+                        cashflow_event,
                         session_id=session.id,
                         active_turn=turn_id,
                         snapshot_id=profile["snapshot_id"],
                     ):
                         raise HTTPException(status_code=409, detail="generated UI event is stale")
-                    events.extend((asdict(cashflow_event), asdict(event)))
-                    assistant_text = (
-                        "Đã chuẩn bị bản nháp để bạn xem lại và xác nhận trên màn hình. "
-                        "Chưa có gì được lưu thành kế hoạch."
-                    )
-                else:
-                    events.append(asdict(cashflow_event))
-                    assistant_text = (
-                        f"Theo mô phỏng từ hồ sơ hiện tại, tổng chi phí là "
-                        f"{result['total_cost_vnd']:,} VND; số dư thấp nhất là "
-                        f"{result['minimum_balance_vnd']:,} VND và phần thiếu so với "
-                        f"quỹ dự trữ là {result['reserve_shortfall_vnd']:,} VND."
-                    )
-                if echo_purchase_inputs:
-                    assistant_text = _understood_purchase_text(purchase) + assistant_text
+                    if intent.create_draft:
+                        draft_result = create_plan_draft(
+                            PlanDraftRequest(
+                                scenario_id=scenario["scenario_id"],
+                                base_snapshot_id=profile["snapshot_id"],
+                                base_version=profile["version"],
+                            ),
+                            session,
+                        )
+                        event = UiEvent(
+                            schema_version=1,
+                            session_id=session.id,
+                            turn_id=turn_id,
+                            tool_call_id=str(uuid4()),
+                            snapshot_id=profile["snapshot_id"],
+                            type="ui.draft",
+                            payload=draft_result,
+                        )
+                        if not accept_event(
+                            event,
+                            session_id=session.id,
+                            active_turn=turn_id,
+                            snapshot_id=profile["snapshot_id"],
+                        ):
+                            raise HTTPException(status_code=409, detail="generated UI event is stale")
+                        events.extend((asdict(cashflow_event), asdict(event)))
+                        assistant_text = (
+                            "Đã chuẩn bị bản nháp để bạn xem lại và xác nhận trên màn hình. "
+                            "Chưa có gì được lưu thành kế hoạch."
+                        )
+                    else:
+                        events.append(asdict(cashflow_event))
+                        assistant_text = (
+                            f"Theo mô phỏng từ hồ sơ hiện tại, tổng chi phí là "
+                            f"{result['total_cost_vnd']:,} VND; số dư thấp nhất là "
+                            f"{result['minimum_balance_vnd']:,} VND và phần thiếu so với "
+                            f"quỹ dự trữ là {result['reserve_shortfall_vnd']:,} VND."
+                        )
+                    if echo_purchase_inputs:
+                        assistant_text = _understood_purchase_text(purchase) + assistant_text
         else:
             assistant_text = (
                 "Tôi chưa nhận diện được yêu cầu. Bạn có thể hỏi số tiền an toàn để chi "
