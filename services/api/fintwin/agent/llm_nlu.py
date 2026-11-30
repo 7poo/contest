@@ -344,10 +344,6 @@ def _calendar(as_of: date) -> dict[str, str]:
     }
 
 
-_DIGIT_UNIT = re.compile(r"\d\s*(?:trieu|tr|cu|k|nghin|ngan|ty|ti|dong|d|vnd)(?![a-z])")
-_UNIT_WORD = re.compile(r"(?<![a-z])(?:trieu|nghin|ngan|ty|vnd)(?![a-z])")
-
-
 def _amount(understanding: LlmUnderstanding) -> int | None:
     return understanding.purchase.amount_vnd if understanding.purchase is not None else None
 
@@ -360,24 +356,60 @@ def _without_amount(understanding: LlmUnderstanding) -> LlmUnderstanding:
 
 
 def _drop_unsupported_amount(understanding: LlmUnderstanding, text: str) -> LlmUnderstanding:
-    """Backstop for the 'no unit, no amount' rule.
+    """Keep the model's amount only when the user's text supports it.
 
-    If the user's text carries no money unit at all ("mua xe 300"), any amount
-    the model produced was guessed; drop it so the gateway asks instead.
-    Spoken amounts ("năm mươi chín triệu") keep their unit word and pass.
+    Supported means either a digit-based money mention in the text parses to
+    exactly that amount, or the text is accented and states an amount in
+    words with a unit ("năm mươi chín triệu", "nửa tỷ"), which is unambiguous.
+    Anything else was guessed: no unit ("mua xe 300"), or spelled numbers
+    typed without diacritics ("sau muoi sau trieu": 66 or 16? "tam": 3 or 8),
+    which evals showed the model silently misreading. Then the gateway asks.
     """
-    purchase = understanding.purchase
-    if purchase is None or purchase.amount_vnd is None:
+    amount = _amount(understanding)
+    if amount is None:
         return understanding
     folded = fold_text(text)
-    if _DIGIT_UNIT.search(folded):
+    if amount in _digit_amounts(folded):
         return understanding
-    # Amount given only in words. With diacritics it is unambiguous; typed
-    # without them it is not ("tam" is 8 or 3, "nam" is 5 or a noun), and an
-    # eval showed the model silently picking the wrong reading. Ask instead.
-    if _UNIT_WORD.search(folded) and _NON_ASCII.search(text):
+    if _NON_ASCII.search(text) and _SPELLED_AMOUNT.search(folded):
         return understanding
     return _without_amount(understanding)
 
 
 _NON_ASCII = re.compile(r"[^\x00-\x7f]")
+_NUMBER_WORDS = r"(?:mot|hai|ba|bon|tu|nam|lam|sau|bay|tam|chin|muoi|muoi|mot|tram|chuc|ruoi|nua|le|linh)"
+_SPELLED_AMOUNT = re.compile(rf"(?<![a-z]){_NUMBER_WORDS}\s+(?:trieu|ty|ti|nghin|ngan)(?![a-z])")
+_UNIT_SCALE = {
+    "trieu": 1_000_000, "tr": 1_000_000, "cu": 1_000_000,
+    "ty": 1_000_000_000, "ti": 1_000_000_000,
+    "k": 1_000, "nghin": 1_000, "ngan": 1_000,
+    "dong": 1, "d": 1, "vnd": 1,
+}
+_DIGIT_MENTION = re.compile(
+    r"(?P<number>\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(?P<chuc>chuc\s*)?"
+    r"(?P<unit>trieu|tr|cu|ty|ti|k|nghin|ngan|dong|vnd|d)(?![a-z])"
+    r"(?:\s*(?P<tail>\d{1,3})(?!\d)(?![.,]\d))?"
+)
+
+
+def _digit_amounts(folded: str) -> set[int]:
+    """Every VND value a digit-based money mention in the text can denote.
+
+    Generous on purpose (a trailing number after "triệu"/"tỷ" is read both as
+    part of the amount and not), because it only decides whether the model's
+    amount is supported, never what the amount is.
+    """
+    values: set[int] = set()
+    for match in _DIGIT_MENTION.finditer(folded):
+        raw, unit, tail = match.group("number"), match.group("unit"), match.group("tail")
+        if re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", raw):
+            number = float(re.sub(r"[.,]", "", raw))
+        else:
+            number = float(raw.replace(",", "."))
+        scale = _UNIT_SCALE[unit] * (10 if match.group("chuc") else 1)
+        base = round(number * scale)
+        values.add(base)
+        if tail and unit in ("trieu", "tr", "cu", "ty", "ti"):
+            step = scale // 10 ** len(tail)
+            values.add(base + int(tail) * step)
+    return values

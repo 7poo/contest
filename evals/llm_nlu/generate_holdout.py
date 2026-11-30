@@ -17,13 +17,11 @@ from __future__ import annotations
 import argparse
 import json
 import random
-import re
 import unicodedata
 from datetime import date
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-DIGIT_UNIT = re.compile(r"\d\s*(?:trieu|tr|cu|k|nghin|ngan|ty|ti|dong|d|vnd)(?![a-z])")
 AS_OF = date(2026, 11, 28)
 
 PRODUCTS = [
@@ -165,6 +163,7 @@ def purchase_case(rng: random.Random, index: int, variant: str = "a") -> dict:
     first_dues = FIRST_DUES_B if b else FIRST_DUES
     product = rng.choice(PRODUCTS)
     amount_text, amount = amount_phrase(rng, variant)
+    amount_is_spelled = not any(ch.isdigit() for ch in amount_text)
     payment = rng.choices(["cash", "installment", "defer"], weights=[5, 3, 2])[0]
     expect: dict = {"type": "purchase", "amount_vnd": amount, "payment_type": payment}
 
@@ -228,9 +227,9 @@ def purchase_case(rng: random.Random, index: int, variant: str = "a") -> dict:
     text = text[0].upper() + text[1:]
     if rng.random() < 0.15:
         text = strip_diacritics(text)
-    if expect["type"] in ("purchase", "draft") and text.isascii() and not DIGIT_UNIT.search(text.lower()):
-        # Spelled-out amount typed without diacritics is ambiguous ("tam" = 3 or 8):
-        # the assistant must ask for the amount (server rule in llm_nlu).
+    if expect["type"] in ("purchase", "draft") and text.isascii() and amount_is_spelled:
+        # Spelled-out amount typed without diacritics is ambiguous ("tam" = 3 or 8,
+        # "sau" = 6 or "after"): the assistant must ask (server rule in llm_nlu).
         expect = {"type": "clarify", "must_mention": ["số tiền"]}
     return {"id": f"gen-{index:03d}", "profile": "standard", "text": text, "expect": expect}
 
@@ -286,11 +285,23 @@ def main() -> None:
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--purchases", type=int, default=40)
     parser.add_argument("--variant", choices=["a", "b"], default="a", help="b = phrasings unseen while tuning")
+    parser.add_argument("--out", help="output file name inside evals/llm_nlu")
+    parser.add_argument("--id-prefix", default="")
+    parser.add_argument("--generated-only", action="store_true", help="omit the fixed hand-written list")
+    parser.add_argument("--append", action="store_true", help="append to --out instead of replacing it")
     args = parser.parse_args()
     rng = random.Random(args.seed)
+    parser_args = args
     fixed = FIXED_B if args.variant == "b" else FIXED
-    cases = [purchase_case(rng, i, args.variant) for i in range(args.purchases)] + fixed
-    out = HERE / f"cases_holdout_{args.variant}{args.seed}.json" if args.variant == "b" else HERE / f"cases_holdout_{args.seed}.json"
+    cases = [purchase_case(rng, i, args.variant) for i in range(args.purchases)]
+    if args.id_prefix:
+        cases = [case | {"id": args.id_prefix + case["id"]} for case in cases]
+    if not parser_args.generated_only:
+        cases += fixed
+    default = f"cases_holdout_{args.variant}{args.seed}.json" if args.variant == "b" else f"cases_holdout_{args.seed}.json"
+    out = HERE / (args.out or default)
+    if args.append and out.exists():
+        cases = json.loads(out.read_text(encoding="utf-8")) + cases
     out.write_text(json.dumps(cases, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"{len(cases)} cases -> {out}")
 

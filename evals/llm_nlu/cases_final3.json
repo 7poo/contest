@@ -74,14 +74,10 @@
   "profile": "standard",
   "text": "E dong ho gia hai muoi tam trieu chin tram, tong phi 500k, ngay hom nay xuong tien, tra dan trong 9 thang, ky dau thanh toan mung 5 thang sau, xem toi cuoi thang 12 thi sao?",
   "expect": {
-   "type": "purchase",
-   "amount_vnd": 28900000,
-   "payment_type": "installment",
-   "term_months": 9,
-   "total_fees_vnd": 500000,
-   "first_due_date": "2026-12-05",
-   "purchase_date": "2026-11-28",
-   "horizon_date": "2026-12-31"
+   "type": "clarify",
+   "must_mention": [
+    "số tiền"
+   ]
   }
  },
  {
@@ -516,10 +512,11 @@
   "profile": "standard",
   "text": "E mua loa bluetooth 9 chuc trieu, ngay 2/12 xuong tien, tinh toi cuoi thang 2 nam sau, tra dut nha",
   "expect": {
-   "type": "clarify",
-   "must_mention": [
-    "số tiền"
-   ]
+   "type": "purchase",
+   "amount_vnd": 90000000,
+   "payment_type": "cash",
+   "purchase_date": "2026-12-02",
+   "horizon_date": "2027-02-28"
   }
  },
  {

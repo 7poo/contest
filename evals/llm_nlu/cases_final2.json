@@ -413,10 +413,11 @@
   "profile": "standard",
   "text": "Neu mua noi chien khong dau 4 chuc trieu, thanh toan het luon, tinh den cuoi thang 12, mung 3 thang sau xuong tien thi sao?",
   "expect": {
-   "type": "clarify",
-   "must_mention": [
-    "số tiền"
-   ]
+   "type": "purchase",
+   "amount_vnd": 40000000,
+   "payment_type": "cash",
+   "purchase_date": "2026-12-03",
+   "horizon_date": "2026-12-31"
   }
  },
  {
@@ -527,10 +528,11 @@
   "profile": "standard",
   "text": "Lam giup cai nhap: may giat gia 3 chuc trieu, tinh toi cuoi thang 12, thanh toan het luon, ngay hom nay xuong tien",
   "expect": {
-   "type": "clarify",
-   "must_mention": [
-    "số tiền"
-   ]
+   "type": "draft",
+   "amount_vnd": 30000000,
+   "payment_type": "cash",
+   "purchase_date": "2026-11-28",
+   "horizon_date": "2026-12-31"
   }
  },
  {

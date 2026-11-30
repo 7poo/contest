@@ -4,14 +4,10 @@
   "profile": "standard",
   "text": "Dong ho gia hai tram nghin, phi 1,5 trieu, mua tra gop ky han 12 thang, chot don ngay kia, dong ky dau ngay 2027-01-05, tinh toi cuoi thang 2 nam sau nha",
   "expect": {
-   "type": "purchase",
-   "amount_vnd": 200000,
-   "payment_type": "installment",
-   "term_months": 12,
-   "total_fees_vnd": 1500000,
-   "first_due_date": "2027-01-05",
-   "purchase_date": "2026-11-30",
-   "horizon_date": "2027-02-28"
+   "type": "clarify",
+   "must_mention": [
+    "số tiền"
+   ]
   }
  },
  {

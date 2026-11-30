@@ -205,26 +205,26 @@ def test_simple_complete_rule_purchase_never_calls_the_model(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "text",
+    ("text", "amount"),
     [
-        "Mua xe đạp 5 triệu, à không 7 triệu, trả thẳng ngày 2026-11-28, tính đến ngày 2026-12-28",
-        "Mua tivi 18tr500 trả thẳng ngày 2026-11-28, tính đến ngày 2026-12-28",
-        "Mua tai nghe 8 triệu 500k trả thẳng ngày 2026-11-28, tính đến ngày 2026-12-28",
+        ("Mua xe đạp 5 triệu, à không 7 triệu, trả thẳng ngày 2026-11-28, tính đến ngày 2026-12-28", 7_000_000),
+        ("Mua tivi 18tr500 trả thẳng ngày 2026-11-28, tính đến ngày 2026-12-28", 18_500_000),
+        ("Mua tai nghe 8 triệu 500k trả thẳng ngày 2026-11-28, tính đến ngày 2026-12-28", 8_500_000),
     ],
     ids=["self-correction", "compound-tr", "two-mentions"],
 )
-def test_doubtful_rule_purchase_is_read_by_the_model_and_echoed(tmp_path, text):
+def test_doubtful_rule_purchase_is_read_by_the_model_and_echoed(tmp_path, text, amount):
     api, model, _, _, headers, profile = _app(tmp_path, None)
     as_of = date.fromisoformat(profile["as_of"])
-    model.answer = _purchase_answer(as_of, amount_vnd=7_000_000)
+    model.answer = _purchase_answer(as_of, amount_vnd=amount)
 
     response = _turn(api, headers, profile, text)
     assert response.status_code == 200
     body = response.json()
     # A self-correction is read twice; the two (identical) readings agree.
     assert len(model.calls) == (2 if "à không" in text else 1)
-    assert body["events"][0]["payload"]["scenario"]["amount_vnd"] == 7_000_000
-    assert body["assistant_text"].startswith("Mình hiểu yêu cầu là: mua 7,000,000 VND")
+    assert body["events"][0]["payload"]["scenario"]["amount_vnd"] == amount
+    assert body["assistant_text"].startswith(f"Mình hiểu yêu cầu là: mua {amount:,} VND")
 
 
 def test_field_the_model_left_empty_is_asked_not_back_filled_from_rules(tmp_path):
@@ -308,6 +308,37 @@ def test_spelled_amount_typed_without_diacritics_is_asked(tmp_path):
     assert _count(url, scenarios, created["session_id"]) == 0
 
 
+def test_unaccented_spelled_amount_is_asked_even_when_a_fee_has_digits(tmp_path):
+    api, model, url, created, headers, profile = _app(tmp_path, None)
+    as_of = date.fromisoformat(profile["as_of"])
+    model.answer = _purchase_answer(
+        as_of,
+        amount_vnd=16_000_000,
+        payment_type="installment",
+        term_months=9,
+        total_fees_vnd=1_000_000,
+        first_due_date="2026-12-28",
+    )
+
+    response = _turn(
+        api, headers, profile,
+        "mua dong ho sau muoi sau trieu tra gop 9 thang phi 1 trieu ky dau 2026-12-28 hom nay xem toi cuoi thang sau",
+    )
+    assert response.status_code == 200
+    assert "số tiền" in response.json()["assistant_text"]
+    assert _count(url, scenarios, created["session_id"]) == 0
+
+
+def test_model_amount_must_match_a_digit_mention(tmp_path):
+    api, model, _, _, headers, profile = _app(tmp_path, None)
+    as_of = date.fromisoformat(profile["as_of"])
+    model.answer = _purchase_answer(as_of, amount_vnd=18_500_000)
+
+    response = _turn(api, headers, profile, "Mua tivi 18tr5, trả thẳng hôm nay, à mà xem tới cuối tháng sau")
+    assert response.status_code == 200
+    assert response.json()["events"][0]["payload"]["scenario"]["amount_vnd"] == 18_500_000
+
+
 def test_planning_follow_up_with_date_but_goal_in_other_words(tmp_path):
     api, model, _, _, headers, profile = _app(tmp_path, None, profile_id="steady_salary")
     started = _turn(api, headers, profile, "Lập kế hoạch tài chính của tôi").json()
@@ -324,13 +355,16 @@ def test_inconsistent_dates_are_asked_about_instead_of_an_http_error(tmp_path):
     api, model, url, created, headers, profile = _app(tmp_path, None)
     as_of = date.fromisoformat(profile["as_of"])
     model.answer = _purchase_answer(
-        as_of, purchase_date=(as_of + timedelta(days=40)).isoformat(), horizon_date=(as_of + timedelta(days=10)).isoformat()
+        as_of,
+        amount_vnd=30_600_000,
+        purchase_date=(as_of + timedelta(days=40)).isoformat(),
+        horizon_date=(as_of + timedelta(days=10)).isoformat(),
     )
 
     response = _turn(api, headers, profile, "Mua vé máy bay 30 triệu 6, chốt đơn mùng 3 tháng sau, xem tới cuối tháng 12")
     assert response.status_code == 200
     text = response.json()["assistant_text"]
-    assert text.startswith("Mình hiểu yêu cầu là: mua 25,000,000 VND")
+    assert text.startswith("Mình hiểu yêu cầu là: mua 30,600,000 VND")
     assert "ngày tính đến đang trước ngày mua" in text
     assert response.json()["events"] == []
     assert _count(url, scenarios, created["session_id"]) == 0
