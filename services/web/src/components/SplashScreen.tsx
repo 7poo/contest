@@ -1,5 +1,6 @@
 import Mascot from "./Mascot";
 import { useState } from "react";
+import { DEMO_PEOPLE, DEMO_RELATIONSHIP_GROUP, type DemoProfileId } from "../demo/people";
 
 interface SplashScreenProps {
   /** No bearer stored yet; the user must tap to start (no auto-session). */
@@ -7,8 +8,8 @@ interface SplashScreenProps {
   /** True while a real POST /demo/session or GET /profile request is in flight. */
   connecting: boolean;
   error: string;
-  onStart: () => void;
-  onStartExpanded: () => void;
+  onStart: (profileId: DemoProfileId) => void;
+  onStartExpanded: (profileId: DemoProfileId) => void;
   onRetry: () => void;
 }
 
@@ -27,6 +28,7 @@ export default function SplashScreen({
   onRetry,
 }: SplashScreenProps) {
   const [requestedLedgerVariant, setRequestedLedgerVariant] = useState<"classic" | "expanded">("classic");
+  const [selectedProfileId, setSelectedProfileId] = useState<DemoProfileId>("standard");
 
   return (
     <section className="splash" role="status" aria-live="polite">
@@ -41,8 +43,8 @@ export default function SplashScreen({
             type="button"
             onClick={() => {
               if (hasSession) onRetry();
-              else if (requestedLedgerVariant === "expanded") onStartExpanded();
-              else onStart();
+              else if (requestedLedgerVariant === "expanded") onStartExpanded(selectedProfileId);
+              else onStart(selectedProfileId);
             }}
           >
             Thử lại
@@ -52,11 +54,29 @@ export default function SplashScreen({
       {!connecting && !error && !hasSession && (
         <>
           <p>Cùng xem dòng tiền và cân nhắc các lựa chọn tài chính của bạn.</p>
+          <label className="splash-profile-field">
+            Nhân vật demo
+            <select
+              aria-label="Nhân vật demo"
+              value={selectedProfileId}
+              onChange={(event) => setSelectedProfileId(event.target.value as DemoProfileId)}
+            >
+              {DEMO_PEOPLE.map((person) => (
+                <option key={person.profileId} value={person.profileId}>
+                  {person.name} · {person.profileLabel}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="splash-status">
+            {DEMO_RELATIONSHIP_GROUP.label}: An, Bình, Chi và Dũng là bạn trong cùng nhóm demo.
+            Mỗi phiên chỉ dùng hồ sơ của nhân vật đang chọn.
+          </p>
           <button
             type="button"
             onClick={() => {
               setRequestedLedgerVariant("classic");
-              onStart();
+              onStart(selectedProfileId);
             }}
           >
             Tạo phiên demo
@@ -66,7 +86,7 @@ export default function SplashScreen({
             className="button-secondary"
             onClick={() => {
               setRequestedLedgerVariant("expanded");
-              onStartExpanded();
+              onStartExpanded(selectedProfileId);
             }}
           >
             Bắt đầu demo chia hóa đơn

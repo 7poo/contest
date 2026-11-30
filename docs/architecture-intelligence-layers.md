@@ -4,11 +4,12 @@ FinTwin Live hướng tới workspace tài chính đa phương thức. MVP của
 
 | Tầng | Phần MVP hiện có | Phần thiết kế mở rộng bên dưới |
 | --- | --- | --- |
-| L1 | Seed theo phiên, validate input bill và các dòng thu/chi lịch sử dùng trong đối soát | Vision/OCR và import |
-| L2–L3 | Bảng nghiệp vụ, ledger seed, dữ liệu đối soát đã xác nhận, DWH seed và năm metric typed | Fact tổng hợp và thêm các chiều/metric |
+| L1 · **Hoàn tất MVP** | Backend tạo bốn bộ dữ liệu tài chính giả lập, xác định và gắn với phiên | Vision/OCR và import là ngoài phạm vi; không cần thêm ingest để chốt L1 |
+| L2 · **Hoàn tất MVP** | Schema, snapshot, ledger, lưu trạng thái demo theo phiên và migration hiện có | Backup/restore và kiểm đối soát DWH không phải điều kiện hoàn thành demo |
+| L3 | Năm metric typed, thu/chi theo tháng; seed và dữ liệu L6 đã xác nhận có nguồn riêng | Fact tổng hợp và thêm các chiều/metric |
 | L4 | Trung vị ba tháng và backtest; theo dõi chi tiêu cá nhân và dùng tổng tiền thực ra để stress | Phân loại, phát hiện bất thường và cache |
-| L5 | Hồ sơ theo snapshot, kiểm dữ kiện cho planning và ưu tiên theo goal/receipt | Hồ sơ tổng hợp dài hạn, học thói quen |
-| L6 | Mô phỏng, phân bổ goal, chia bill và đối soát có preview/confirm/receipt trên workspace | Tối ưu cắt chi theo danh mục, đối soát qua hội thoại, bill chia sẻ |
+| L5 | Bốn hồ sơ người giả lập có dữ liệu riêng; chọn nhân vật khi tạo phiên; planning đọc snapshot, goal, reserve và ưu tiên/receipt | Học thói quen dài hạn và hồ sơ bền vững là ngoài phạm vi |
+| L6 | Mô phỏng, goal planning và chia bill theo món cho nhóm bốn người giả lập; preview/confirm/receipt | Chuyển tiền thật, tài khoản chung và thanh toán liên người không thuộc demo |
 | L7 | Workflow hội thoại, event allowlist, text fallback và WebRTC chép lời có cấu hình runtime | Hội thoại speech-to-speech tự nhiên và workspace đa phương thức |
 
 Các schema, tên tool và sơ đồ mở rộng là thiết kế để tham khảo. Phạm vi triển khai và điều kiện nghiệm thu theo [checklist MVP](release-plan-intelligence.md).
@@ -72,7 +73,9 @@ flowchart TD
 
 ### L1 — Data Ingestion & Integration
 
-**Mục đích:** chuẩn hóa dữ liệu mới trước khi đưa vào sổ giao dịch hoặc workflow nghiệp vụ.
+**MVP đã hoàn tất:** L1 chỉ chịu trách nhiệm tạo dữ liệu demo. `POST /demo/session` tạo snapshot, cashflow, goals và ledger giả lập xác định cho từng phiên; seed kiểm tra tổng thu trừ tổng chi khớp số dư snapshot. Không có bước upload hay trích xuất dữ liệu ngoài.
+
+**Mở rộng ngoài MVP:** chuẩn hóa dữ liệu mới trước khi đưa vào sổ giao dịch hoặc workflow nghiệp vụ.
 
 | Module | Cách triển khai |
 | --- | --- |
@@ -98,11 +101,13 @@ Ví dụ output trích xuất hóa đơn:
 
 L1 không tự chia tiền hoặc ghi một khoản chi từ ảnh hóa đơn. Nếu tổng tiền không khớp, Agent yêu cầu người dùng kiểm tra. Với dữ liệu đã có trong DB, hệ thống đọc trực tiếp, không nhập lại qua L1.
 
-**Dữ liệu demo đang chạy.** `POST /demo/session` ghi snapshot và ledger riêng của phiên từ fixture xác định. Manifest lưu `basis="synthetic"`, `seed_version` và kỳ lịch sử. Chia bill đọc expense đã có trong phiên expanded. [Dữ liệu mock](mock-data.md)
+**Kết luận L1:** hoàn thành theo yêu cầu demo. Không mở thêm CSV, OCR, import hay staging. `POST /demo/session` ghi snapshot và ledger riêng từ fixture xác định; manifest lưu `basis="synthetic"`, `seed_version` và kỳ lịch sử. [Dữ liệu mock](mock-data.md)
 
 ### L2 — Financial Data Platform
 
-**Mục đích:** quản lý trạng thái tài chính nhất quán và cung cấp dữ liệu cho analytics/ML. Sử dụng cùng một PostgreSQL instance với các vùng logic operational, staging và analytics.
+**MVP đã hoàn tất:** schema và repository lưu hồ sơ, ledger, draft/plan cùng dữ liệu demo theo session; SQLite dùng local, PostgreSQL/Alembic dùng integration. Phạm vi demo không yêu cầu backup/restore, đồng bộ warehouse hay đối soát giữa nhiều nguồn. Đối soát các dòng giao dịch người dùng nhập là một luồng L6 riêng.
+
+**Mở rộng ngoài MVP:** quản lý trạng thái tài chính cho analytics/ML trên các vùng operational, staging và analytics.
 
 ```mermaid
 flowchart LR
@@ -243,7 +248,7 @@ Profile là read model, không phải nguồn số dư thứ hai; dữ liệu t�
 
 Nếu người dùng chưa khai báo dư nợ hoặc nghĩa vụ bên ngoài, Agent cần hỏi trước khi chốt kế hoạch; `null` khác với số 0 đã xác nhận. Không bắt người dùng nhập lại thông tin đã có.
 
-**Cá nhân hóa MVP.** Tool `profile.read` trả số dư, reserve, ngày chốt và goals từ snapshot. Workflow hỏi goal và horizon còn thiếu. Backend dùng ưu tiên trong hồ sơ và hint từ plan receipt đã xác nhận cho mục tiêu mềm. Cùng receipt chỉ tính một lần. Merchant mapping, EMA và kho preference riêng thuộc thiết kế mở rộng.
+**Cá nhân hóa MVP.** Bốn nhân vật demo (An, Bình, Chi, Dũng) ánh xạ lần lượt tới bốn profile `standard`, `steady_salary`, `variable_income`, `tight_budget`. Khi tạo phiên, người demo chọn một nhân vật; L5 chỉ đọc snapshot, reserve, ngày chốt, goals, ưu tiên và receipt thuộc phiên đó. Workflow hỏi goal/horizon còn thiếu. Không gộp dữ liệu của bốn phiên. Merchant mapping, EMA và học thói quen dài hạn thuộc thiết kế mở rộng.
 
 ### L6 — Financial Business & Decision Services
 
@@ -275,6 +280,8 @@ L6
 | Risk Validation | Kế hoạch và các kịch bản stress | Kiểm thanh khoản, nghĩa vụ, quỹ dự phòng và làm tròn | Kết quả validation trước khi tạo draft |
 
 **Chia hóa đơn:** tính bằng số nguyên VND; tổng phân bổ phải bằng tổng hóa đơn. Dùng largest remainder với thứ tự tie-break ổn định khi chia tiền lẻ. Nếu người dùng đã chi hộ, chỉ phần của họ được tính là chi tiêu cá nhân; phần còn lại là khoản phải thu. Nếu chưa xác nhận đã trả tiền, không ghi giao dịch thực tế.
+
+**Nhóm người demo:** An, Bình, Chi và Dũng là bốn nhân vật giả lập cùng thuộc `Nhóm bạn Demo`. Giao diện cho phép chọn 2–4 người, chọn người trả và gán từng món cho người dùng món đó. `participant_id` liên kết phần chia trong receipt; tên và quan hệ nhóm là fixture hiển thị, không phải tài khoản thật hay quan hệ DB giữa các session.
 
 Backend nhận `source_transaction_id`, payer, participants, items và snapshot/version qua `POST /bills/drafts`. Tổng món phải khớp đúng khoản chi đã ghi nhận. Mỗi món chia bằng `divmod`, cấp phần dư từng VND theo thứ tự ID. Confirm lưu phân bổ và khoản phải thu một lần. Tiền ra gốc giữ nguyên. [Hợp đồng chia bill](api-contract.md#chia-hóa-đơn-có-cấu-trúc) · [Test đối soát](../tests/test_bill_splitting.py)
 

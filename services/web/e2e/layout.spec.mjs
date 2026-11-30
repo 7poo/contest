@@ -33,7 +33,10 @@ try {
     assert.equal(base.viewport, width);
     assert.ok(base.content <= width, "horizontal overflow at " + width + "px");
 
-    // Keyboard: Tab should reach the splash "start session" button, Enter activates it.
+    // Keyboard: Tab reaches the persona picker, then the "start session" button.
+    await page.keyboard.press("Tab");
+    const profilePicker = page.getByRole("combobox", { name: "Nhân vật demo" });
+    await assertFocused(page, profilePicker);
     await page.keyboard.press("Tab");
     const startButton = page.getByRole("button", { name: "Tạo phiên demo" });
     await assertFocused(page, startButton);

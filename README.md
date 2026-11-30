@@ -27,7 +27,7 @@ npm ci
 npm run dev
 ```
 
-Mở `http://127.0.0.1:5173/` và bấm **Tạo phiên demo**. Vite proxy `/api` tới FastAPI. Swagger ở `http://127.0.0.1:8000/docs`. Khi thử bằng API, gọi `POST /demo/session` rồi dùng token trả về làm bearer. SQLite mặc định lưu trong `fintwin.db`; có thể đặt `FINTWIN_DB_PATH` trỏ tới file mới để chạy phiên thử riêng.
+Mở `http://127.0.0.1:5173/`, chọn nhân vật giả lập rồi bấm **Tạo phiên demo**. Bốn lựa chọn ánh xạ tới bốn bộ dữ liệu độc lập; mỗi phiên chỉ đọc profile đã chọn. Vite proxy `/api` tới FastAPI. Swagger ở `http://127.0.0.1:8000/docs`. Khi thử bằng API, gọi `POST /demo/session` rồi dùng token trả về làm bearer. SQLite mặc định lưu trong `fintwin.db`; có thể đặt `FINTWIN_DB_PATH` trỏ tới file mới để chạy phiên thử riêng.
 
 ### Thử với hồ sơ mặc định
 
@@ -35,7 +35,7 @@ Mở `http://127.0.0.1:5173/` và bấm **Tạo phiên demo**. Vite proxy `/api`
 2. Gửi “Tạo bản nháp kế hoạch mua máy tính 10 triệu trả thẳng vào ngày 2026-11-28, tính đến ngày 2026-12-28.” Xem kết quả và bấm **Xác nhận lưu kế hoạch**, rồi tải lại để kiểm tra lịch sử.
 3. Thử “Lập kế hoạch tài chính của tôi”, rồi gửi “Ưu tiên mục tiêu demo emergency top-up, đến ngày 2027-11-28” để xem bảng so sánh. Phương án chỉ tạo được bản nháp khi qua kiểm tra sàn dự phòng. Kịch bản QA đổi ưu tiên và lưu kế hoạch từ hai mục tiêu dùng hồ sơ `steady_salary`. [Lời thoại và sơ đồ planning](docs/architecture.md#3-hoạch-định-qua-hội-thoại)
 
-Để thử chia bill, chọn **Bắt đầu demo chia hóa đơn** khi mở phiên mới. Chọn khoản chi, nhập số tiền từng món và chọn người dùng từng món. Sau xác nhận, workspace hiển thị phần cá nhân và số cần thu. Có thể mở mục **Đối soát giao dịch trong dữ liệu demo** để thêm dòng thu/chi giả lập và dùng **Xu hướng thu chi theo tháng** để xem số đã cập nhật. [Kiến trúc chia bill và đối soát](docs/architecture.md#4-chia-hóa-đơn-và-đối-soát)
+Để thử chia bill, chọn nhân vật rồi bấm **Bắt đầu demo chia hóa đơn**. Màn chia bill dùng nhóm giả lập gồm An, Bình, Chi và Dũng; chọn 2–4 người, người trả, nhập số tiền từng món và chọn ai dùng món nào. Sau xác nhận, workspace hiển thị phần từng người và khoản phải thu. Có thể mở mục **Đối soát giao dịch trong dữ liệu demo** để thêm dòng thu/chi giả lập và dùng **Xu hướng thu chi theo tháng** để xem số đã cập nhật. [Kiến trúc chia bill và đối soát](docs/architecture.md#4-chia-hóa-đơn-và-đối-soát)
 
 ## Chạy Docker Compose với PostgreSQL
 

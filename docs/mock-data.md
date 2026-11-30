@@ -2,7 +2,7 @@
 
 ## Quyết định sản phẩm
 
-Chỉ dùng dữ liệu tổng hợp do backend tạo cố định; không cần CSV, kết nối ngân hàng, OCR hay dữ liệu cá nhân. Profile và lịch sử giao dịch là dữ liệu nền trong DB để backend và pipeline đọc. Màn người dùng không có profile editor, bộ chọn profile, bảng giao dịch hay nút gọi API kiểm thử.
+Chỉ dùng dữ liệu tổng hợp do backend tạo cố định; không cần CSV, kết nối ngân hàng, OCR hay dữ liệu cá nhân. Profile và lịch sử giao dịch là dữ liệu nền trong DB để backend đọc. Màn bắt đầu có bộ chọn một trong bốn nhân vật giả lập; không có profile editor, bảng giao dịch hay nút gọi API kiểm thử.
 
 Các số trong màn hội thoại chỉ xuất hiện như kết quả của một câu hỏi/tool cụ thể. Không coi mock là dữ liệu tài khoản thật hoặc bằng chứng model dự báo chính xác ngoài đời.
 
@@ -16,6 +16,19 @@ Catalog seed trong `services/api/fintwin/seed.py` có bốn bộ cố định:
 | `steady_salary` | Lương ổn định, khoản chi theo lịch | 80.000.000 đ | 30.000.000 đ | 1.467 |
 | `variable_income` | Thu nhập biến động, có chi phát sinh | 32.000.000 đ | 15.000.000 đ | 1.475 |
 | `tight_budget` | Thu nhập sát chi, quỹ dự phòng thấp | 18.000.000 đ | 5.000.000 đ | 1.456 |
+
+## Nhân vật demo và quan hệ
+
+Giao diện ánh xạ bốn profile trên thành bốn nhân vật chỉ dùng cho demo:
+
+| Nhân vật | `profile_id` | Quan hệ demo |
+| --- | --- | --- |
+| An | `standard` | Bạn trong `Nhóm bạn Demo` |
+| Bình | `steady_salary` | Bạn trong `Nhóm bạn Demo` |
+| Chi | `variable_income` | Bạn trong `Nhóm bạn Demo` |
+| Dũng | `tight_budget` | Bạn trong `Nhóm bạn Demo` |
+
+Chọn nhân vật sẽ tạo session với đúng `profile_id`; snapshot và ledger của từng người không gộp với nhau. Khi mở demo chia hóa đơn, nhóm có thể chọn 2–4 người, người trả và chủ món. Bill lưu ID giả lập `person_an`, `person_binh`, `person_chi`, `person_dung`; tên và quan hệ chỉ là fixture giao diện, không tạo user/account thật. Phân bổ và khoản phải thu vẫn được tính, xác nhận và lưu theo session của người trả.
 
 Mỗi profile có 12 tháng hoàn chỉnh từ `2025-11-01` đến `2026-10-31` (365 ngày), trước ngày snapshot `2026-11-28`. Seed version `demo-ledger-v2` tạo **3–5 giao dịch mỗi ngày cho mỗi profile**, tính cả ngày có thu nhập. Bốn bộ lần lượt có 1.440, 1.467, 1.475 và 1.456 dòng; tổng cộng 5.838 dòng nếu tạo đủ cả bốn profile. Số dòng của từng phiên được ghi trong `demo_datasets.transaction_count`. Cách phân bổ theo ngày, category và số tiền dùng seed SHA-256 cố định nên cùng profile/version luôn cho cùng dữ liệu, không dựa vào random của runtime. Tổng thu/chi mỗi tháng theo từng category vẫn giữ nguyên so với fixture trước để metric và forecast không đổi. Mỗi phiên có session ID và bearer token riêng.
 
@@ -42,7 +55,7 @@ Tạo phiên QA bằng `POST /demo/session` với `ledger_variant: "expanded"`. 
 
 ## Quy trình sử dụng mock
 
-1. Khi tạo phiên, backend chọn profile `standard` mặc định cho sản phẩm. `profile_id` khác chỉ dùng từ API harness/QA để chạy fixture theo kịch bản; không có bộ chọn profile trong UI.
+1. Người dùng chọn nhân vật demo trên màn bắt đầu. Lựa chọn ánh xạ tới một trong bốn `profile_id`; mặc định là An/`standard`.
 2. `seed.seed_demo_session()` ghi dataset và profile vào DB. Local dùng SQLite. Compose dùng PostgreSQL và Alembic.
 3. Backend tools xác định session từ bearer rồi tự đọc snapshot/profile hiện hành. Không nhận `session_id` hay `profile_id` từ nội dung model để chọn dữ liệu của người khác.
 4. API đọc ledger `/ledger/history` chỉ phục vụ kiểm tra dữ liệu và pipeline nội bộ; frontend sản phẩm không gọi route này.
@@ -56,11 +69,12 @@ Seed thuộc bước chuẩn bị. Mở rộng kịch bản bằng hồ sơ gố
 
 | Layer | Dùng mock thế nào | Hiện trạng và việc kế tiếp |
 | --- | --- | --- |
-| L2 — Ledger/Digital Twin | Lưu snapshot, cashflow dự kiến, goals, manifest và giao dịch theo phiên. | ✅ Ledger v2 có 1.440–1.475 dòng theo profile, seed idempotent và đối soát được. Migration đến `0003_ledger_semantics` chạy trên PostgreSQL test. |
-| L3 — Semantic metrics | Đọc metric theo session qua schema cố định. | ✅ `query_metric(source="ledger")` có `net_cashflow`, `actual_expense`, `cash_outflow`, `savings_rate`. Chi tiêu hỗ trợ tách nhóm theo ngày hoặc category. `savings_rate` trả 0 ở v1 và null ở v2 khi thu nhập bằng 0. |
+| L1 — Data generation | Tạo fixture tổng hợp cố định và gắn vào phiên. | ✅ Bốn profile, 365 ngày, seed tái lập; L1 hoàn tất trong phạm vi demo. Không cần import/OCR. |
+| L2 — Ledger/Digital Twin | Lưu snapshot, cashflow dự kiến, goals, manifest và giao dịch theo phiên. | ✅ Schema, ledger và migration hiện hành đến `0009`; SQLite local và PostgreSQL test. Backup/restore và đối soát DWH không phải yêu cầu demo. |
+| L3 — Semantic metrics | Đọc metric theo session qua schema cố định. | ✅ Năm metric typed, nhóm thu/chi theo tháng; chỉ đọc seed và dòng đối soát đã xác nhận cùng session. Category planned/ledger vẫn dùng hai bộ mã tương ứng. |
 | L4 — Forecast/backtest | Dùng các tháng cũ để dự báo tháng sau; chia train/test theo thời gian, giữ các tháng cuối làm holdout. | ✅ Median thu/chi 3 tháng, 9 fold walk-forward và 3 fold cuối holdout, MAE VND; output gắn `basis="synthetic"`/`seed_version`. 1.4k giao dịch không tạo 1.4k nhãn forecast tháng: mỗi profile vẫn chỉ có 12 điểm tháng và tối đa 9 target sau lag 3. Chưa có feature pipeline, seasonal model, cache hay đánh giá thật; `/tools/forecast-cashflow` vẫn là projection ngày riêng. |
-| L5 — Hồ sơ | Đọc snapshot, goals và giới hạn cần cho tác vụ. | Planning hỏi mục tiêu và horizon khi thiếu. Optimizer dùng hint nhẹ từ plan đã xác nhận, pending/expired trung lập và replay được tính một lần. |
-| L6 — Simulation/optimization | Các tool tài chính deterministic dùng VND nguyên; optimizer kiểm lại ràng buộc sau khi làm tròn. | MVP đã có. Không để LLM tự tính hoặc quyết định tiền cuối. |
+| L5 — Hồ sơ | Mỗi phiên chọn một nhân vật/profile giả lập. | ✅ An/standard, Bình/steady_salary, Chi/variable_income, Dũng/tight_budget. Planning đọc snapshot, goal, reserve và ưu tiên/receipt đúng phiên; không học thói quen dài hạn. |
+| L6 — Simulation/optimization | Các tool tài chính deterministic dùng VND nguyên; optimizer kiểm lại ràng buộc sau khi làm tròn. | ✅ Planning và bill split 2–4 người trong `Nhóm bạn Demo`; tên/quan hệ chỉ là fixture UI, phân bổ lưu participant ID theo session. Không thanh toán/chuyển tiền thật. |
 | L7 — Agent/tool routing | Agent gọi tool typed. Backend lấy profile và ledger theo bearer. | Text gateway đã nối intent chi tiêu và planning nhiều lượt. Forecast ledger đi vào planning stress. Voice provider còn mở. Ghi tài chính cần UI confirm riêng. |
 
 Ledger là nguồn của aggregate và baseline tái lập. Kết quả đọc ledger mang `basis="synthetic"` và `seed_version`. Phạm vi MVP giữ baseline thống kê hiện có. [Checklist MVP](release-plan-intelligence.md)

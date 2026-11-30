@@ -2,6 +2,8 @@
 
 **Trạng thái ngày 30/11:** B02.3–B02.4 đã có Compose PostgreSQL/Alembic và hướng dẫn README; B03–B07 đã hoàn tất theo evidence ghi dưới đây. B01 còn bước đối chiếu OpenAPI/contract. B08 có text gateway v0.7 và planning workflow nhiều lượt chạy local; realtime/provider và router chung với voice còn mở. B09–B10 chưa bắt đầu. Stack đã chọn: Python 3.12, FastAPI, Pydantic, finance engine Python số nguyên VND, SQLAlchemy 2 Core + psycopg + Alembic, PostgreSQL cho môi trường tích hợp và public, SciPy linprog cho tối ưu mục tiêu. SQLite trong repo vẫn là harness local/test; AI adapter dự kiến chạy trong image API.
 
+**Chốt phạm vi demo:** L1 tạo dữ liệu giả lập và L2 lưu schema/ledger theo session đã hoàn tất. B09/B10 là công việc vận hành/release public; backup/restore và đối soát warehouse trong các mục đó không phải điều kiện để coi L2 MVP demo là done.
+
 **Phụ trách:** BE sở hữu API, DB, Dockerfile API và Compose tích hợp. B05/B06 là phần Finance trong cùng kế hoạch này: nếu nhóm có người thứ tư, giao người đó sở hữu finance.py, optimizer.py và fixture; BE review giao diện/DB. FE sở hữu image web; AI sở hữu adapter/tool policy trong cùng image API. BE nhận phần Integration/QA về migration, CI, backup, deploy và gói release. Thay tên role bằng tên người khi phân công nhóm, không đổi chủ sở hữu file âm thầm.
 
 **Nguồn cần đọc trước khi sửa:** [README](../README.md), [kiến trúc](architecture.md), [API contract](api-contract.md), [codemap](codemap.md), [release gates](release-gates.md), [AGENTS](../AGENTS.md). Đề xuất .docx là đầu vào sản phẩm; hành vi hiện tại do code/test/contract quyết định.

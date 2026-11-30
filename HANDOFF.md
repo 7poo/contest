@@ -2,6 +2,18 @@
 
 Newest entry on top. See `AGENTS.md` ("Handoff log") for what belongs here. Each entry: what changed, the exact test/lint command you ran and its result, what's left or blocked. <!-- header -->
 
+## 2026-11-30 — Chốt L1/L2 demo và roster L5/L6
+
+Đánh dấu L1 tạo dữ liệu giả lập và L2 lưu dữ liệu theo session là hoàn tất trong phạm vi demo; backup/restore và đối soát DWH không còn là gate. Màn splash cho chọn An/standard, Bình/steady_salary, Chi/variable_income hoặc Dũng/tight_budget. Bill split dùng nhóm bạn demo cố định, mặc định chọn profile đang mở làm payer, cho chọn 2–4 thành viên và hiện tên thay cho mã participant. Tên/quan hệ là fixture UI; API và DB vẫn xử lý ID, không gộp hồ sơ giữa session. Đồng bộ README, architecture, mock-data, API contract, codemap và release plans/gates.
+
+- `npm test` → 16 files, 72 passed.
+- `npm run typecheck` → pass.
+- `npm run build` → pass; Vite ghi cảnh báo chunk JS 750.79 kB.
+- `npm run test:e2e` → text gateway, planning, mic fallback và L6 workspace pass.
+- `$env:WEB_URL='http://127.0.0.1:5173/'; npm run test:e2e:layout` → 375px và 1280px pass, không tràn ngang, 8 action targets đạt 44px.
+
+Còn ngoài scope demo: không có profile/relationship DB thật hay giao dịch liên người; bốn nhân vật và quan hệ bạn bè chỉ phục vụ trình diễn. Gọi layout E2E cần đặt `WEB_URL` đúng port dev server.
+
 ## 2026-11-30 — Review tích hợp MVP L1–L7
 
 Các agent Luna Max triển khai code. Review cuối sửa qua handoff lại cho agent các lỗi nút mở phiên, retry sau reconnect, version cũ, vùng chạm mobile, tiền ra dùng cho stress và quyền dùng giọng cục bộ. README, kiến trúc, API contract, codemap và release gates phản ánh hành vi đã kiểm.

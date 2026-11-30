@@ -46,7 +46,7 @@ export interface SessionState {
   error: string;
   /** True once a session exists and the first profile+plans fetch has settled. */
   isReady: boolean;
-  createSession: (ledgerVariant?: "classic" | "expanded") => Promise<void>;
+  createSession: (profileId?: string, ledgerVariant?: "classic" | "expanded") => Promise<void>;
   /** Re-runs GET /profile and GET /plans against the current session. Used
    * for splash retries and after a plan receipt, so browser state is re-read
    * from the DB rather than patched from a local guess. */
@@ -121,13 +121,13 @@ export function useSession(): SessionState {
     };
   }, [session, retryToken]);
 
-  const createSession = useCallback(async (ledgerVariant: "classic" | "expanded" = "classic") => {
+  const createSession = useCallback(async (profileId = "standard", ledgerVariant: "classic" | "expanded" = "classic") => {
     if (creatingRef.current) return;
     creatingRef.current = true;
     setConnection("connecting");
     setError("");
     try {
-      const result = await api.createSession("standard", ledgerVariant);
+      const result = await api.createSession(profileId, ledgerVariant);
       writeStoredSession(result);
       setSession(result);
     } catch {

@@ -2,6 +2,8 @@
 
 Workspace local đã qua các luồng text planning, chia bill, đối soát, thu chi theo tháng và mic fallback trên Chromium. Kiểm PostgreSQL dùng database test riêng và migration đến `0009_structured_reconciliation`. [Handoff và lệnh kiểm](../HANDOFF.md)
 
+**Phạm vi demo:** L1 tạo dữ liệu giả lập đã hoàn tất; L2 lưu các hồ sơ/ledger demo theo session đã hoàn tất. Backup/restore và đối soát warehouse không phải gate cho hai layer này. Đối soát dòng thu/chi trong workspace là chức năng L6 riêng.
+
 | Gate | Owner | Bằng chứng yêu cầu | Trạng thái hiện tại |
 | --- | --- | --- | --- |
 | G0 Backend cục bộ | Backend/QA | Cài đặt, test và lint local | `scripts/check.ps1` đạt. Pytest SQLite **292 passed, 9 skipped**, Ruff sạch. Web **70 test đạt**, typecheck và build đạt. |
