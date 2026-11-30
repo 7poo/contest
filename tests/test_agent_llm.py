@@ -237,6 +237,39 @@ def test_field_the_model_left_empty_is_asked_not_back_filled_from_rules(tmp_path
     assert _count(url, scenarios, created["session_id"]) == 0
 
 
+def test_amount_guessed_for_a_unitless_number_is_dropped_and_asked(tmp_path):
+    api, model, url, created, headers, profile = _app(tmp_path, None)
+    as_of = date.fromisoformat(profile["as_of"])
+    model.answer = _purchase_answer(as_of, amount_vnd=300_000_000)
+
+    response = _turn(api, headers, profile, "Mua xe 300, trả thẳng hôm nay, tính tới cuối năm sau")
+    assert response.status_code == 200
+    assert "số tiền" in response.json()["assistant_text"]
+    assert _count(url, scenarios, created["session_id"]) == 0
+
+
+def test_spoken_amount_with_unit_word_is_kept(tmp_path):
+    api, model, _, _, headers, profile = _app(tmp_path, None)
+    as_of = date.fromisoformat(profile["as_of"])
+    model.answer = _purchase_answer(as_of, amount_vnd=59_000_000)
+
+    response = _turn(api, headers, profile, "mua bộ bàn ghế năm mươi chín triệu trả thẳng hôm nay xem tới cuối tháng sau")
+    assert response.status_code == 200
+    assert response.json()["events"][0]["payload"]["scenario"]["amount_vnd"] == 59_000_000
+
+
+def test_planning_follow_up_with_date_but_goal_in_other_words(tmp_path):
+    api, model, _, _, headers, profile = _app(tmp_path, None, profile_id="steady_salary")
+    started = _turn(api, headers, profile, "Lập kế hoạch tài chính của tôi").json()
+    model.answer = {"intent": "planning", "goal_name": "Emergency fund", "horizon_date": "2099-01-01"}
+
+    body = _turn(api, headers, profile, "quỹ khẩn cấp ạ, tính đến 2027-10-01", workflow=started).json()
+    assert len(model.calls) == 1
+    assert body["workflow"]["status"] == "comparison_ready"
+    # The date the rules read wins over the model's.
+    assert body["workflow"]["horizon_date"] == "2027-10-01"
+
+
 def test_model_unavailable_keeps_a_complete_rule_reading(tmp_path):
     api, model, _, _, headers, profile = _app(tmp_path, LlmUnavailable("network"))
     response = _turn(

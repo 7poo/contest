@@ -555,10 +555,10 @@ def _interpreter_from_env() -> LlmIntentInterpreter | None:
     return LlmIntentInterpreter(client) if client is not None else None
 
 
-def _planning_command_is_empty(command: PlanningCommand) -> bool:
+def _planning_command_lacks_goal(command: PlanningCommand) -> bool:
+    """No goal and no option chosen, and nothing the rules flagged as invalid."""
     return (
         command.goal_id is None
-        and command.horizon_date is None
         and command.draft_option is None
         and not command.invalid_date
         and not command.ambiguous_goal
@@ -2975,7 +2975,10 @@ def create_app(
             assert isinstance(typed_profile, ProfileReadResult)
 
         command = parse_planning_command(body.input_text, available_goals=typed_profile.goals)
-        if _planning_command_is_empty(command):
+        if _planning_command_lacks_goal(command):
+            # The rules found no goal (maybe only a date, maybe nothing). Ask
+            # the model for a goal named in other words; a date the rules did
+            # read stays authoritative.
             interpretation = _llm_interpret(
                 body.input_text,
                 as_of=date.fromisoformat(profile["as_of"]),
@@ -2983,7 +2986,12 @@ def create_app(
                 planning_in_progress=True,
             )
             if interpretation is not None and interpretation.planning is not None:
-                command = interpretation.planning.to_command(typed_profile.goals)
+                hinted = interpretation.planning.to_command(typed_profile.goals)
+                command = PlanningCommand(
+                    goal_id=hinted.goal_id,
+                    horizon_date=command.horizon_date or hinted.horizon_date,
+                    draft_option=hinted.draft_option,
+                )
         if command.ambiguous_goal:
             return _planning_response(
                 record=current,

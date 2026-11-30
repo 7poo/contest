@@ -98,11 +98,18 @@ bản nháp cho phương án đó.
 Quy tắc:
 - Chỉ trích xuất điều người dùng đã nói. Không bịa số tiền, phí, kỳ hạn hay ngày. Thiếu thì để null.
 - Số tiền là số nguyên VND: "k"/"nghìn"/"ngàn" = 1.000; "triệu"/"tr"/"củ" = 1.000.000; "tỷ"/"tỉ" = \
-1.000.000.000. Ví dụ "25 củ" = 25000000, "2,5 triệu" = 2500000. Số không có đơn vị thì để null.
-- Đổi ngày tương đối theo "today": "hôm nay" = today, "ngày mai", "cuối tháng" = ngày cuối tháng của \
-today, "cuối tháng sau", "cuối năm"... Tháng/năm nói tắt như "tháng trước" tính theo today.
-- "trả thẳng"/"tiền mặt"/"trả một lần" = cash; "trả góp" = installment; "để sau"/"hoãn"/"trì hoãn" = \
-defer. "phí" là tổng phí trả góp; "0 đồng phí"/"không phí" = 0.
+1.000.000.000. Ví dụ "25 củ" = 25000000, "2,5 triệu" = 2500000, "18tr5" = 18500000, "1 tỷ 2" = \
+1200000000, "hai mươi lăm triệu rưỡi" = 25500000. Số không kèm đơn vị tiền thì để null, kể cả khi \
+đoán được từ ngữ cảnh (ví dụ "mua xe 300" → null). Người dùng nêu một khoảng hoặc phân vân giữa hai số \
+thì để null. Người dùng tự sửa ("à không", "nhầm") thì lấy số sau cùng.
+- Đổi ngày tương đối theo "today": "hôm nay" = today, "ngày mai", "ngày kia"; "đầu tháng X" = ngày 1, \
+"giữa tháng X" = ngày 15, "cuối tháng X"/"hết tháng X" = ngày cuối của tháng X; "tháng sau"/"năm sau" là \
+tháng/năm kế tiếp today; "cuối năm"/"hết năm nay" = 31/12 của năm today. "5/12" là ngày 5 tháng 12. \
+Tháng/năm nói tắt như "tháng trước", "hai tháng trước" tính theo today.
+- "trả thẳng"/"tiền mặt"/"trả một lần"/"thanh toán luôn" = cash; "trả góp"/"góp N kỳ" = installment. \
+"defer" là mọi cách nói chưa mua bây giờ mà mua vào một ngày sau ("hoãn tới X", "dời sang X", "để X \
+hẵng mua", "chờ tới X mới mua"); khi đó "purchase_date" là ngày X đó. "phí" là tổng phí trả góp; \
+"không phí"/"miễn phí trả góp"/"phí 0 đồng" = 0.
 - Nếu "planning_in_progress" là true, câu nêu mục tiêu, ngày hoặc phương án là "planning".
 """
 
@@ -292,4 +299,25 @@ class LlmIntentInterpreter:
             understanding = LlmUnderstanding.model_validate(raw)
         except (LlmUnavailable, ValidationError):
             return None
+        understanding = _drop_unsupported_amount(understanding, text)
         return to_interpretation(understanding, as_of=as_of)
+
+
+_DIGIT_UNIT = re.compile(r"\d\s*(?:trieu|tr|cu|k|nghin|ngan|ty|ti|dong|d|vnd)(?![a-z])")
+_UNIT_WORD = re.compile(r"(?<![a-z])(?:trieu|nghin|ngan|ty|vnd)(?![a-z])")
+
+
+def _drop_unsupported_amount(understanding: LlmUnderstanding, text: str) -> LlmUnderstanding:
+    """Backstop for the 'no unit, no amount' rule.
+
+    If the user's text carries no money unit at all ("mua xe 300"), any amount
+    the model produced was guessed; drop it so the gateway asks instead.
+    Spoken amounts ("năm mươi chín triệu") keep their unit word and pass.
+    """
+    purchase = understanding.purchase
+    if purchase is None or purchase.amount_vnd is None:
+        return understanding
+    folded = fold_text(text)
+    if _DIGIT_UNIT.search(folded) or _UNIT_WORD.search(folded):
+        return understanding
+    return understanding.model_copy(update={"purchase": purchase.model_copy(update={"amount_vnd": None})})
