@@ -394,11 +394,10 @@
   "profile": "standard",
   "text": "E mua may giat muoi bay trieu, chot don mung 3 thang sau, tra dut, xem toi cuoi thang 2 nam sau, xem co on khong",
   "expect": {
-   "type": "purchase",
-   "amount_vnd": 17000000,
-   "payment_type": "cash",
-   "purchase_date": "2026-12-03",
-   "horizon_date": "2027-02-28"
+   "type": "clarify",
+   "must_mention": [
+    "số tiền"
+   ]
   }
  },
  {

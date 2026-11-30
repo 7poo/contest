@@ -17,11 +17,13 @@ from __future__ import annotations
 import argparse
 import json
 import random
+import re
 import unicodedata
 from datetime import date
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+DIGIT_UNIT = re.compile(r"\d\s*(?:trieu|tr|cu|k|nghin|ngan|ty|ti|dong|d|vnd)(?![a-z])")
 AS_OF = date(2026, 11, 28)
 
 PRODUCTS = [
@@ -226,6 +228,10 @@ def purchase_case(rng: random.Random, index: int, variant: str = "a") -> dict:
     text = text[0].upper() + text[1:]
     if rng.random() < 0.15:
         text = strip_diacritics(text)
+    if expect["type"] in ("purchase", "draft") and text.isascii() and not DIGIT_UNIT.search(text.lower()):
+        # Spelled-out amount typed without diacritics is ambiguous ("tam" = 3 or 8):
+        # the assistant must ask for the amount (server rule in llm_nlu).
+        expect = {"type": "clarify", "must_mention": ["số tiền"]}
     return {"id": f"gen-{index:03d}", "profile": "standard", "text": text, "expect": expect}
 
 

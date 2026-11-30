@@ -376,11 +376,10 @@
   "profile": "standard",
   "text": "Mua dieu hoa hai muoi mot trieu, tinh toi cuoi thang sau, mua ngay 2026-12-03, thanh toan luon mot cuc duoc khong?",
   "expect": {
-   "type": "purchase",
-   "amount_vnd": 21000000,
-   "payment_type": "cash",
-   "purchase_date": "2026-12-03",
-   "horizon_date": "2026-12-31"
+   "type": "clarify",
+   "must_mention": [
+    "số tiền"
+   ]
   }
  },
  {

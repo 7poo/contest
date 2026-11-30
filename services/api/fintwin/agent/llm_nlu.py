@@ -90,7 +90,8 @@ Trả về JSON với đúng các khóa sau (khóa không dùng thì để null 
 "horizon_date" là ngày tính đến nếu người dùng nêu (ví dụ "đến cuối tháng").
 - "historical_expense": hỏi đã chi tiêu bao nhiêu trong MỘT tháng đã qua. "month" là tháng đó.
 - "purchase": muốn mô phỏng/cân nhắc mua một món. "create_draft" chỉ true khi người dùng nói rõ muốn \
-tạo/lập/lưu bản nháp hoặc kế hoạch cho việc mua này.
+tạo/lập/làm/lưu bản nháp hoặc kế hoạch cho việc mua này (viết không dấu: "lam giup cai nhap", "luu nhap" \
+cũng là muốn tạo bản nháp).
 - "planning": muốn lập kế hoạch cho các mục tiêu tài chính, chọn hoặc đổi mục tiêu ưu tiên, nêu ngày \
 muốn xem, hoặc tạo bản nháp cho phương án 1/2. "goal_name" phải chép nguyên văn một tên trong \
 "goal_names" (hoặc null). "horizon_date" là ngày muốn xem. "draft_option" chỉ khi người dùng muốn tạo \
@@ -101,17 +102,22 @@ Quy tắc:
 - Chỉ trích xuất điều người dùng đã nói. Không bịa số tiền, phí, kỳ hạn hay ngày. Thiếu thì để null.
 - Số tiền là số nguyên VND: "k"/"nghìn"/"ngàn" = 1.000; "triệu"/"tr"/"củ" = 1.000.000; "tỷ"/"tỉ" = \
 1.000.000.000. Ví dụ "25 củ" = 25000000, "2,5 triệu" = 2500000, "18tr5" = 18500000, "30 triệu 6" = \
-30600000, "1 tỷ 2" = 1200000000, "hai mươi lăm triệu rưỡi" = 25500000, "3 chục triệu" = 30000000. Số không kèm đơn vị tiền thì để null, kể cả khi \
+30600000, "1 tỷ 2" = 1200000000, "hai mươi lăm triệu rưỡi" = 25500000, "3 chục triệu" = 30000000, \
+"sáu mươi ba triệu tám trăm" = 63800000 (phần "tám trăm" sau "triệu" là 800.000). Số không kèm đơn vị tiền thì để null, kể cả khi \
 đoán được từ ngữ cảnh (ví dụ "mua xe 300" → null). Người dùng nêu một khoảng hoặc phân vân giữa hai số \
-thì để null. Người dùng tự sửa ("à không", "nhầm") thì lấy số sau cùng.
+thì để null. Người dùng tự sửa ("à không", "nhầm", "sửa lại", "à quên", "ý mình là") thì bỏ số trước \nvà chỉ lấy số nói sau cùng.
 - Đổi ngày tương đối theo "today": "hôm nay" = today, "ngày mai", "ngày kia"; "đầu tháng X" = ngày 1, \
 "giữa tháng X" = ngày 15, "cuối tháng X"/"hết tháng X" = ngày cuối của tháng X; "tháng sau"/"năm sau" là \
-tháng/năm kế tiếp today; "cuối năm"/"hết năm nay" = 31/12 của năm today. "5/12" là ngày 5 tháng 12. \
+tháng/năm kế tiếp today, luôn lấy từ calendar.next_month / calendar.next_year (ví dụ "mùng 3 tháng \
+sau" = ngày 3 của calendar.next_month, kể cả khi câu còn nhắc tháng khác); "cuối năm"/"hết năm nay" = \
+31/12 của năm today. "5/12" là ngày 5 tháng 12. \
 Tháng/năm nói tắt như "tháng trước", "hai tháng trước" tính theo today.
 - "trả thẳng"/"tiền mặt"/"trả một lần"/"thanh toán luôn" = cash; "trả góp"/"góp N kỳ" = installment. \
 "defer" là mọi cách nói chưa mua bây giờ mà mua vào một ngày sau ("hoãn tới X", "dời sang X", "để X \
 hẵng mua", "chờ/đợi tới X mới mua", "khoan mua, tới X hẵng tính"); khi đó "purchase_date" là ngày X đó. \
-Người dùng định mua vào một ngày sau today mà không nói trả góp hay trả thẳng thì cũng là "defer". "phí" là tổng phí trả góp; \
+Người dùng định mua vào một ngày sau today mà KHÔNG nói cách trả thì cũng là "defer". Cách trả nói rõ \
+luôn được ưu tiên: đã nói "trả thẳng"/"trả đứt"/"trả một lần"/"thanh toán hết" thì là "cash" dù ngày mua \
+ở tương lai. "phí" là tổng phí trả góp; \
 "không phí"/"miễn phí trả góp"/"phí 0 đồng" = 0.
 - Nếu "planning_in_progress" là true, câu nêu mục tiêu, ngày hoặc phương án là "planning".
 """
@@ -254,7 +260,10 @@ def is_actionable(intent: TextIntent) -> bool:
 # trustworthy even when complete: a spoken self-correction, several or
 # compound amounts. Installments always go to the model because the rule
 # parser assigns their several dates by position.
-_CORRECTION = re.compile(r"(?:^|[\s,.;!?])(?:a khong|o khong|nham|y la|khong phai|sua lai|doi lai)(?=$|[\s,.;!?])")
+_CORRECTION = re.compile(
+    r"(?:^|[\s,.;!?])(?:a khong|o khong|a ma khong|nham|y la|y minh la|khong phai|sua lai|doi lai|a quen)"
+    r"(?=$|[\s,.;!?])"
+)
 _MONEY_MENTION = re.compile(
     r"\d[\d.,]*\s*(?:trieu|tr|cu|k|nghin|ngan|ty|ti|vnd|dong|d)(?![a-z])"
 )
@@ -280,6 +289,13 @@ class LlmIntentInterpreter:
     def __init__(self, client: JsonChatClient) -> None:
         self._client = client
 
+    def _ask(self, user_message: str) -> LlmUnderstanding | None:
+        try:
+            raw = self._client.complete_json(system=SYSTEM_PROMPT, user=user_message)
+            return LlmUnderstanding.model_validate(raw)
+        except (LlmUnavailable, ValidationError):
+            return None
+
     def interpret(
         self,
         text: str,
@@ -298,11 +314,16 @@ class LlmIntentInterpreter:
             },
             ensure_ascii=False,
         )
-        try:
-            raw = self._client.complete_json(system=SYSTEM_PROMPT, user=user_message)
-            understanding = LlmUnderstanding.model_validate(raw)
-        except (LlmUnavailable, ValidationError):
+        understanding = self._ask(user_message)
+        if understanding is None:
             return None
+        if _CORRECTION.search(fold_text(text)) and _amount(understanding) is not None:
+            # Evals showed the model is unstable on self-corrected amounts
+            # ("nửa tỷ, sửa lại, 63 củ" read as either number). Ask twice and
+            # treat disagreement as ambiguity, so the user is asked instead.
+            second = self._ask(user_message)
+            if second is None or _amount(second) != _amount(understanding):
+                understanding = _without_amount(understanding)
         understanding = _drop_unsupported_amount(understanding, text)
         return to_interpretation(understanding, as_of=as_of)
 
@@ -327,6 +348,17 @@ _DIGIT_UNIT = re.compile(r"\d\s*(?:trieu|tr|cu|k|nghin|ngan|ty|ti|dong|d|vnd)(?!
 _UNIT_WORD = re.compile(r"(?<![a-z])(?:trieu|nghin|ngan|ty|vnd)(?![a-z])")
 
 
+def _amount(understanding: LlmUnderstanding) -> int | None:
+    return understanding.purchase.amount_vnd if understanding.purchase is not None else None
+
+
+def _without_amount(understanding: LlmUnderstanding) -> LlmUnderstanding:
+    assert understanding.purchase is not None
+    return understanding.model_copy(
+        update={"purchase": understanding.purchase.model_copy(update={"amount_vnd": None})}
+    )
+
+
 def _drop_unsupported_amount(understanding: LlmUnderstanding, text: str) -> LlmUnderstanding:
     """Backstop for the 'no unit, no amount' rule.
 
@@ -338,6 +370,14 @@ def _drop_unsupported_amount(understanding: LlmUnderstanding, text: str) -> LlmU
     if purchase is None or purchase.amount_vnd is None:
         return understanding
     folded = fold_text(text)
-    if _DIGIT_UNIT.search(folded) or _UNIT_WORD.search(folded):
+    if _DIGIT_UNIT.search(folded):
         return understanding
-    return understanding.model_copy(update={"purchase": purchase.model_copy(update={"amount_vnd": None})})
+    # Amount given only in words. With diacritics it is unambiguous; typed
+    # without them it is not ("tam" is 8 or 3, "nam" is 5 or a noun), and an
+    # eval showed the model silently picking the wrong reading. Ask instead.
+    if _UNIT_WORD.search(folded) and _NON_ASCII.search(text):
+        return understanding
+    return _without_amount(understanding)
+
+
+_NON_ASCII = re.compile(r"[^\x00-\x7f]")

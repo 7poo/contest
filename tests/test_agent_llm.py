@@ -221,7 +221,8 @@ def test_doubtful_rule_purchase_is_read_by_the_model_and_echoed(tmp_path, text):
     response = _turn(api, headers, profile, text)
     assert response.status_code == 200
     body = response.json()
-    assert len(model.calls) == 1
+    # A self-correction is read twice; the two (identical) readings agree.
+    assert len(model.calls) == (2 if "à không" in text else 1)
     assert body["events"][0]["payload"]["scenario"]["amount_vnd"] == 7_000_000
     assert body["assistant_text"].startswith("Mình hiểu yêu cầu là: mua 7,000,000 VND")
 
@@ -256,6 +257,55 @@ def test_spoken_amount_with_unit_word_is_kept(tmp_path):
     response = _turn(api, headers, profile, "mua bộ bàn ghế năm mươi chín triệu trả thẳng hôm nay xem tới cuối tháng sau")
     assert response.status_code == 200
     assert response.json()["events"][0]["payload"]["scenario"]["amount_vnd"] == 59_000_000
+
+
+class SequenceModel(FakeModel):
+    """Returns a different canned answer on each call."""
+
+    def __init__(self, answers):
+        super().__init__(None)
+        self.answers = list(answers)
+
+    def complete_json(self, *, system: str, user: str):
+        self.answer = self.answers[len(self.calls)]
+        return super().complete_json(system=system, user=user)
+
+
+@pytest.mark.parametrize(
+    ("second_amount", "executes"),
+    [(500_000_000, False), (63_000_000, True)],
+    ids=["readings-disagree", "readings-agree"],
+)
+def test_self_corrected_amount_needs_two_agreeing_reads(tmp_path, second_amount, executes):
+    url = _db_url(tmp_path)
+    as_of = date(2026, 11, 28)
+    model = SequenceModel(
+        [_purchase_answer(as_of, amount_vnd=63_000_000), _purchase_answer(as_of, amount_vnd=second_amount)]
+    )
+    api = TestClient(create_app(url, intent_interpreter=LlmIntentInterpreter(model)))
+    created = api.post("/demo/session", json={"profile_id": "standard"}).json()
+    headers = {"Authorization": f"Bearer {created['token']}"}
+    profile = api.get("/profile", headers=headers).json()
+
+    response = _turn(api, headers, profile, "Mua bàn làm việc nửa tỷ, sửa lại, 63 củ, trả thẳng hôm nay, xem tới cuối tháng sau")
+    assert response.status_code == 200
+    assert len(model.calls) == 2
+    if executes:
+        assert response.json()["events"][0]["payload"]["scenario"]["amount_vnd"] == 63_000_000
+    else:
+        assert "số tiền" in response.json()["assistant_text"]
+        assert _count(url, scenarios, created["session_id"]) == 0
+
+
+def test_spelled_amount_typed_without_diacritics_is_asked(tmp_path):
+    api, model, url, created, headers, profile = _app(tmp_path, None)
+    as_of = date.fromisoformat(profile["as_of"])
+    model.answer = _purchase_answer(as_of, amount_vnd=38_900_000)
+
+    response = _turn(api, headers, profile, "mua may anh tam muoi tam trieu chin tram tra thang hom nay xem toi cuoi thang sau")
+    assert response.status_code == 200
+    assert "số tiền" in response.json()["assistant_text"]
+    assert _count(url, scenarios, created["session_id"]) == 0
 
 
 def test_planning_follow_up_with_date_but_goal_in_other_words(tmp_path):
