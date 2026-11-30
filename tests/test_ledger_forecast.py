@@ -1,13 +1,17 @@
 """Behavioral checks for the synthetic ledger baseline and its backtest."""
 
+from calendar import monthrange
 from dataclasses import asdict
 from datetime import UTC, date, datetime
 from uuid import uuid4
 
 import pytest
 from fintwin.db_schema import (
+    bill_split_drafts,
     cashflow_items,
     demo_datasets,
+    ledger_bill_splits,
+    ledger_receivables,
     ledger_transactions,
     metadata,
 )
@@ -18,6 +22,7 @@ from fintwin.ledger_forecast import (
     forecast_ledger,
 )
 from fintwin.seed import seed_demo_session
+from fintwin.semantic.registry import query_metric
 from sqlalchemy import create_engine, delete, insert, select, update
 from sqlalchemy.engine import Engine
 
@@ -115,7 +120,9 @@ def test_forecast_uses_integer_medians_of_the_last_three_complete_months(seeded_
     assert months[-1] == "2026-10"
     assert result.artifact.source == "ledger"
     assert result.artifact.source_table == "ledger_transactions"
-    assert result.artifact.model_version == "rolling_median_3m_v1"
+    assert result.artifact.model_version == "rolling_median_3m_v2"
+    assert result.artifact.history_scope == "seed_only"
+    assert result.predicted_cash_outflow_vnd == 700
     assert result.artifact.cutoff == date(2026, 10, 31)
     assert result.artifact.horizon_start == date(2026, 11, 1)
     assert result.artifact.horizon_end == date(2026, 11, 30)
@@ -125,6 +132,83 @@ def test_forecast_uses_integer_medians_of_the_last_three_complete_months(seeded_
     assert result.artifact.training_months == ("2026-08", "2026-09", "2026-10")
     assert result.artifact.backtest_fold_count == 9
     assert result.artifact.holdout.fold_count == 3
+
+
+def test_forecast_personal_expense_matches_semantic_bill_share_without_changing_gross_outflow(
+    seeded_ledger,
+):
+    engine, session_id = seeded_ledger
+    incomes = [1_000 + 100 * index for index in range(12)]
+    expenses = [500 + 10 * index for index in range(12)]
+    expenses[-3:] = [500, 900, 700]
+    months = _replace_monthly_totals(engine, session_id, incomes, expenses)
+    before = forecast_ledger(engine, session_id)
+    assert before.predicted_expense_vnd == 700
+    assert before.predicted_cash_outflow_vnd == 700
+
+    bill_draft_id = str(uuid4())
+    receivable_id = str(uuid4())
+    source_row_key = "fixture-10-expense"  # September is the median of Aug/Sep/Oct.
+    with engine.begin() as connection:
+        dataset = connection.execute(
+            select(demo_datasets).where(demo_datasets.c.session_id == session_id)
+        ).mappings().one()
+        connection.execute(
+            bill_split_drafts.insert().values(
+                id=bill_draft_id,
+                session_id=session_id,
+                dataset_id=dataset["id"],
+                source_row_key=source_row_key,
+                base_snapshot_id=dataset["snapshot_id"],
+                base_version=1,
+                result_json={},
+                status="committed",
+                expires_at=datetime(2027, 1, 1, tzinfo=UTC),
+            )
+        )
+        connection.execute(
+            ledger_receivables.insert().values(
+                id=receivable_id,
+                session_id=session_id,
+                dataset_id=dataset["id"],
+                paid_on_behalf_row_key=source_row_key,
+                amount_vnd=800,
+            )
+        )
+        connection.execute(
+            ledger_bill_splits.insert().values(
+                bill_draft_id=bill_draft_id,
+                session_id=session_id,
+                dataset_id=dataset["id"],
+                source_row_key=source_row_key,
+                receivable_id=receivable_id,
+                total_vnd=900,
+                payer_share_vnd=100,
+                receivable_vnd=800,
+                allocations_json={},
+            )
+        )
+
+    personal_expenses = []
+    for month in months[-3:]:
+        start = date.fromisoformat(f"{month}-01")
+        end = date(start.year, start.month, monthrange(start.year, start.month)[1])
+        result = query_metric(
+            engine,
+            session_id,
+            "actual_expense",
+            {},
+            f"{start.isoformat()}:{end.isoformat()}",
+            source="ledger",
+        )
+        personal_expenses.append(result.value)
+
+    after = forecast_ledger(engine, session_id)
+    assert personal_expenses == [500, 100, 700]
+    assert after.predicted_expense_vnd == sorted(personal_expenses)[1] == 500
+    assert after.predicted_cash_outflow_vnd == before.predicted_cash_outflow_vnd == 700
+    assert after.artifact.source_table == "ledger_transactions"
+    assert after.artifact.history_scope == "seed_only"
 
 
 def test_walk_forward_uses_only_three_prior_months_and_reports_hand_checked_mae(seeded_ledger):
@@ -241,17 +325,21 @@ def test_forecast_api_serialized_result_shape_remains_unchanged(seeded_ledger):
         "forecast_month",
         "predicted_income_vnd",
         "predicted_expense_vnd",
+        "predicted_cash_outflow_vnd",
         "predicted_net_vnd",
         "basis",
         "seed_version",
         "backtest",
         "artifact",
     }
-    assert response["artifact"]["model_version"] == "rolling_median_3m_v1"
+    assert response["artifact"]["model_version"] == "rolling_median_3m_v2"
+    assert response["artifact"]["history_scope"] == "seed_only"
+    assert response["artifact"]["source_table"] == "ledger_transactions"
     assert set(response["backtest"]) == {
         "fold_count",
         "mae_income_vnd",
         "mae_expense_vnd",
+        "mae_cash_outflow_vnd",
         "mae_net_vnd",
         "folds",
         "holdout",

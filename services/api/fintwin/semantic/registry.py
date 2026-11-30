@@ -82,6 +82,7 @@ Design choices worth stating explicitly (judgment calls, not given facts
 
 from __future__ import annotations
 
+import calendar
 import re
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -100,11 +101,18 @@ from ..db_schema import (
     financial_snapshots,
     ledger_bill_splits,
     ledger_extended_transaction_semantics,
+    ledger_reconciliation_entries,
     ledger_transaction_semantics,
     ledger_transactions,
     sessions,
 )
 from ..finance import CashItem, _occurrences
+from .ledger_policy import (
+    gross_cash_outflow_contribution,
+    personal_expense_contribution,
+    recognized_income_contribution,
+    reconciliation_metric_row,
+)
 
 _METRICS_YAML_PATH = Path(__file__).resolve().parent / "metrics.yaml"
 
@@ -192,6 +200,7 @@ def _load_metrics(
 _METRICS, _PLANNED_CATEGORIES, _LEDGER_CATEGORIES = _load_metrics()
 
 _EXPLICIT_RANGE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})$")
+_MAX_MONTH_GROUPS = 120
 
 
 class _MetricRequestShape(BaseModel):
@@ -210,13 +219,13 @@ class _MetricRequestShape(BaseModel):
     compare: str | None = None
     source: Literal["planned", "ledger"] = "planned"
     metric_version: Literal["v1", "v2"] = "v1"
-    group_by: Literal["date", "category"] | None = None
+    group_by: Literal["date", "category", "month"] | None = None
 
 
 def _month_bounds(year: int, month: int) -> tuple[date, date]:
     first = date(year, month, 1)
-    next_first = date(year + (month == 12), month % 12 + 1, 1)
-    return first, next_first - timedelta(days=1)
+    last = date(year, month, calendar.monthrange(year, month)[1])
+    return first, last
 
 
 def _check_period_syntax(value: str, label: str) -> None:
@@ -225,7 +234,14 @@ def _check_period_syntax(value: str, label: str) -> None:
     only after every validation in this function has already passed)."""
     if value in ("current_month", "previous_month"):
         return
-    if _EXPLICIT_RANGE_RE.match(value):
+    match = _EXPLICIT_RANGE_RE.match(value)
+    if match is not None:
+        try:
+            start, end = date.fromisoformat(match.group(1)), date.fromisoformat(match.group(2))
+        except ValueError as exc:
+            raise InvalidPeriodError(f"{label} {value!r} contains an invalid calendar date") from exc
+        if end < start:
+            raise InvalidPeriodError(f"{label} end {end.isoformat()} precedes start {start.isoformat()}")
         return
     raise InvalidPeriodError(
         f"{label} {value!r} must be 'current_month', 'previous_month', or an "
@@ -255,7 +271,7 @@ def _validate_request(
     compare: str | None,
     source: Literal["planned", "ledger"],
     metric_version: Literal["v1", "v2"],
-    group_by: Literal["date", "category"] | None,
+    group_by: Literal["date", "category", "month"] | None,
 ) -> MetricDefinition:
     """Domain-specific checks beyond plain shape/type: metric membership,
     per-metric filter allowlist, category enum, period/compare syntax.
@@ -267,10 +283,17 @@ def _validate_request(
     if group_by is not None:
         if source != "ledger":
             raise InvalidGroupingError("group_by requires source='ledger'")
-        if metric != "actual_expense":
-            raise InvalidGroupingError("group_by is only supported for metric='actual_expense'")
         if compare is not None:
             raise InvalidGroupingError("compare cannot be used with group_by")
+        allowed_groupings = {
+            "actual_expense": {"date", "category", "month"},
+            "total_income": {"month"},
+        }
+        if group_by not in allowed_groupings.get(metric, set()):
+            allowed = sorted(allowed_groupings.get(metric, set()))
+            raise InvalidGroupingError(
+                f"group_by={group_by!r} is unsupported for metric={metric!r}; allowed: {allowed}"
+            )
 
     allowed_filter_keys = set(definition.filters)
     unknown_keys = set(filters) - allowed_filter_keys
@@ -335,7 +358,8 @@ class MetricResult:
     source: Literal["planned", "ledger"] = "planned"
     basis: Literal["synthetic"] | None = None
     seed_version: str | None = None
-    group_by: Literal["date", "category"] | None = None
+    history_scope: Literal["seed_only", "seed_plus_confirmed_reconciliation"] | None = None
+    group_by: Literal["date", "category", "month"] | None = None
     groups: tuple[MetricGroup, ...] | None = None
 
 
@@ -354,6 +378,10 @@ def _compute(
     period_end: date,
     metric_version: Literal["v1", "v2"],
 ) -> int | float | None:
+    if definition.name == "total_income":
+        return _sum_amount(
+            rows, kind="income", period_start=period_start, period_end=period_end, category=None
+        )
     if definition.name == "net_cashflow":
         income = _sum_amount(
             rows, kind="income", period_start=period_start, period_end=period_end, category=None
@@ -408,9 +436,12 @@ def _ledger_dataset(connection: Connection, session_id: str):
     typed error so the API can distinguish it from invalid metric input.
     """
     dataset = connection.execute(
-        select(demo_datasets.c.id, demo_datasets.c.basis, demo_datasets.c.seed_version).where(
-            demo_datasets.c.session_id == session_id
-        )
+        select(
+            demo_datasets.c.id,
+            demo_datasets.c.basis,
+            demo_datasets.c.seed_version,
+            demo_datasets.c.as_of_date,
+        ).where(demo_datasets.c.session_id == session_id)
     ).first()
     if dataset is None:
         raise LedgerDatasetNotFound("ledger history is not available for this session")
@@ -489,6 +520,15 @@ def _matching_ledger_rows_by_type(
     ]
 
 
+def _ledger_income_total(rows: list, *, period_start: date, period_end: date) -> int:
+    """Sum recognized income only; refunds, receivables, and transfers are not income."""
+    return sum(
+        recognized_income_contribution(row.transaction_type, row.amount_vnd)
+        for row in rows
+        if period_start <= row.transaction_date <= period_end
+    )
+
+
 def _ledger_actual_expense_total(
     rows: list,
     *,
@@ -496,27 +536,16 @@ def _ledger_actual_expense_total(
     period_start: date,
     period_end: date,
 ) -> int:
-    expense_total = sum(
-        int(row.amount_vnd) - int(getattr(row, "bill_receivable_vnd", None) or 0)
-        for row in _matching_ledger_rows_by_type(
-            rows,
-            transaction_type="expense",
-            period_start=period_start,
-            period_end=period_end,
-            category=category,
+    return sum(
+        personal_expense_contribution(
+            row.transaction_type,
+            row.amount_vnd,
+            bill_receivable_vnd=getattr(row, "bill_receivable_vnd", None),
         )
+        for row in rows
+        if period_start <= row.transaction_date <= period_end
+        and (category is None or row.category == category)
     )
-    refund_total = sum(
-        int(row.amount_vnd)
-        for row in _matching_ledger_rows_by_type(
-            rows,
-            transaction_type="refund",
-            period_start=period_start,
-            period_end=period_end,
-            category=category,
-        )
-    )
-    return expense_total - refund_total
 
 
 def _compute_ledger(
@@ -528,6 +557,8 @@ def _compute_ledger(
     period_end: date,
     metric_version: Literal["v1", "v2"],
 ) -> int | float | None:
+    if definition.name == "total_income":
+        return _ledger_income_total(rows, period_start=period_start, period_end=period_end)
     if definition.name == "net_cashflow":
         return sum(
             int(row.amount_vnd) if row.direction == "income" else -int(row.amount_vnd)
@@ -549,23 +580,19 @@ def _compute_ledger(
         # Gross external outflow includes debt principal and paid-on-behalf;
         # a refund is incoming cash and does not rewrite gross outflow.
         return sum(
-            int(row.amount_vnd)
+            gross_cash_outflow_contribution(
+                row.direction,
+                row.transaction_type,
+                row.amount_vnd,
+            )
             for row in rows
-            if row.direction == "expense"
-            and row.transaction_type != "internal_transfer"
-            and period_start <= row.transaction_date <= period_end
+            if period_start <= row.transaction_date <= period_end
         )
     if definition.name == "savings_rate":
         income = sum(
-            int(row.amount_vnd)
-            for transaction_type in ("salary_income", "freelance_income", "allowance_income")
-            for row in _matching_ledger_rows_by_type(
-                rows,
-                transaction_type=transaction_type,
-                period_start=period_start,
-                period_end=period_end,
-                category=None,
-            )
+            recognized_income_contribution(row.transaction_type, row.amount_vnd)
+            for row in rows
+            if period_start <= row.transaction_date <= period_end
         )
         expense = _ledger_actual_expense_total(
             rows,
@@ -600,30 +627,73 @@ def _group_ledger_expenses(
     negative group total -- see HANDOFF.md for why this was left unclamped.
     """
     totals: dict[str, int] = {}
-    expense_rows = _matching_ledger_rows_by_type(
-        rows,
-        transaction_type="expense",
-        period_start=period_start,
-        period_end=period_end,
-        category=category,
-    )
-    for row in expense_rows:
+    for row in rows:
+        if (
+            row.transaction_type not in {"expense", "refund"}
+            or not period_start <= row.transaction_date <= period_end
+            or (category is not None and row.category != category)
+        ):
+            continue
         key = row.transaction_date.isoformat() if group_by == "date" else row.category
-        payer_share_vnd = int(row.amount_vnd) - int(
-            getattr(row, "bill_receivable_vnd", None) or 0
+        contribution = personal_expense_contribution(
+            row.transaction_type,
+            row.amount_vnd,
+            bill_receivable_vnd=getattr(row, "bill_receivable_vnd", None),
         )
-        totals[key] = totals.get(key, 0) + payer_share_vnd
-    refund_rows = _matching_ledger_rows_by_type(
-        rows,
-        transaction_type="refund",
-        period_start=period_start,
-        period_end=period_end,
-        category=category,
-    )
-    for row in refund_rows:
-        key = row.transaction_date.isoformat() if group_by == "date" else row.category
-        totals[key] = totals.get(key, 0) - int(row.amount_vnd)
+        totals[key] = totals.get(key, 0) + contribution
     return tuple(MetricGroup(key=key, value=totals[key]) for key in sorted(totals))
+
+
+def _month_bucket_keys(period_start: date, period_end: date) -> tuple[str, ...]:
+    """Return each calendar month touched by the inclusive range.
+
+    Integer month arithmetic avoids incrementing a date past ``9999-12``.
+    The caller enforces the 120-bucket bound before materializing this tuple.
+    """
+    first_index = period_start.year * 12 + period_start.month - 1
+    last_index = period_end.year * 12 + period_end.month - 1
+    return tuple(
+        f"{index // 12:04d}-{index % 12 + 1:02d}"
+        for index in range(first_index, last_index + 1)
+    )
+
+
+def _group_monthly_ledger_metric(
+    definition: MetricDefinition,
+    rows: list,
+    *,
+    period_start: date,
+    period_end: date,
+    category: str | None,
+) -> tuple[MetricGroup, ...]:
+    """Group recognized income or personal expense by month, zero-filling.
+
+    The row predicates match the scalar metric for each supported metric, so
+    group totals equal the scalar across partial months, empty months, refunds,
+    and bill-split payer shares.
+    """
+    totals = {key: 0 for key in _month_bucket_keys(period_start, period_end)}
+    if definition.name == "total_income":
+        for row in rows:
+            if not period_start <= row.transaction_date <= period_end:
+                continue
+            key = row.transaction_date.isoformat()[:7]
+            totals[key] += recognized_income_contribution(row.transaction_type, row.amount_vnd)
+    elif definition.name == "actual_expense":
+        for row in rows:
+            if category is not None and row.category != category:
+                continue
+            if not period_start <= row.transaction_date <= period_end:
+                continue
+            key = row.transaction_date.isoformat()[:7]
+            totals[key] += personal_expense_contribution(
+                row.transaction_type,
+                row.amount_vnd,
+                bill_receivable_vnd=getattr(row, "bill_receivable_vnd", None),
+            )
+    else:  # pragma: no cover - request validation is the public guard.
+        raise InvalidGroupingError(f"monthly grouping is unsupported for {definition.name!r}")
+    return tuple(MetricGroup(key=key, value=value) for key, value in totals.items())
 
 
 def query_metric(
@@ -636,7 +706,7 @@ def query_metric(
     *,
     source: Literal["planned", "ledger"] = "planned",
     metric_version: Literal["v1", "v2"] = "v1",
-    group_by: Literal["date", "category"] | None = None,
+    group_by: Literal["date", "category", "month"] | None = None,
 ) -> MetricResult:
     """The L3 registry's one public entry point (IL01.2).
 
@@ -686,8 +756,20 @@ def query_metric(
     def _run(connection: Connection) -> MetricResult:
         snapshot_id, as_of = _current_snapshot(connection, session_id)
         period_start, period_end = _resolve_period(shape.period, as_of)
+        if shape.group_by == "month":
+            month_count = (
+                (period_end.year - period_start.year) * 12
+                + period_end.month
+                - period_start.month
+                + 1
+            )
+            if month_count > _MAX_MONTH_GROUPS:
+                raise InvalidGroupingError(
+                    f"monthly grouping supports at most {_MAX_MONTH_GROUPS} calendar months"
+                )
         category = shape.filters.get("category")
         basis = seed_version = None
+        overlay_dates: tuple[date, ...] = ()
         if shape.source == "planned":
             rows = connection.execute(
                 select(
@@ -732,19 +814,53 @@ def query_metric(
                 .where(
                     ledger_transactions.c.session_id == session_id,
                     ledger_transactions.c.dataset_id == dataset.id,
+                    ledger_transactions.c.transaction_date <= as_of,
+                    ledger_transactions.c.transaction_date < dataset.as_of_date,
                 )
             ).all()
+            overlay_rows = connection.execute(
+                select(
+                    ledger_reconciliation_entries.c.transaction_date,
+                    ledger_reconciliation_entries.c.direction,
+                    ledger_reconciliation_entries.c.amount_vnd,
+                    ledger_reconciliation_entries.c.category,
+                ).where(
+                    ledger_reconciliation_entries.c.session_id == session_id,
+                    ledger_reconciliation_entries.c.dataset_id == dataset.id,
+                    ledger_reconciliation_entries.c.transaction_date <= as_of,
+                    ledger_reconciliation_entries.c.transaction_date < dataset.as_of_date,
+                )
+            ).all()
+            overlay_dates = tuple(row.transaction_date for row in overlay_rows)
+            rows.extend(
+                reconciliation_metric_row(
+                    transaction_date=row.transaction_date,
+                    direction=row.direction,
+                    amount_vnd=row.amount_vnd,
+                    category=row.category,
+                )
+                for row in overlay_rows
+            )
             compute = _compute_ledger
 
         groups = None
         if shape.group_by is not None:
-            groups = _group_ledger_expenses(
-                rows,
-                period_start=period_start,
-                period_end=period_end,
-                category=category,
-                group_by=shape.group_by,
-            )
+            if shape.group_by == "month":
+                groups = _group_monthly_ledger_metric(
+                    definition,
+                    rows,
+                    period_start=period_start,
+                    period_end=period_end,
+                    category=category,
+                )
+            else:
+                groups = _group_ledger_expenses(
+                    rows,
+                    period_start=period_start,
+                    period_end=period_end,
+                    category=category,
+                    group_by=shape.group_by,
+                )
             value = sum(group.value for group in groups)
         else:
             value = compute(
@@ -757,6 +873,7 @@ def query_metric(
             )
 
         compare_period = compare_value = delta = None
+        history_scope = None
         if shape.compare is not None:
             cmp_start, cmp_end = _resolve_period(shape.compare, as_of)
             compare_value = compute(
@@ -769,6 +886,21 @@ def query_metric(
             )
             compare_period = shape.compare
             delta = value - compare_value if value is not None and compare_value is not None else None
+
+        if shape.source == "ledger":
+            scope_ranges = [(period_start, period_end)]
+            if shape.compare is not None:
+                scope_ranges.append((cmp_start, cmp_end))
+            includes_confirmed_rows = any(
+                start <= overlay_date <= end
+                for overlay_date in overlay_dates
+                for start, end in scope_ranges
+            )
+            history_scope = (
+                "seed_plus_confirmed_reconciliation"
+                if includes_confirmed_rows
+                else "seed_only"
+            )
 
         return MetricResult(
             session_id=session_id,
@@ -787,6 +919,7 @@ def query_metric(
             source=shape.source,
             basis=basis,
             seed_version=seed_version,
+            history_scope=history_scope,
             group_by=shape.group_by,
             groups=groups,
         )

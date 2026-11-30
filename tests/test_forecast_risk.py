@@ -188,3 +188,33 @@ def test_zero_forecast_amounts_are_valid_and_cutoff_cannot_follow_snapshot():
             _forecast(cutoff_date=date(2026, 11, 29)),
             date(2026, 12, 31),
         )
+
+
+def test_gross_cash_outflow_keeps_bill_split_stress_constant_and_allows_negative_personal_net():
+    snapshot = Snapshot(
+        id="snapshot-v2",
+        as_of=date(2026, 11, 28),
+        balance_vnd=100,
+        reserve_vnd=10,
+        items=(),
+    )
+    unsplit = replace(
+        _forecast(snapshot_id=snapshot.id, income=100, expense=100),
+        predicted_cash_outflow_vnd=100,
+    )
+    split = replace(
+        _forecast(snapshot_id=snapshot.id, income=100, expense=20),
+        predicted_cash_outflow_vnd=100,
+    )
+    unsplit_result = compare_monthly_forecast_risk(snapshot, unsplit, date(2026, 12, 31))
+    split_result = compare_monthly_forecast_risk(snapshot, split, date(2026, 12, 31))
+
+    assert split_result.stress == unsplit_result.stress
+    assert split_result.assumptions.stress_outflow_vnd == 100
+    assert split_result.assumptions.stress_outflow_metric == "cash_outflow"
+
+    refund_heavy = replace(split, predicted_expense_vnd=-50, predicted_cash_outflow_vnd=0)
+    refund_result = compare_monthly_forecast_risk(
+        snapshot, refund_heavy, date(2026, 12, 31)
+    )
+    assert refund_result.assumptions.stress_outflow_vnd == 0

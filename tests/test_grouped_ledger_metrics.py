@@ -68,6 +68,7 @@ def test_grouped_expense_routes_match_ledger_and_sort_keys(tmp_path, group_by):
     assert sum(group["value"] for group in result["groups"]) == result["value"]
     assert result["session_id"] == session["session_id"]
     assert result["basis"] == "synthetic"
+    assert result["history_scope"] == "seed_only"
 
 
 def test_grouped_category_route_honors_filter_and_uses_bearer_session(tmp_path):
@@ -183,5 +184,19 @@ def test_omitting_group_by_keeps_scalar_response_shape(tmp_path):
         "source",
         "basis",
         "seed_version",
+        "history_scope",
     }
     assert response.json()["metric_version"] == "v1"
+    assert response.json()["history_scope"] == "seed_only"
+
+    planned = api.post(
+        "/tools/query-metric",
+        headers=_auth(session),
+        json={
+            "metric": "net_cashflow",
+            "period": "2026-10-01:2026-10-31",
+            "source": "planned",
+        },
+    )
+    assert planned.status_code == 200
+    assert "history_scope" not in planned.json()

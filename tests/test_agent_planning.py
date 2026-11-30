@@ -127,7 +127,8 @@ def test_planning_comparison_revisions_stale_options_draft_confirm_replay_and_re
     ).replace(day=1)
     assert forecast["basis"] == "synthetic"
     assert forecast["source_table"] == "ledger_transactions"
-    assert forecast["model_version"] == "rolling_median_3m_v1"
+    assert forecast["model_version"] == "rolling_median_3m_v2"
+    assert forecast["history_scope"] == "seed_only"
     assert len(forecast["training_months"]) == 3
     assert forecast["risk_month_start"] == expected_risk_month_start.isoformat()
     assert forecast["risk_month_end"] == (

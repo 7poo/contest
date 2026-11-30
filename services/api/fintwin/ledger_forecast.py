@@ -14,23 +14,35 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Literal
 
-from sqlalchemy import select
+from sqlalchemy import and_, select
 from sqlalchemy.engine import Connection, Engine
 
 from .db_schema import (
     canonical_transaction_type_expression,
     demo_datasets,
+    ledger_bill_splits,
     ledger_extended_transaction_semantics,
+    ledger_reconciliation_entries,
     ledger_transaction_semantics,
     ledger_transactions,
+)
+from .semantic.ledger_policy import (
+    RECOGNIZED_INCOME_TYPES,
+    gross_cash_outflow_contribution,
+    personal_expense_contribution,
+    recognized_income_contribution,
+    reconciliation_metric_row,
 )
 
 _TRAINING_MONTHS = 3
 _MAX_HISTORY_MONTHS = 12
 _HOLDOUT_FOLDS = 3
-LEDGER_FORECAST_MODEL_VERSION = "rolling_median_3m_v1"
+LEDGER_FORECAST_MODEL_VERSION = "rolling_median_3m_v2"
 LEDGER_FORECAST_SOURCE = "ledger"
 LEDGER_FORECAST_SOURCE_TABLE = "ledger_transactions"
+LEDGER_FORECAST_RECONCILIATION_SOURCE_TABLE = (
+    "ledger_transactions+ledger_reconciliation_entries"
+)
 
 
 class LedgerForecastError(ValueError):
@@ -58,6 +70,9 @@ class LedgerForecastFold:
     predicted_expense_vnd: int
     actual_expense_vnd: int
     absolute_error_expense_vnd: int
+    predicted_cash_outflow_vnd: int
+    actual_cash_outflow_vnd: int
+    absolute_error_cash_outflow_vnd: int
     predicted_net_vnd: int
     actual_net_vnd: int
     absolute_error_net_vnd: int
@@ -70,6 +85,7 @@ class LedgerBacktestMetrics:
     fold_count: int
     mae_income_vnd: int
     mae_expense_vnd: int
+    mae_cash_outflow_vnd: int
     mae_net_vnd: int
 
 
@@ -88,7 +104,11 @@ class LedgerForecastArtifact:
     dataset_id: str
     snapshot_id: str
     source: Literal["ledger"]
-    source_table: Literal["ledger_transactions"]
+    source_table: Literal[
+        "ledger_transactions",
+        "ledger_transactions+ledger_reconciliation_entries",
+    ]
+    history_scope: Literal["seed_only", "seed_plus_confirmed_reconciliation"]
     basis: Literal["synthetic"]
     seed_version: str
     model_version: str
@@ -101,6 +121,8 @@ class LedgerForecastArtifact:
     training_months: tuple[str, str, str]
     backtest_fold_count: int
     holdout: LedgerBacktestMetrics
+    personal_expense_metric: Literal["actual_expense"]
+    stress_outflow_metric: Literal["cash_outflow"]
 
 
 @dataclass(frozen=True)
@@ -110,6 +132,7 @@ class LedgerForecastResult:
     forecast_month: str
     predicted_income_vnd: int
     predicted_expense_vnd: int
+    predicted_cash_outflow_vnd: int
     predicted_net_vnd: int
     basis: Literal["synthetic"]
     seed_version: str
@@ -123,12 +146,15 @@ class LedgerMethodFold:
 
     predicted_income_vnd: int
     predicted_expense_vnd: int
+    predicted_cash_outflow_vnd: int
     predicted_net_vnd: int
     actual_income_vnd: int
     actual_expense_vnd: int
+    actual_cash_outflow_vnd: int
     actual_net_vnd: int
     absolute_error_income_vnd: int
     absolute_error_expense_vnd: int
+    absolute_error_cash_outflow_vnd: int
     absolute_error_net_vnd: int
 
 
@@ -151,9 +177,11 @@ class LedgerMethodMetrics:
     fold_count: int
     mae_income_vnd: int
     mae_expense_vnd: int
+    mae_cash_outflow_vnd: int
     mae_net_vnd: int
     wape_income_ratio: float | None
     wape_expense_ratio: float | None
+    wape_cash_outflow_ratio: float | None
     wape_net_ratio: float | None
 
 
@@ -166,6 +194,7 @@ class LedgerBaselineComparisonMetrics:
     rolling_median: LedgerMethodMetrics
     rolling_median_skill_vs_last_value_income: float | None
     rolling_median_skill_vs_last_value_expense: float | None
+    rolling_median_skill_vs_last_value_cash_outflow: float | None
     rolling_median_skill_vs_last_value_net: float | None
 
 
@@ -183,6 +212,7 @@ class _MonthlyTotals:
     income_vnd: int = 0
     expense_vnd: int = 0
     cash_adjustment_vnd: int = 0
+    cash_outflow_vnd: int = 0
 
     @property
     def net_cashflow_vnd(self) -> int:
@@ -198,6 +228,7 @@ class _LedgerHistory:
     history_start: date
     history_end: date
     as_of_date: date
+    history_scope: Literal["seed_only", "seed_plus_confirmed_reconciliation"]
     month_starts: list[date]
     totals: dict[date, _MonthlyTotals]
 
@@ -245,6 +276,7 @@ def _metrics(folds: tuple[LedgerForecastFold, ...]) -> LedgerBacktestMetrics:
         fold_count=len(folds),
         mae_income_vnd=_rounded_mae(folds, "absolute_error_income_vnd"),
         mae_expense_vnd=_rounded_mae(folds, "absolute_error_expense_vnd"),
+        mae_cash_outflow_vnd=_rounded_mae(folds, "absolute_error_cash_outflow_vnd"),
         mae_net_vnd=_rounded_mae(folds, "absolute_error_net_vnd"),
     )
 
@@ -297,6 +329,7 @@ def _load_ledger_history(connection: Connection, session_id: str) -> _LedgerHist
             ledger_transactions.c.direction,
             ledger_transactions.c.amount_vnd,
             canonical_transaction_type_expression().label("transaction_type"),
+            ledger_bill_splits.c.receivable_vnd.label("bill_receivable_vnd"),
         )
         .select_from(
             ledger_transactions.outerjoin(
@@ -305,6 +338,13 @@ def _load_ledger_history(connection: Connection, session_id: str) -> _LedgerHist
             ).outerjoin(
                 ledger_extended_transaction_semantics,
                 ledger_extended_transaction_semantics.c.transaction_id == ledger_transactions.c.id,
+            ).outerjoin(
+                ledger_bill_splits,
+                and_(
+                    ledger_bill_splits.c.session_id == ledger_transactions.c.session_id,
+                    ledger_bill_splits.c.dataset_id == ledger_transactions.c.dataset_id,
+                    ledger_bill_splits.c.source_row_key == ledger_transactions.c.row_key,
+                ),
             )
         )
         .where(
@@ -316,20 +356,52 @@ def _load_ledger_history(connection: Connection, session_id: str) -> _LedgerHist
         )
         .order_by(ledger_transactions.c.transaction_date, ledger_transactions.c.id)
     ).all()
+    overlay_rows = connection.execute(
+        select(
+            ledger_reconciliation_entries.c.transaction_date,
+            ledger_reconciliation_entries.c.direction,
+            ledger_reconciliation_entries.c.amount_vnd,
+            ledger_reconciliation_entries.c.category,
+        ).where(
+            ledger_reconciliation_entries.c.session_id == session_id,
+            ledger_reconciliation_entries.c.dataset_id == dataset["id"],
+            ledger_reconciliation_entries.c.transaction_date >= month_starts[0],
+            ledger_reconciliation_entries.c.transaction_date <= month_ends[month_starts[-1]],
+            ledger_reconciliation_entries.c.transaction_date < dataset["as_of_date"],
+        )
+    ).all()
+    rows.extend(
+        reconciliation_metric_row(
+            transaction_date=row.transaction_date,
+            direction=row.direction,
+            amount_vnd=row.amount_vnd,
+            category=row.category,
+        )
+        for row in overlay_rows
+    )
 
-    mutable_totals = {month: [0, 0, 0] for month in month_starts}
+    mutable_totals = {month: [0, 0, 0, 0] for month in month_starts}
     for row in rows:
         transaction_month = _month_start(row.transaction_date)
         bucket = mutable_totals.get(transaction_month)
         if bucket is None:
             continue
         transaction_type = row.transaction_type
-        if transaction_type in {"salary_income", "freelance_income", "allowance_income"}:
-            bucket[0] += row.amount_vnd
-        elif transaction_type == "expense":
-            bucket[1] += row.amount_vnd
-        elif transaction_type == "refund":
-            bucket[1] -= row.amount_vnd
+        bucket[3] += gross_cash_outflow_contribution(
+            row.direction, transaction_type, row.amount_vnd
+        )
+        if transaction_type in RECOGNIZED_INCOME_TYPES:
+            bucket[0] += recognized_income_contribution(transaction_type, row.amount_vnd)
+        elif transaction_type in {"expense", "refund"}:
+            bucket[1] += personal_expense_contribution(
+                transaction_type,
+                row.amount_vnd,
+                bill_receivable_vnd=row.bill_receivable_vnd,
+            )
+            if transaction_type == "expense":
+                # Personal expense excludes the payer's receivable share;
+                # cash flow still includes the original full cash advance.
+                bucket[2] -= int(row.bill_receivable_vnd or 0)
         elif transaction_type in {"debt_principal_repayment", "paid_on_behalf"}:
             bucket[2] -= row.amount_vnd
         elif transaction_type == "receivable":
@@ -342,7 +414,10 @@ def _load_ledger_history(connection: Connection, session_id: str) -> _LedgerHist
             raise LedgerForecastError("ledger contains an unsupported canonical transaction type")
     totals = {
         month: _MonthlyTotals(
-            income_vnd=values[0], expense_vnd=values[1], cash_adjustment_vnd=values[2]
+            income_vnd=values[0],
+            expense_vnd=values[1],
+            cash_adjustment_vnd=values[2],
+            cash_outflow_vnd=values[3],
         )
         for month, values in mutable_totals.items()
     }
@@ -354,6 +429,9 @@ def _load_ledger_history(connection: Connection, session_id: str) -> _LedgerHist
         history_start=dataset["history_start"],
         history_end=dataset["history_end"],
         as_of_date=dataset["as_of_date"],
+        history_scope=(
+            "seed_plus_confirmed_reconciliation" if overlay_rows else "seed_only"
+        ),
         month_starts=month_starts,
         totals=totals,
     )
@@ -369,6 +447,9 @@ def _build_fold(
     training_totals = [totals[month] for month in training_starts]
     predicted_income = _median_three(tuple(item.income_vnd for item in training_totals))
     predicted_expense = _median_three(tuple(item.expense_vnd for item in training_totals))
+    predicted_cash_outflow = _median_three(
+        tuple(item.cash_outflow_vnd for item in training_totals)
+    )
     predicted_net = _median_three(tuple(item.net_cashflow_vnd for item in training_totals))
     actual = totals[month_starts[target_index]]
     actual_net = actual.net_cashflow_vnd
@@ -383,6 +464,11 @@ def _build_fold(
         predicted_expense_vnd=predicted_expense,
         actual_expense_vnd=actual.expense_vnd,
         absolute_error_expense_vnd=abs(predicted_expense - actual.expense_vnd),
+        predicted_cash_outflow_vnd=predicted_cash_outflow,
+        actual_cash_outflow_vnd=actual.cash_outflow_vnd,
+        absolute_error_cash_outflow_vnd=abs(
+            predicted_cash_outflow - actual.cash_outflow_vnd
+        ),
         predicted_net_vnd=predicted_net,
         actual_net_vnd=actual_net,
         absolute_error_net_vnd=abs(predicted_net - actual_net),
@@ -392,6 +478,7 @@ def _build_fold(
 def _method_fold(
     predicted_income: int,
     predicted_expense: int,
+    predicted_cash_outflow: int,
     actual: _MonthlyTotals,
     predicted_net: int | None = None,
 ) -> LedgerMethodFold:
@@ -402,12 +489,17 @@ def _method_fold(
     return LedgerMethodFold(
         predicted_income_vnd=predicted_income,
         predicted_expense_vnd=predicted_expense,
+        predicted_cash_outflow_vnd=predicted_cash_outflow,
         predicted_net_vnd=resolved_predicted_net,
         actual_income_vnd=actual.income_vnd,
         actual_expense_vnd=actual.expense_vnd,
+        actual_cash_outflow_vnd=actual.cash_outflow_vnd,
         actual_net_vnd=actual_net,
         absolute_error_income_vnd=abs(predicted_income - actual.income_vnd),
         absolute_error_expense_vnd=abs(predicted_expense - actual.expense_vnd),
+        absolute_error_cash_outflow_vnd=abs(
+            predicted_cash_outflow - actual.cash_outflow_vnd
+        ),
         absolute_error_net_vnd=abs(resolved_predicted_net - actual_net),
     )
 
@@ -434,12 +526,14 @@ def _build_evaluation_fold(
         last_value=_method_fold(
             last_value_totals.income_vnd,
             last_value_totals.expense_vnd,
+            last_value_totals.cash_outflow_vnd,
             actual,
             last_value_totals.net_cashflow_vnd,
         ),
         rolling_median=_method_fold(
             rolling_median.predicted_income_vnd,
             rolling_median.predicted_expense_vnd,
+            rolling_median.predicted_cash_outflow_vnd,
             actual,
             rolling_median.predicted_net_vnd,
         ),
@@ -471,9 +565,13 @@ def _metric_for_method(
         fold_count=len(method_folds),
         mae_income_vnd=mae("income"),
         mae_expense_vnd=mae("expense"),
+        mae_cash_outflow_vnd=mae("cash_outflow"),
         mae_net_vnd=mae("net"),
         wape_income_ratio=wape("absolute_error_income_vnd", "actual_income_vnd"),
         wape_expense_ratio=wape("absolute_error_expense_vnd", "actual_expense_vnd"),
+        wape_cash_outflow_ratio=wape(
+            "absolute_error_cash_outflow_vnd", "actual_cash_outflow_vnd"
+        ),
         wape_net_ratio=wape("absolute_error_net_vnd", "actual_net_vnd"),
     )
 
@@ -506,6 +604,10 @@ def _comparison_metrics(
         rolling_median_skill_vs_last_value_expense=_skill_vs_last_value(
             _total_method_error(rolling_median_folds, "absolute_error_expense_vnd"),
             _total_method_error(last_value_folds, "absolute_error_expense_vnd"),
+        ),
+        rolling_median_skill_vs_last_value_cash_outflow=_skill_vs_last_value(
+            _total_method_error(rolling_median_folds, "absolute_error_cash_outflow_vnd"),
+            _total_method_error(last_value_folds, "absolute_error_cash_outflow_vnd"),
         ),
         rolling_median_skill_vs_last_value_net=_skill_vs_last_value(
             _total_method_error(rolling_median_folds, "absolute_error_net_vnd"),
@@ -593,6 +695,12 @@ def forecast_ledger(
         recent = [totals[month] for month in month_starts[-_TRAINING_MONTHS:]]
         predicted_income = _median_three(tuple(item.income_vnd for item in recent))
         predicted_expense = _median_three(tuple(item.expense_vnd for item in recent))
+        predicted_cash_outflow = _median_three(
+            tuple(item.cash_outflow_vnd for item in recent)
+        )
+        # Preserve the served `predicted_net_vnd` contract: it is the
+        # difference of the two served personal income/expense baselines.
+        predicted_net = predicted_income - predicted_expense
         horizon_start = _next_month(month_starts[-1])
         horizon_end = date(
             horizon_start.year,
@@ -611,7 +719,12 @@ def forecast_ledger(
             dataset_id=history.dataset_id,
             snapshot_id=history.snapshot_id,
             source=LEDGER_FORECAST_SOURCE,
-            source_table=LEDGER_FORECAST_SOURCE_TABLE,
+            source_table=(
+                LEDGER_FORECAST_RECONCILIATION_SOURCE_TABLE
+                if history.history_scope == "seed_plus_confirmed_reconciliation"
+                else LEDGER_FORECAST_SOURCE_TABLE
+            ),
+            history_scope=history.history_scope,
             basis=history.basis,
             seed_version=history.seed_version,
             model_version=LEDGER_FORECAST_MODEL_VERSION,
@@ -624,13 +737,16 @@ def forecast_ledger(
             training_months=training_months,
             backtest_fold_count=len(folds),
             holdout=holdout_metrics,
+            personal_expense_metric="actual_expense",
+            stress_outflow_metric="cash_outflow",
         )
 
         return LedgerForecastResult(
             forecast_month=horizon_start.strftime("%Y-%m"),
             predicted_income_vnd=predicted_income,
             predicted_expense_vnd=predicted_expense,
-            predicted_net_vnd=predicted_income - predicted_expense,
+            predicted_cash_outflow_vnd=predicted_cash_outflow,
+            predicted_net_vnd=predicted_net,
             basis=history.basis,
             seed_version=history.seed_version,
             backtest=LedgerBacktestResult(

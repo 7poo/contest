@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "test": "vitest run",
-    "test:e2e": "node e2e/agent-turns.spec.mjs && node e2e/planning-workflow.spec.mjs && node e2e/mic-fallback.spec.mjs",
+    "test:e2e": "node e2e/agent-turns.spec.mjs && node e2e/planning-workflow.spec.mjs && node e2e/mic-fallback.spec.mjs && node e2e/l6-workspace.spec.mjs",
     "test:e2e:mic": "node e2e/mic-fallback.spec.mjs",
     "test:e2e:layout": "node e2e/layout.spec.mjs",
     "test:e2e:planning": "node e2e/planning-workflow.spec.mjs",

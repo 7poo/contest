@@ -46,9 +46,12 @@ from .agent.read_tools import (
     ForecastProvenance,
     LedgerPeriodNotCovered,
     MonthlyForecastReadResult,
+    ProfileCompletenessReadResult,
+    ProfilePreferencesReadResult,
     ProfileReadResult,
     ReadToolRegistry,
     StaleReadSnapshot,
+    assess_task_completeness,
     bind_authenticated_read_context,
 )
 from .agent.text_router import missing_purchase_fields, parse_text_intent
@@ -101,8 +104,10 @@ from .ledger_forecast import (
     LedgerForecastError,
     forecast_ledger,
 )
+from .ledger_routes import create_ledger_router
 from .optimizer import GoalSpec, optimize_goals
-from .personalization import compute_priority_hint, compute_priority_preference, fetch_draft_history
+from .personalization import compute_priority_preference, fetch_draft_history
+from .realtime_routes import create_realtime_router
 from .repository import (
     BillSplitIdempotencyConflict,
     BillSplitNotFound,
@@ -161,6 +166,7 @@ def _build_monthly_forecast(
         month_start=eligible_month_start,
         predicted_income_vnd=ledger_baseline.predicted_income_vnd,
         predicted_expense_vnd=ledger_baseline.predicted_expense_vnd,
+        predicted_cash_outflow_vnd=ledger_baseline.predicted_cash_outflow_vnd,
         source="synthetic_ledger",
         basis=ledger_baseline.basis,
         seed_version=ledger_baseline.seed_version,
@@ -172,6 +178,7 @@ def _planning_forecast_payload(provenance: ForecastProvenance) -> dict[str, Any]
     return {
         "source": "ledger_transactions",
         "source_table": provenance.source_table,
+        "history_scope": provenance.history_scope,
         "basis": provenance.basis,
         "seed_version": provenance.seed_version,
         "model_version": provenance.model_version,
@@ -185,6 +192,8 @@ def _planning_forecast_payload(provenance: ForecastProvenance) -> dict[str, Any]
         "training_months": list(provenance.training_months),
         "backtest_fold_count": provenance.backtest_fold_count,
         "holdout": asdict(provenance.holdout),
+        "personal_expense_metric": provenance.personal_expense_metric,
+        "stress_outflow_metric": provenance.stress_outflow_metric,
     }
 
 
@@ -254,13 +263,15 @@ class QueryMetricRequest(BaseModel):
     `_MetricRequestShape` already uses.
     """
 
-    metric: Literal["net_cashflow", "actual_expense", "savings_rate", "cash_outflow"]
+    metric: Literal[
+        "net_cashflow", "actual_expense", "savings_rate", "cash_outflow", "total_income"
+    ]
     filters: dict[str, str] = Field(default_factory=dict)
     period: str
     compare: str | None = None
     source: Literal["planned", "ledger"] = "planned"
     metric_version: Literal["v1", "v2"] = "v1"
-    group_by: Literal["date", "category"] | None = None
+    group_by: Literal["date", "category", "month"] | None = None
 
 
 class ForecastCashflowRequest(BaseModel):
@@ -598,6 +609,9 @@ def create_app(database_url: str | None = None) -> FastAPI:
         if row.status != "active" or _aware(row.expires_at) <= datetime.now(UTC):
             raise HTTPException(status_code=401, detail="session expired")
         return row
+
+    app.include_router(create_ledger_router(engine, current_session, _record_audit))
+    app.include_router(create_realtime_router(current_session))
 
     def _load_profile(connection: Connection, session_id: str) -> dict[str, Any]:
         session_row = connection.execute(
@@ -1306,6 +1320,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 connection,
                 session_id=session.id,
                 snapshot_id=profile["snapshot_id"],
+                base_version=profile["version"],
                 kind="purchase",
                 assumptions=assumptions,
                 result=result,
@@ -1454,6 +1469,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 connection,
                 session_id=session.id,
                 snapshot_id=profile["snapshot_id"],
+                base_version=profile["version"],
                 kind="optimization",
                 assumptions=assumptions,
                 result=result,
@@ -1519,6 +1535,8 @@ def create_app(database_url: str | None = None) -> FastAPI:
             "basis": result.basis,
             "seed_version": result.seed_version,
         }
+        if result.history_scope is not None:
+            response["history_scope"] = result.history_scope
         if result.group_by is not None:
             response["group_by"] = result.group_by
             response["groups"] = [
@@ -1730,6 +1748,17 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 status_code=409,
                 detail="scenario was computed against a different snapshot; recreate it",
             )
+        if scenario.base_version != profile["version"]:
+            _record_audit(
+                "plan.draft_rejected",
+                session.id,
+                object_id=scenario.scenario_id,
+                metadata={"scenario_id": scenario.scenario_id, "reason": "stale_session_version"},
+            )
+            raise HTTPException(
+                status_code=409,
+                detail="scenario was computed against an older session version; recreate it",
+            )
 
         # Planning scenarios are current only for the exact workflow revision
         # and option that produced them. This makes an older option unusable
@@ -1743,6 +1772,8 @@ def create_app(database_url: str | None = None) -> FastAPI:
             current_option = (
                 planning_workflow is not None
                 and planning_workflow.workflow_id == workflow_id
+                and planning_workflow.snapshot_id == request.base_snapshot_id
+                and planning_workflow.base_version == request.base_version
                 and isinstance(source_revision, int)
                 and not isinstance(source_revision, bool)
                 and isinstance(source_option, int)
@@ -2345,6 +2376,8 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 forecast = reader.execute(ReadToolRegistry.MONTHLY_FORECAST, {})
                 assert isinstance(typed_profile, ProfileReadResult)
                 assert isinstance(forecast, MonthlyForecastReadResult)
+                preferences = reader.execute(ReadToolRegistry.PREFERENCES, {})
+                assert isinstance(preferences, ProfilePreferencesReadResult)
                 cutoff = forecast.provenance.cutoff
                 period_start = date(cutoff.year, cutoff.month, 1)
                 metric = reader.execute(
@@ -2390,6 +2423,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
                     month_start=month_start,
                     predicted_income_vnd=forecast.predicted_income_vnd,
                     predicted_expense_vnd=forecast.predicted_expense_vnd,
+                    predicted_cash_outflow_vnd=forecast.predicted_cash_outflow_vnd,
                     source="synthetic_ledger",
                     basis=forecast.provenance.basis,
                     seed_version=forecast.provenance.seed_version,
@@ -2398,6 +2432,10 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 forecast_summary = _planning_forecast_payload(forecast.provenance)
                 forecast_summary.update(
                     {
+                        "predicted_income_vnd": forecast.predicted_income_vnd,
+                        "predicted_personal_expense_vnd": forecast.predicted_expense_vnd,
+                        "predicted_cash_outflow_vnd": forecast.predicted_cash_outflow_vnd,
+                        "predicted_net_vnd": forecast.predicted_net_vnd,
                         "risk_month_start": month_start.isoformat(),
                         "risk_month_end": (
                             _add_months(month_start, 1) - timedelta(days=1)
@@ -2406,9 +2444,9 @@ def create_app(database_url: str | None = None) -> FastAPI:
                     }
                 )
                 risk = compare_monthly_forecast_risk(snapshot, monthly_forecast, horizon_date)
-                priority_hint = compute_priority_hint(
-                    fetch_draft_history(connection, session_id=current.session_id)
-                )
+                priority_payload = asdict(preferences)
+                priority_payload["snapshot_id"] = preferences.snapshot_id
+                priority_hint = preferences.confirmed_choices.priority_hint
                 current_result = optimize_goals(
                     snapshot, goal_specs, horizon_date, priority_hint, risk
                 )
@@ -2449,12 +2487,14 @@ def create_app(database_url: str | None = None) -> FastAPI:
                             "period": metric.period,
                         },
                         "forecast": forecast_summary,
+                        "preference": priority_payload,
                     }
                     scenario_records.append(
                         create_scenario(
                             connection,
                             session_id=current.session_id,
                             snapshot_id=current.snapshot_id,
+                            base_version=current.base_version,
                             kind="optimization",
                             assumptions=assumptions,
                             result=result,
@@ -2873,7 +2913,18 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 }
             )
 
-        ready = bool(state.get("selected_goal_id") and state.get("horizon_date"))
+        completeness = assess_task_completeness(
+            typed_profile,
+            task="goal_planning",
+            goal_id=state.get("selected_goal_id"),
+            horizon_date=(
+                date.fromisoformat(state["horizon_date"])
+                if state.get("horizon_date")
+                else None
+            ),
+        )
+        assert isinstance(completeness, ProfileCompletenessReadResult)
+        ready = completeness.complete
         if ready and (changed or not state.get("scenario_ids")):
             updated, comparison, assistant_text = _plan_comparison(
                 current=current,

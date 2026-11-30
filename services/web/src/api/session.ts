@@ -7,10 +7,14 @@ export function getDemoProfiles(signal?: AbortSignal): Promise<DemoProfilesRespo
 }
 
 /** POST /demo/session — create an isolated profile and synthetic history. */
-export function createDemoSession(profileId = "standard", signal?: AbortSignal): Promise<Session> {
+export function createDemoSession(
+  profileId = "standard",
+  ledgerVariant: "classic" | "expanded" = "classic",
+  signal?: AbortSignal,
+): Promise<Session> {
   return request<Session>("/demo/session", {
     method: "POST",
-    body: { profile_id: profileId },
+    body: { profile_id: profileId, ledger_variant: ledgerVariant },
     signal,
   });
 }

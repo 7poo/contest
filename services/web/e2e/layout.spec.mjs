@@ -49,6 +49,28 @@ try {
     ]);
 
     if (await greeting.isVisible().catch(() => false)) {
+      const reconciliationSummary = page.locator(".reconciliation-flow summary");
+      await reconciliationSummary.waitFor({ timeout: 8000 });
+      const summaryBox = await reconciliationSummary.boundingBox();
+      assert.ok(summaryBox && summaryBox.width >= 44 && summaryBox.height >= 44, "classic reconciliation summary is below 44px");
+      await reconciliationSummary.click();
+      await page.getByRole("button", { name: "Thêm dòng" }).click();
+      const workspaceTargets = await page.evaluate(() =>
+        Array.from(document.querySelectorAll(
+          ".reconciliation-flow summary, .reconciliation-flow button, .reconciliation-flow input:not([type=checkbox]), .reconciliation-flow select, .monthly-metric-panel summary, .monthly-metric-panel button",
+        ))
+          .filter((element) => element.getClientRects().length > 0)
+          .map((element) => {
+            const rect = element.getBoundingClientRect();
+            return { label: element.getAttribute("aria-label") || element.textContent?.trim(), width: rect.width, height: rect.height };
+          }),
+      );
+      assert.ok(workspaceTargets.length > 0, "classic workspace controls were not rendered");
+      assert.ok(
+        workspaceTargets.every((target) => target.width >= 44 && target.height >= 44),
+        "classic workspace target below 44px at " + width + "px: " + JSON.stringify(workspaceTargets.filter((target) => target.width < 44 || target.height < 44)),
+      );
+
       const chipCount = await page.getByRole("group", { name: "Gợi ý câu hỏi" }).getByRole("button").count();
       assert.ok(chipCount > 0, "missing suggestion chips");
 

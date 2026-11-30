@@ -462,6 +462,97 @@ bill_split_idempotency = Table(
     ),
 )
 
+# Structured, user-entered historical transactions are stored separately from
+# the immutable synthetic seed ledger. Only confirmed rows live in the entries
+# table; pending rows stay in the draft's bounded structured JSON preview.
+# This preserves the seed manifest's count/opening balance while letting L3/L4
+# read a single actual-history overlay for confirmed corrections.
+ledger_reconciliation_drafts = Table(
+    "ledger_reconciliation_drafts",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("session_id", String(36), nullable=False),
+    Column("dataset_id", String(36), nullable=False),
+    Column("base_snapshot_id", String(36), nullable=False),
+    Column("base_version", Integer, nullable=False),
+    Column("transaction_date", Date, nullable=False),
+    Column("result_json", json_type, nullable=False),
+    Column("status", String(16), nullable=False, server_default="pending"),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+    UniqueConstraint("session_id", "id", name="uq_ledger_reconciliation_drafts_owner_id"),
+    ForeignKeyConstraint(
+        ["session_id", "dataset_id"],
+        ["demo_datasets.session_id", "demo_datasets.id"],
+        name="fk_ledger_reconciliation_drafts_dataset_owner",
+    ),
+    ForeignKeyConstraint(
+        ["session_id", "base_snapshot_id"],
+        ["financial_snapshots.session_id", "financial_snapshots.id"],
+        name="fk_ledger_reconciliation_drafts_snapshot_owner",
+    ),
+    CheckConstraint("base_version >= 1", name="ck_ledger_reconciliation_drafts_base_version"),
+    CheckConstraint(
+        "status IN ('pending', 'committed', 'expired')",
+        name="ck_ledger_reconciliation_drafts_status",
+    ),
+)
+
+ledger_reconciliation_idempotency = Table(
+    "ledger_reconciliation_idempotency",
+    metadata,
+    Column("session_id", String(36), nullable=False),
+    Column("request_key", String(128), nullable=False),
+    Column("reconciliation_draft_id", String(36), nullable=False),
+    Column("receipt_json", json_type, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    PrimaryKeyConstraint(
+        "session_id", "request_key", name="pk_ledger_reconciliation_idempotency"
+    ),
+    ForeignKeyConstraint(
+        ["session_id", "reconciliation_draft_id"],
+        ["ledger_reconciliation_drafts.session_id", "ledger_reconciliation_drafts.id"],
+        name="fk_ledger_reconciliation_idempotency_draft_owner",
+    ),
+)
+
+ledger_reconciliation_entries = Table(
+    "ledger_reconciliation_entries",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("session_id", String(36), nullable=False),
+    Column("dataset_id", String(36), nullable=False),
+    Column("reconciliation_draft_id", String(36), nullable=False),
+    Column("entry_id", String(36), nullable=False),
+    Column("transaction_date", Date, nullable=False),
+    Column("direction", String(8), nullable=False),
+    Column("amount_vnd", BigInteger, nullable=False),
+    Column("category", String(32), nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    UniqueConstraint(
+        "session_id", "dataset_id", "entry_id",
+        name="uq_ledger_reconciliation_entries_scope_entry",
+    ),
+    ForeignKeyConstraint(
+        ["session_id", "dataset_id"],
+        ["demo_datasets.session_id", "demo_datasets.id"],
+        name="fk_ledger_reconciliation_entries_dataset_owner",
+    ),
+    ForeignKeyConstraint(
+        ["session_id", "reconciliation_draft_id"],
+        ["ledger_reconciliation_drafts.session_id", "ledger_reconciliation_drafts.id"],
+        name="fk_ledger_reconciliation_entries_draft_owner",
+    ),
+    CheckConstraint("direction IN ('income', 'expense')", name="ck_ledger_reconciliation_entries_direction"),
+    CheckConstraint("amount_vnd > 0", name="ck_ledger_reconciliation_entries_amount"),
+    CheckConstraint(
+        "(direction = 'income' AND category IN ('salary', 'freelance', 'allowance')) OR "
+        "(direction = 'expense' AND category IN ('housing', 'food', 'utilities', 'transport', "
+        "'family_support', 'education', 'lifestyle', 'medical', 'shopping'))",
+        name="ck_ledger_reconciliation_entries_category_direction",
+    ),
+)
+
 ledger_bill_splits = Table(
     "ledger_bill_splits",
     metadata,

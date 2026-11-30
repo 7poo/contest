@@ -1,1 +1,11 @@
 case_id,provider,model,device,network,transcript_ok,tool_ok,args_ok,result_ok,task_complete,first_useful_audio_ms,interrupt_stop_ms,error_category,notes
+V01,OpenAI Realtime,gpt-realtime-2.1 + gpt-live-transcribe,,,,,,,,,,NOT_RUN,No provider credential or second-device HTTPS in this review
+V02,OpenAI Realtime,gpt-realtime-2.1 + gpt-live-transcribe,,,,,,,,,,NOT_RUN,No provider credential or second-device HTTPS in this review
+V03,OpenAI Realtime,gpt-realtime-2.1 + gpt-live-transcribe,,,,,,,,,,NOT_RUN,No provider credential or second-device HTTPS in this review
+V04,OpenAI Realtime,gpt-realtime-2.1 + gpt-live-transcribe,,,,,,,,,,NOT_RUN,No provider credential or second-device HTTPS in this review
+V05,OpenAI Realtime,gpt-realtime-2.1 + gpt-live-transcribe,,,,,,,,,,NOT_RUN,No provider credential or second-device HTTPS in this review
+V06,OpenAI Realtime,gpt-realtime-2.1 + gpt-live-transcribe,,,,,,,,,,NOT_RUN,No provider credential or second-device HTTPS in this review
+V07,OpenAI Realtime,gpt-realtime-2.1 + gpt-live-transcribe,,,,,,,,,,NOT_RUN,No provider credential or second-device HTTPS in this review
+V08,OpenAI Realtime,gpt-realtime-2.1 + gpt-live-transcribe,,,,,,,,,,NOT_RUN,No provider credential or second-device HTTPS in this review
+V09,OpenAI Realtime,gpt-realtime-2.1 + gpt-live-transcribe,,,,,,,,,,NOT_RUN,No provider credential or second-device HTTPS in this review
+V10,OpenAI Realtime,gpt-realtime-2.1 + gpt-live-transcribe,,,,,,,,,,NOT_RUN,No provider credential or second-device HTTPS in this review

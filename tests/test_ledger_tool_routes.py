@@ -79,7 +79,8 @@ def test_ledger_forecast_requires_bearer_and_reports_chronological_holdout(tmp_p
     assert artifact["source_table"] == "ledger_transactions"
     assert artifact["basis"] == "synthetic"
     assert artifact["seed_version"] == history["dataset"]["seed_version"]
-    assert artifact["model_version"] == "rolling_median_3m_v1"
+    assert artifact["model_version"] == "rolling_median_3m_v2"
+    assert artifact["history_scope"] == "seed_only"
     assert artifact["cutoff"] == "2026-10-31"
     assert artifact["horizon_start"] == "2026-11-01"
     assert artifact["horizon_end"] == "2026-11-30"

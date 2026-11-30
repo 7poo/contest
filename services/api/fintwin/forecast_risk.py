@@ -12,6 +12,7 @@ from __future__ import annotations
 import calendar
 from dataclasses import dataclass
 from datetime import date
+from typing import Literal
 
 from .finance import CashItem, Snapshot, _occurrences, safe_to_spend
 
@@ -50,6 +51,7 @@ class MonthlyForecast:
     basis: str
     seed_version: str | None = None
     cutoff_date: date | None = None
+    predicted_cash_outflow_vnd: int | None = None
 
 
 @dataclass(frozen=True)
@@ -71,6 +73,8 @@ class ForecastRiskAssumptions:
     income_date: date
     forecast_month_plan_replaced: bool
     planned_outside_month_retained: bool
+    stress_outflow_vnd: int
+    stress_outflow_metric: Literal["cash_outflow", "legacy_predicted_expense"]
 
 
 @dataclass(frozen=True)
@@ -108,10 +112,23 @@ def _validate_inputs(
     if any(type(item.amount_vnd) is not int for item in snapshot.items):
         raise ForecastRiskError("planned amounts must be integer VND")
 
-    for field_name, amount in (
-        ("predicted_income_vnd", forecast.predicted_income_vnd),
-        ("predicted_expense_vnd", forecast.predicted_expense_vnd),
-    ):
+    if forecast.predicted_cash_outflow_vnd is None:
+        totals_to_validate = (
+            ("predicted_income_vnd", forecast.predicted_income_vnd),
+            ("predicted_expense_vnd", forecast.predicted_expense_vnd),
+        )
+    else:
+        if type(forecast.predicted_expense_vnd) is not int:
+            raise InvalidMonthlyForecastError(
+                "predicted_expense_vnd must be an integer VND amount"
+            )
+        totals_to_validate = (("predicted_income_vnd", forecast.predicted_income_vnd),)
+        gross_outflow = forecast.predicted_cash_outflow_vnd
+        if type(gross_outflow) is not int or gross_outflow < 0:
+            raise InvalidMonthlyForecastError(
+                "predicted_cash_outflow_vnd must be a nonnegative integer VND amount"
+            )
+    for field_name, amount in totals_to_validate:
         if type(amount) is not int or amount < 0:
             raise InvalidMonthlyForecastError(
                 f"{field_name} must be a nonnegative integer VND amount"
@@ -179,7 +196,15 @@ def _stress_snapshot(
             outside_month.append(CashItem(occurrence, item.amount_vnd, item.label))
 
     stress_items = tuple(outside_month) + (
-        CashItem(forecast.month_start, -forecast.predicted_expense_vnd, "forecast expense"),
+        CashItem(
+            forecast.month_start,
+            -(
+                forecast.predicted_expense_vnd
+                if forecast.predicted_cash_outflow_vnd is None
+                else forecast.predicted_cash_outflow_vnd
+            ),
+            "forecast cash outflow",
+        ),
         CashItem(month_end, forecast.predicted_income_vnd, "forecast income"),
     )
     return Snapshot(
@@ -242,5 +267,15 @@ def compare_monthly_forecast_risk(
             income_date=month_end,
             forecast_month_plan_replaced=True,
             planned_outside_month_retained=True,
+            stress_outflow_vnd=(
+                forecast.predicted_expense_vnd
+                if forecast.predicted_cash_outflow_vnd is None
+                else forecast.predicted_cash_outflow_vnd
+            ),
+            stress_outflow_metric=(
+                "legacy_predicted_expense"
+                if forecast.predicted_cash_outflow_vnd is None
+                else "cash_outflow"
+            ),
         ),
     )

@@ -24,7 +24,7 @@ export default function App() {
   const chat = useAgentChat(profile, session, voice);
 
   return (
-    <PhoneFrame>
+    <PhoneFrame voiceState={voice.voiceState} voiceLevel={voice.voiceLevel}>
       <main className="app">
         <Header />
         {!isReady && (
@@ -32,7 +32,8 @@ export default function App() {
             hasSession={session !== null}
             connecting={connection === "connecting"}
             error={error}
-            onStart={createSession}
+            onStart={() => void createSession()}
+            onStartExpanded={() => void createSession("expanded")}
             onRetry={refetch}
           />
         )}
@@ -50,6 +51,7 @@ export default function App() {
             <WorkspaceArea
               events={chat.events}
               sessionId={session?.session_id ?? null}
+              session={session}
               profile={profile}
               token={session?.token ?? null}
               plans={plans}
@@ -61,7 +63,8 @@ export default function App() {
               busy={chat.busy}
               disabled={false}
               onSubmitText={(text) => void chat.askFreeText(text)}
-              onSubmitViaMic={(text, micPermission) => void chat.askViaMic(text, micPermission)}
+              onStartVoice={chat.startVoiceTurn}
+              onStopVoice={chat.stopVoiceTurn}
               voiceFallbackNotice={chat.voiceFallbackNotice}
             />
           </>

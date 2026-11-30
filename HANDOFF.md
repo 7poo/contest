@@ -2,6 +2,100 @@
 
 Newest entry on top. See `AGENTS.md` ("Handoff log") for what belongs here. Each entry: what changed, the exact test/lint command you ran and its result, what's left or blocked. <!-- header -->
 
+## 2026-11-30 — Review tích hợp MVP L1–L7
+
+Các agent Luna Max triển khai code. Review cuối sửa qua handoff lại cho agent các lỗi nút mở phiên, retry sau reconnect, version cũ, vùng chạm mobile, tiền ra dùng cho stress và quyền dùng giọng cục bộ. README, kiến trúc, API contract, codemap và release gates phản ánh hành vi đã kiểm.
+
+- `powershell -ExecutionPolicy Bypass -File scripts/check.ps1` trên SQLite tạm → 292 passed, 9 skipped, Ruff sạch. PostgreSQL 16 tạm qua `uv run --frozen alembic -c alembic.ini upgrade head` đến 0009 và `uv run --frozen --extra dev python -m pytest -q` → 301 passed. Cả hai có cảnh báo Starlette/httpx.
+- Trên PostgreSQL, TestClient gửi đồng thời cùng khóa confirm đối soát → cùng receipt. Hai draft cạnh tranh cùng version → 200/409 và một lần tăng version.
+- Trong `services/web`: `npm test` → 70 passed, `npm run typecheck` và `npm run build` → pass, build có cảnh báo JS chunk lớn. `npm run test:e2e` → chat, planning, mic fallback, bill, đối soát và metric đạt. `npm run test:e2e:layout` → 375/1280 px đạt.
+- Chromium với SDP và data channel mô phỏng, FastAPI thật → đúng item transcript, đúng lời phản hồi từ server, đóng call một lần. Khi chỉ có giọng cloud, UI dùng text.
+
+Còn mở: credential để đo provider thật, âm thanh/ngắt lời trên thiết bị thứ hai qua HTTPS và nghiệm thu deploy công khai. `evals/voice-results.csv` ghi `NOT_RUN` cho 10 case không có credential, không có số đo provider.
+
+## 2026-11-30 — Review README và kiến trúc bổ sung
+
+README có cách chạy API + web local, Compose, câu hỏi và prompt mẫu cho fixture mặc định, trạng thái voice/bill và các link triển khai. Bản kiến trúc L1–L7 giữ nội dung thiết kế bổ sung, đánh dấu các schema/tool đề xuất và đối chiếu đường seed, DWH, metric, stress, goal, bill và event đang chạy. Roadmap theo checklist MVP. Sửa hai link tầng trong kiến trúc sản phẩm và giữ yêu cầu xác nhận tường minh qua UI.
+
+- `uv run --frozen --extra dev python -m pytest -q` → 262 passed, 9 skipped, 1 cảnh báo Starlette/httpx.
+- `uv run --frozen --extra dev ruff check .` → pass.
+- `uv run --frozen --extra dev python -X utf8 -` với FastAPI TestClient và SQLite tạm → prompt README trả chi tiêu 18.000.000 VND, tạo bản nháp mua máy tính và lưu đúng một plan sau confirm. Chuỗi planning standard có comparison nhưng phương án 1 bị chặn tại bước draft, nên luồng lưu planning đầy đủ tiếp tục dùng fixture `steady_salary`.
+- `docker compose config --quiet` với giá trị cấu hình kiểm thử và `git -c core.safecrlf=false diff --check` → pass. Kiểm liên kết/anchor Markdown bằng Node → pass.
+
+Còn mở theo các gate hiện hành: xác minh PostgreSQL trên build demo, UI chia bill và voice realtime/HTTPS. Lượt này kiểm API local và cấu hình Compose.
+
+## 2026-11-30 — Bổ sung đặc tả triển khai MVP
+
+Mở rộng `docs/architecture-intelligence-layers.md` thành đặc tả L1–L7 có đầu vào, bảng/grain, quy tắc xử lý, lỗi, output và fixture kiểm tay. `docs/architecture.md` có sơ đồ tuần tự planning, lời thoại với profile cụ thể và hành vi UI chia bill dự kiến. `docs/release-plan-intelligence.md` ghi tiêu chí đạt và vai trò cho từng kịch bản. Phạm vi vẫn là fixture giả lập và engine hiện có.
+
+- `uv run --frozen --extra dev python -m pytest -q` → 262 passed, 9 skipped, 1 cảnh báo Starlette/httpx.
+- `uv run --frozen --extra dev ruff check .` → pass.
+- `uv run --frozen --extra dev python -X utf8 -` với FastAPI TestClient và SQLite tạm → request metric trong tài liệu trả 18.000.000 VND và tổng nhóm khớp; chuỗi `steady_salary` tạo comparison, đổi ưu tiên, draft, confirm và replay đúng một plan.
+- `git -c core.safecrlf=false diff --check` và kiểm link/anchor bằng Node → pass.
+
+Còn mở: xác minh PostgreSQL 0007–0008 ở môi trường demo, ghép workspace bill nếu đưa vào trình diễn, nghiệm thu provider realtime/HTTPS. Lượt này kiểm API local và backend suite.
+
+## 2026-11-30 — Thu gọn kiến trúc MVP trên dữ liệu giả lập
+
+Sửa trực tiếp kiến trúc sản phẩm, đặc tả L2–L7 và checklist MVP. Chốt luồng hoạch định qua text theo mục tiêu có sẵn, giữ SQL metric, baseline trung vị, đọc hồ sơ theo snapshot và kiểm reserve qua finance engine đã có. Bỏ hạng mục fine-tune/huấn luyện, pipeline dữ liệu mới, học hành vi và solver mới khỏi checklist. Đồng bộ các đoạn liên quan trong API contract, codemap, demo-plan và mock-data. Đây là thay đổi tài liệu, giữ nguyên hành vi API và schema.
+
+- `uv run --frozen --extra dev python -m pytest -q` → 262 passed, 9 skipped, 1 cảnh báo Starlette/httpx.
+- `uv run --frozen --extra dev ruff check .` → pass.
+- `git -c core.safecrlf=false diff --check` → pass. Kiểm Markdown bằng Node → 130 liên kết cục bộ, 6 anchor và code fence của 7 tài liệu hợp lệ.
+
+Còn mở: xác minh migration 0007–0008 trên PostgreSQL của môi trường demo, UI chia bill nếu đưa vào trình diễn và nghiệm thu voice realtime/HTTPS theo release gates. Lượt này chưa chạy lại PostgreSQL, browser E2E hoặc provider.
+
+## 2026-11-30 — Đặc tả backend sáu tầng
+
+Kiến trúc và sơ đồ giữ mã L2–L7. Seed trở thành bước chuẩn bị mock. Đặc tả ghi grain và đối soát DWH, bản đọc hồ sơ theo snapshot và tác vụ, công thức semantic, forecast tháng và stress, LP hai pha, chia bill và quy trình confirm. Checklist bổ sung đầu ra chưa hoàn thành cùng điều kiện nghiệm thu. Đồng bộ README, API contract, codemap và mock data. Lượt này cập nhật tài liệu.
+
+- `uv run --frozen --extra dev python -m pytest -q` → 262 passed, 9 skipped, 1 cảnh báo Starlette/httpx.
+- `uv run --frozen --extra dev ruff check .` → pass.
+- `git -c core.safecrlf=false diff --check` → pass. Kiểm tra Markdown bằng Node → 120 liên kết file cục bộ hợp lệ và code fence cân bằng.
+
+Còn mở: xác minh 0007/0008 trên PostgreSQL, metadata hồ sơ theo trường và theo tác vụ, đối soát target forecast với L3, và nối UI chia bill.
+
+## 2026-11-30 — Voice activity ring and native keyboard reveal
+
+After visual review, replaced the short-lived orb flight with a persistent colored ring around the phone-frame tai thỏ while `VoiceState` is active. `useMicDemo` now meters microphone RMS in memory through `AnalyserNode` only (no audio samples are stored/logged); the ring glow and three bars react to the normalized `voiceLevel`, while quiet input remains visibly in the listening state. The textarea focus path now requests the browser Virtual Keyboard API when available, while retaining the native focus fallback for iOS/other browsers; the composer grows to 76px before any text is entered. The indicator is decorative/aria-hidden and disappears when idle.
+
+Evidence:
+
+- `npm test -- --run` → **12 files, 62 passed**.
+- `npm run typecheck` → **pass**; `npm run build` → **pass** with the existing 705.23 kB chunk-size warning.
+- `$env:WEB_URL='http://127.0.0.1:5173/'; npm run test:e2e:layout` → **375px and 1280px pass**, no overflow and all buttons ≥44px.
+- `$env:WEB_URL='http://127.0.0.1:5173/'; npm run test:e2e` → **text gateway, planning workflow and Chromium mic fallback pass**.
+- Local Chrome fake-mic smoke → indicator mounted in listening state with no page errors; focused textarea reports `input-bar--expanded`, `min-height: 76px` and focus retained.
+
+Remaining: only a physical mobile browser can display its real OS keyboard/notch; fake mic is silent, so an actual spoken input is still required to visually verify non-zero bar movement. Provider speech-to-text/TTS and HTTPS device validation remain open.
+
+## 2026-11-30 — Initial focus expansion and voice-state animation (superseded by ring)
+
+The composer now visibly grows upward as soon as its textarea receives focus (not only after text is entered); the native mobile browser remains responsible for opening its keyboard. `PhoneFrame` accepts the real `VoiceState` and renders an aria-hidden gradient mascot orb that animates from the composer area to the decorative Dynamic Island/tai thỏ whenever listening, processing or speaking starts. Idle keeps the orb out of the DOM. Added unit coverage for active/idle orb mounting and kept the interaction docs aligned.
+
+Evidence:
+
+- `npm test -- --run` → **12 files, 62 passed**.
+- `npm run typecheck` → **pass**; `npm run build` → **pass** with the existing 703.95 kB chunk-size warning.
+- `$env:WEB_URL='http://127.0.0.1:5173/'; npm run test:e2e:layout` → **375px and 1280px pass**, no overflow and all buttons ≥44px.
+- `$env:WEB_URL='http://127.0.0.1:5173/'; npm run test:e2e` → **text gateway, planning workflow and Chromium mic fallback pass**.
+
+Remaining: a real mobile keyboard/notch can only be observed on a physical device; provider speech input/output and HTTPS device validation remain open.
+
+## 2026-11-30 — Composer UI: insert prompts, growing text input and explicit mic semantics
+
+Reworked `services/web/src/components/InputBar.tsx` and its CSS to match the phone composer direction: a standalone insert button opens two deterministic demo prompts (no CSV/file-ingestion claim), the single-line input is now a mobile-friendly growing `textarea` with Enter-to-send and Shift+Enter newline behavior, and send/mic controls retain 44px touch targets. The mic action is labeled `Nói`/`Bắt đầu nói` and titled as question recording; the old speaker icon no longer masquerades as a mic mute control while no output voice provider exists. Explicit heading/body colors and placeholder colors avoid low-contrast text in the composer. Updated F02.3 docs and added `InputBar.test.tsx` coverage for insert behavior, semantics, expansion and keyboard submit.
+
+Evidence:
+
+- `npm test -- --run src/components/InputBar.test.tsx` → **2 passed**.
+- `npm test -- --run` → **11 files, 60 passed**.
+- `npm run typecheck` → **pass**; `npm run build` → **pass** with the existing 703.84 kB chunk-size warning.
+- `$env:WEB_URL='http://127.0.0.1:5173/'; npm run test:e2e:layout` → **375px and 1280px pass**, no overflow and all buttons ≥44px.
+- `$env:WEB_URL='http://127.0.0.1:5173/'; npm run test:e2e` → **text gateway, planning workflow and Chromium mic fallback pass**.
+
+Remaining: browser keyboard opening is delegated to the native mobile browser; real speech-to-text/TTS remains blocked on the provider credential and `/realtime/session` route.
+
 ## 2026-11-30 — Structured bill split backend and ledger reconciliation
 
 Added the structured, no-OCR bill slice. `POST /bills/drafts` accepts only bounded participant/item IDs and integer VND amounts, requires an existing ordinary `expense` in an expanded ledger with an assigned account, and returns an exact integer allocation preview. `POST /bills/drafts/{id}/confirm` follows draft → explicit confirmation → idempotent transaction → receipt: it creates one `ledger_bill_splits` sidecar plus one `ledger_receivables` row, never inserts or mutates the source cash movement, rejects stale/foreign/source-conflict requests, and returns the same receipt on replay. Existing receivable collection links support partial then full collection. `actual_expense` subtracts only the sidecar `receivable_vnd`; gross `cash_outflow` stays unchanged. `/ledger/history` exposes committed `bill_splits[]` for backend/QA only. Migration `0008_structured_bill_split` follows workflow migration 0007; SQLite creates the same tables through metadata.

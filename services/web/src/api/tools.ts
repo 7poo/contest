@@ -5,10 +5,21 @@ import type {
   FinancialSummary,
   OptimizeGoalsRequest,
   OptimizeGoalsResult,
+  QueryMetricRequest,
+  QueryMetricResult,
   SafeSpend,
   ScenarioResult,
   SimulatePurchaseRequest,
 } from "./types";
+
+/** POST /tools/query-metric — typed, read-only semantic metric query. */
+export function queryMetric(
+  token: string,
+  body: QueryMetricRequest,
+  signal?: AbortSignal,
+): Promise<QueryMetricResult> {
+  return request<QueryMetricResult>("/tools/query-metric", { method: "POST", token, body, signal });
+}
 
 /** POST /tools/safe-to-spend — v0.1, implemented. Read-only; never writes. */
 export function safeToSpend(
