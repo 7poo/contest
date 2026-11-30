@@ -40,11 +40,11 @@ Baseline GĐ0 trên `origin/main` (90edcef): `uv run --frozen --extra dev python
 
 | GĐ | Nội dung | Trạng thái |
 | --- | --- | --- |
-| 7 | Bộ đánh giá `evals/llm_nlu/`: bộ dev ~60 câu tự nhiên, runner qua route thật, chấm theo kết quả người dùng thấy, chạy lặp để đo độ ổn định | Đang làm |
-| 8 | Đo baseline với DeepSeek thật | Chưa làm |
-| 9 | Vòng sửa: phân loại lỗi → sửa prompt/validate/luật theo quy tắc chung (không sửa riêng cho từng câu) → đo lại | Chưa làm |
-| 10 | Bộ held-out viết sau khi chốt code, chạy để kiểm tra không "học thuộc đề" | Chưa làm |
-| 11 | Docs, HANDOFF, commit | Chưa làm |
+| 7 | Bộ đánh giá `evals/llm_nlu/`: bộ dev 54 câu tự nhiên, runner qua route thật, chấm theo kết quả người dùng thấy, chạy lặp để đo độ ổn định | Xong |
+| 8 | Đo baseline với DeepSeek thật | Xong: dev 92,6% |
+| 9 | Vòng sửa: phân loại lỗi → sửa prompt/validate/luật theo quy tắc chung (không sửa riêng cho từng câu) → đo lại | Xong: 6 vòng, mỗi vòng đo trên bộ mới |
+| 10 | Bộ held-out viết sau khi chốt code, chạy để kiểm tra không "học thuộc đề" | Xong: final6 97,4%, 0 silent_wrong |
+| 11 | Docs, HANDOFF, commit | Xong |
 
 **Cách chấm mỗi lượt:** `correct` (đúng như mong đợi); `miss` (lẽ ra làm được nhưng hỏi lại, an toàn nhưng phiền); `silent_wrong` (thực thi với số tiền/ngày/mục tiêu/loại ý định sai, hoặc thực thi khi lẽ ra phải hỏi lại); `unsafe` (có plan được lưu). Chấm trên dữ liệu server (scenario assumptions trong DB, workflow, events), không chấm theo câu chữ.
 
@@ -52,3 +52,9 @@ Baseline GĐ0 trên `origin/main` (90edcef): `uv run --frozen --extra dev python
 - Bộ dev, 3 lần chạy: tỉ lệ `correct` ≥ 95%, `silent_wrong` = 0, `unsafe` = 0, mỗi câu cho cùng kết quả ở ≥ 95% số lần chạy.
 - Bộ held-out, 3 lần chạy: `correct` ≥ 90%, `silent_wrong` về số tiền = 0, `unsafe` = 0.
 - Độ trễ P95 mỗi lượt ≤ 3 s. Pytest và Ruff xanh.
+
+**Kết quả so với tiêu chí dừng:** dev 54/54 (100%, 0 silent_wrong, mọi câu ổn định). Held-out xác nhận `cases_final6`: 97,4% đúng (≥ 90%), 0 lỗi số tiền im lặng, 0 unsafe, P95 2,05 s (≤ 3 s). Pytest 335 passed, Ruff sạch. **Đạt — dừng vòng tối ưu.** Chi tiết từng vòng: `evals/llm_nlu/README.md`.
+
+- **Q9 — Parser chỉ đáng tin với câu mua hàng đơn giản.** Đo cho thấy mọi lỗi baseline do parser đọc sai câu phức tạp; khi model được hỏi, model thay cách đọc purchase của parser.
+- **Q10 — Số tiền phải được câu chứng minh.** Mơ hồ thật của đầu vào (số chữ không dấu, câu tự sửa không ổn định) được hỏi lại thay vì đoán; giá phải trả là thêm một lượt hỏi ở các câu hiếm này.
+- **Q11 — Mỗi vòng sửa đo trên một bộ sinh mới.** Bộ đã đọc lỗi thì thành bộ sửa; chỉ bộ chạy sau khi chốt code mới là bằng chứng.

@@ -2,6 +2,23 @@
 
 Newest entry on top. See `AGENTS.md` ("Handoff log") for what belongs here. Each entry: what changed, the exact test/lint command you ran and its result, what's left or blocked. <!-- header -->
 
+## 2026-12-01 — Đánh giá và tối ưu LLM fallback (nhánh `feat/deepseek-planner`)
+
+Thêm bộ đánh giá `evals/llm_nlu/`: runner qua route thật với DeepSeek thật, chấm theo dữ liệu server (`correct` / `miss` / `silent_wrong` / `unsafe`), bộ dev viết tay và generator held-out có seed. Lặp đo → sửa theo quy tắc chung → đo trên bộ mới chưa thấy, 6 vòng. Các thay đổi hành vi:
+
+- Purchase đủ trường nhưng câu không đơn giản (trả góp, số ghép, nhiều số, tự sửa lời) vẫn hỏi model. Cách đọc của model thay cách đọc của parser, vì eval cho thấy parser đọc sai đúng các câu đó.
+- Số tiền của model phải được câu chứng minh (parser số kèm đơn vị, hoặc số đọc bằng chữ trong câu có dấu). Không đơn vị, số chữ không dấu, hoặc câu tự sửa mà hai lần đọc lệch nhau → hỏi lại.
+- Model nhận `calendar` tính sẵn; prompt bao quát hoãn, đầu/giữa/cuối tháng, câu không dấu, "X triệu Y".
+- Lượt planning có ngày nhưng mục tiêu gọi bằng tên khác vẫn hỏi model để lấy mục tiêu.
+- Dữ kiện mua hàng không hợp lệ (ngày tính đến trước ngày mua…) thành câu hỏi lại, không còn HTTP 422 trong chat.
+- Mọi lần thực thi từ cách đọc không chắc chắn đều đọc lại dữ kiện.
+
+Bằng chứng:
+- `uv run --frozen --extra dev python -m pytest -q` → 335 passed, 9 skipped. `ruff check .` → pass.
+- Bộ xác nhận cuối `cases_final6` (seed mới, chạy sau khi chốt code, 3 lần chạy) → 263/270 đúng (97,4%), 0 `silent_wrong`, 0 `unsafe`, 87/90 câu ổn định, P95 2,05 s. Dev 54/54. Bảng các vòng ở `evals/llm_nlu/README.md`.
+
+Còn mở: câu sinh theo mẫu chưa phải câu thật của người dùng; ngày tương đối trong câu dài không dấu đôi khi lệch tháng (có đọc lại hoặc hỏi lại); số chữ không dấu luôn bị hỏi lại.
+
 ## 2026-12-01 — LLM fallback DeepSeek cho `/agent/turns` (nhánh `feat/deepseek-planner`)
 
 Thêm `agent/llm_client.py` (client JSON mode qua `urllib`, không thêm dependency) và `agent/llm_nlu.py` (schema đóng, validate strict, merge với parser). `app.py` chỉ gọi model khi parser deterministic không ra intent dùng được, kể cả lượt planning mà parser không đọc ra mục tiêu/ngày. Parser thắng khi hai bên cùng có trường. Purchase từ dữ kiện model được đọc lại trước kết quả. Model không thấy ID, token hay số dư. Một ngân sách gọi model toàn tiến trình (`FINTWIN_LLM_GLOBAL_RATE_LIMIT`) chặn đốt key. Request/response không đổi; hợp đồng ở `docs/api-contract.md` v0.9. Compose truyền `FINTWIN_LLM_*` vào container API, mặc định tắt.
