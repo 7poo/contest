@@ -24,6 +24,13 @@ ledger_categories:
    family_support, education, lifestyle, medical, shopping]
 
 metrics:
+  total_income:
+    description: "Recognized income over a period. Ledger income includes only salary, freelance, and allowance income; refunds and receivable collections are not income. Planned source sums declared income cashflow items."
+    unit: vnd
+    source_table: "cashflow_items (planned) | ledger_transactions (ledger)"
+    source_columns: [kind, amount_vnd, due_date, recurrence, transaction_date, category, transaction_type]
+    filters: []
+
   net_cashflow:
     description: "Income minus expense over a period from planned cashflow items or ledger transactions, selected by source (signed VND; can be negative)."
     unit: vnd

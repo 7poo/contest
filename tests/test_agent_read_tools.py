@@ -5,6 +5,8 @@ from datetime import UTC, date, datetime
 import pytest
 from fintwin.agent.read_tools import (
     InvalidReadToolArguments,
+    ProfileCompletenessReadResult,
+    ProfilePreferencesReadResult,
     ReadToolRegistry,
     StaleReadSnapshot,
     UnknownReadToolError,
@@ -89,8 +91,87 @@ def test_metric_tool_requires_explicit_source_and_returns_aggregate_provenance(t
     assert result.source == "ledger"
     assert result.basis == "synthetic"
     assert result.seed_version == SEED_VERSION
+    assert result.filters == ()
+    assert result.history_scope == "seed_only"
     assert not hasattr(result, "session_id")
     assert not hasattr(result, "transactions")
+
+    with engine.connect() as connection:
+        registry = _registry(connection, session_id, snapshots[session_id])
+        filtered = registry.execute(
+            ReadToolRegistry.METRIC,
+            {
+                "metric": "actual_expense",
+                "source": "ledger",
+                "period": period,
+                "filters": {"category": "food"},
+            },
+        )
+        grouped_income = registry.execute(
+            ReadToolRegistry.METRIC,
+            {
+                "metric": "total_income",
+                "source": "ledger",
+                "period": period,
+                "group_by": "month",
+            },
+        )
+
+    assert filtered.filters == (("category", "food"),)
+    assert filtered.metric == "actual_expense"
+    assert grouped_income.metric == "total_income"
+    assert grouped_income.group_by == "month"
+    assert grouped_income.groups is not None
+    assert sum(row.value for row in grouped_income.groups) == grouped_income.value
+
+
+def test_completeness_and_preferences_are_typed_to_the_current_profile(tmp_path):
+    engine, snapshots = _seeded_engine(tmp_path, "standard")
+    session_id = "read-tools-standard"
+    with engine.connect() as connection:
+        registry = _registry(connection, session_id, snapshots[session_id])
+        profile = registry.execute(ReadToolRegistry.PROFILE, {})
+        incomplete = registry.execute(
+            ReadToolRegistry.COMPLETENESS,
+            {"task": "goal_planning"},
+        )
+        complete = registry.execute(
+            ReadToolRegistry.COMPLETENESS,
+            {
+                "task": "goal_planning",
+                "goal_id": profile.goals[0].goal_id,
+                "horizon_date": "2027-11-28",
+            },
+        )
+        preferences = registry.execute(ReadToolRegistry.PREFERENCES, {})
+
+    assert isinstance(incomplete, ProfileCompletenessReadResult)
+    assert incomplete.complete is False
+    assert incomplete.missing_fields == ("goal", "horizon_date")
+    assert incomplete.required_horizon_date == date(2027, 11, 28)
+    assert isinstance(complete, ProfileCompletenessReadResult)
+    assert complete.complete is True
+    assert complete.missing_fields == ()
+    assert complete.blocking_issues == ()
+    assert isinstance(preferences, ProfilePreferencesReadResult)
+    assert preferences.snapshot_id == snapshots[session_id]
+    assert preferences.declared.source == "current_snapshot"
+    assert preferences.declared.reserve_floor_vnd == profile.reserve_vnd
+    assert preferences.declared.goals[0].goal_id == profile.goals[0].goal_id
+    assert preferences.confirmed_choices.confirmed_signal_count == 0
+    assert preferences.confirmed_choices.priority_hint == {}
+
+    with engine.connect() as connection:
+        registry = _registry(connection, session_id, snapshots[session_id])
+        with pytest.raises(InvalidReadToolArguments, match="goal_id is not in"):
+            registry.execute(
+                ReadToolRegistry.COMPLETENESS,
+                {
+                    "task": "goal_planning",
+                    "goal_id": "another-session-goal",
+                    "horizon_date": "2027-11-28",
+                },
+            )
 
 
 def test_metric_session_is_bound_and_ledger_results_do_not_mix_sessions(tmp_path):
@@ -142,6 +223,7 @@ def test_monthly_forecast_is_compact_and_carries_synthetic_provenance(tmp_path):
         for amount in (
             forecast.predicted_income_vnd,
             forecast.predicted_expense_vnd,
+            forecast.predicted_cash_outflow_vnd,
             forecast.predicted_net_vnd,
         )
     )
@@ -150,7 +232,8 @@ def test_monthly_forecast_is_compact_and_carries_synthetic_provenance(tmp_path):
     assert forecast.provenance.basis == "synthetic"
     assert forecast.provenance.seed_version == SEED_VERSION
     assert forecast.provenance.ledger_snapshot_id == snapshots[session_id]
-    assert forecast.provenance.model_version == "rolling_median_3m_v1"
+    assert forecast.provenance.model_version == "rolling_median_3m_v2"
+    assert forecast.provenance.history_scope == "seed_only"
     assert forecast.provenance.method == "median_last_3_complete_months"
     assert forecast.provenance.training_months == ("2026-08", "2026-09", "2026-10")
     assert forecast.provenance.cutoff == date(2026, 10, 31)
@@ -173,6 +256,8 @@ def test_tool_schemas_reject_ids_extra_fields_and_write_tools(tmp_path):
         registry = _registry(connection, session_id, snapshots[session_id])
         assert registry.tool_names == (
             ReadToolRegistry.PROFILE,
+            ReadToolRegistry.COMPLETENESS,
+            ReadToolRegistry.PREFERENCES,
             ReadToolRegistry.METRIC,
             ReadToolRegistry.MONTHLY_FORECAST,
         )

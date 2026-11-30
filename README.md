@@ -1,58 +1,80 @@
 # FinTwin Live
 
-FinTwin Live is a local demo with a React chat workspace and a FastAPI finance backend. It includes synthetic ledger fixtures, deterministic simulations, goal optimization, plan drafts with explicit confirmation, and mic-to-text fallback verified in Chromium. Voice provider evaluation and public HTTPS deployment are tracked in [release gates](docs/release-gates.md).
+FinTwin Live là trợ lý hoạch định tài chính trên dữ liệu giả lập. Workspace React cho phép hỏi chi tiêu, mô phỏng mua hàng và so phương án cho mục tiêu có sẵn. FastAPI tính số tiền bằng VND nguyên, kiểm sàn dự phòng và chỉ lưu kế hoạch sau khi người dùng bấm xác nhận.
 
-## Run locally
+| Phần | Trạng thái |
+| --- | --- |
+| Workspace và API | Text gateway, thu chi theo tháng, mô phỏng, hoạch định nhiều lượt, bản nháp, xác nhận và lịch sử kế hoạch đã chạy local. |
+| Chia hóa đơn và đối soát | Workspace chia khoản chi hiện có trong phiên expanded. Đối soát nhận dòng thu/chi giả lập theo ngày lịch sử. Cả hai có preview, nút xác nhận và biên nhận. |
+| Giọng nói | Fallback văn bản đã qua Chromium. Tích hợp WebRTC có cờ bật riêng để thử chép lời bằng OpenAI. Nghiệm thu với provider thật và thiết bị thứ hai còn mở. |
 
-Requires Python 3.12+ and `uv` for the locked setup. A `pip install -e '.[dev]'` fallback is also available.
+Nguồn demo gồm bốn hồ sơ tổng hợp với 12 tháng ledger mỗi hồ sơ. Baseline trung vị ba tháng được dùng làm đầu vào stress test. [Dữ liệu giả lập](docs/mock-data.md) · [Bằng chứng kiểm thử](docs/release-gates.md)
+
+## Chạy local với SQLite
+
+Cần Python 3.12+, `uv` và Node.js 24 nếu chạy web. Tại thư mục gốc, mở một terminal cho API:
 
 ```powershell
 uv sync --python 3.12 --frozen --extra dev
-uv run --frozen uvicorn fintwin.app:app --reload
+uv run --frozen uvicorn fintwin.app:app --host 127.0.0.1 --port 8000
 ```
 
-Open `http://127.0.0.1:8000/docs`. Start with `POST /demo/session`; use the returned token as `Authorization: Bearer <token>` for the other endpoints. The local SQLite DB is `fintwin.db` and is ignored by Git. For a clean run, set `FINTWIN_DB_PATH` to a fresh file.
+Mở terminal thứ hai cho web:
+
+```powershell
+cd services/web
+npm ci
+npm run dev
+```
+
+Mở `http://127.0.0.1:5173/` và bấm **Tạo phiên demo**. Vite proxy `/api` tới FastAPI. Swagger ở `http://127.0.0.1:8000/docs`. Khi thử bằng API, gọi `POST /demo/session` rồi dùng token trả về làm bearer. SQLite mặc định lưu trong `fintwin.db`; có thể đặt `FINTWIN_DB_PATH` trỏ tới file mới để chạy phiên thử riêng.
+
+### Thử với hồ sơ mặc định
+
+1. Hỏi “Tổng chi tiêu thực tế tháng 10/2026 là bao nhiêu?” Kết quả của hồ sơ `standard` là **18.000.000 VND**.
+2. Gửi “Tạo bản nháp kế hoạch mua máy tính 10 triệu trả thẳng vào ngày 2026-11-28, tính đến ngày 2026-12-28.” Xem kết quả và bấm **Xác nhận lưu kế hoạch**, rồi tải lại để kiểm tra lịch sử.
+3. Thử “Lập kế hoạch tài chính của tôi”, rồi gửi “Ưu tiên mục tiêu demo emergency top-up, đến ngày 2027-11-28” để xem bảng so sánh. Phương án chỉ tạo được bản nháp khi qua kiểm tra sàn dự phòng. Kịch bản QA đổi ưu tiên và lưu kế hoạch từ hai mục tiêu dùng hồ sơ `steady_salary`. [Lời thoại và sơ đồ planning](docs/architecture.md#3-hoạch-định-qua-hội-thoại)
+
+Để thử chia bill, chọn **Bắt đầu demo chia hóa đơn** khi mở phiên mới. Chọn khoản chi, nhập số tiền từng món và chọn người dùng từng món. Sau xác nhận, workspace hiển thị phần cá nhân và số cần thu. Có thể mở mục **Đối soát giao dịch trong dữ liệu demo** để thêm dòng thu/chi giả lập và dùng **Xu hướng thu chi theo tháng** để xem số đã cập nhật. [Kiến trúc chia bill và đối soát](docs/architecture.md#4-chia-hóa-đơn-và-đối-soát)
+
+## Chạy Docker Compose với PostgreSQL
+
+Đặt mật khẩu local trong biến môi trường hoặc file `.env` đã được Git bỏ qua. Compose khởi động PostgreSQL 16, chạy Alembic migration rồi mở API và web.
+
+```powershell
+$env:FINTWIN_DEV_DB_PASSWORD = "<local password>"
+docker compose up --build -d
+docker compose ps
+```
+
+Mở web tại `http://127.0.0.1:8080/`. DB local ở `127.0.0.1:5433`, database/user là `fintwin`. Dữ liệu seed khi tạo phiên và nằm trong volume `fintwin_pg_data`. Nếu cần đối soát DWH sau khi tạo phiên, chạy `docker compose exec db psql -U fintwin -d fintwin -c "SELECT dwh.refresh();"`.
+
+`docker compose down` dừng stack và giữ volume. `compose.pgtest.yaml` cũng dùng cổng 5433, nên dừng stack demo trước khi chạy stack test.
+
+## Bật thử WebRTC local
+
+Trong terminal API, đặt `FINTWIN_REALTIME_ENABLED=1` và cấp `FINTWIN_OPENAI_API_KEY` hoặc `OPENAI_API_KEY` qua biến môi trường runtime. Trong terminal Vite, đặt `VITE_FINTWIN_REALTIME_ENABLED=1`, rồi khởi động lại hai tiến trình. Cờ Vite là cấu hình công khai. Key chỉ nằm ở backend.
+
+Trên localhost hoặc HTTPS, nút mic bắt đầu lượt thu âm và lần bấm tiếp theo chốt transcript. Transcript đi qua cùng API hội thoại như text. Kết quả được đọc bằng giọng Việt cài cục bộ nếu trình duyệt có hỗ trợ. [Luồng WebRTC và kiểm quyền](docs/api-contract.md#realtime-webrtc)
+
+## Kiểm tra
+
+Tại thư mục gốc:
 
 ```powershell
 uv run --frozen --extra dev python -m pytest -q
 uv run --frozen --extra dev ruff check .
-powershell -ExecutionPolicy Bypass -File scripts/check.ps1
 ```
 
-## Directory map
+Trong `services/web`, dùng `npm test` cho unit tests và `npm run typecheck` cho TypeScript. Khi API và web dev đang chạy, `npm run test:e2e` chạy hội thoại, planning, mic fallback, chia bill, đối soát và thu chi theo tháng. Cài Chrome hoặc Edge cho E2E. Dùng `CHROME_PATH` nếu trình duyệt ở đường dẫn khác mặc định và `WEB_URL` nếu web server ở cổng khác. [Điều kiện nghiệm thu và các gate còn mở](docs/release-gates.md)
 
-- `services/api/fintwin/`: API, integer-VND finance engine, optimizer, data/forecast extensions, event guard.
-- `services/web/`: React/Vite chat workspace, typed API client and plan confirmation; mock profile/ledger panels are not part of the product UI.
-- `tests/`: deterministic finance, security and transaction tests.
-- `evals/`: voice test prompts and results template.
-- `docs/`: evidence review, contracts, architecture, release gates, `codemap.md` (behavior → source + shared state).
-- `.github/workflows/ci.yml`: repeatable backend gate.
-- `scripts/harness/`, `.claude/`, `.codex/`: coding-agent harness (permission rules + a shared hook blocking writes to protected files/destructive git ops) — see `AGENTS.md` ("Enforcement layer").
+Để chạy bộ backend test trong container, dùng `docker compose --profile test run --rm --build api-tests`.
 
-## Key design choice
+## Tài liệu
 
-See the [system architecture](docs/architecture.md) for deployment, data flow and trust boundaries.
+- Kiến trúc đang chạy, sơ đồ planning và ranh giới ghi dữ liệu. [Kiến trúc MVP](docs/architecture.md)
+- Thiết kế từng tầng và các khả năng mở rộng được đề xuất. [Kiến trúc L1–L7](docs/architecture-intelligence-layers.md)
+- Route, payload, lỗi và cách truy vết tới module. [API contract](docs/api-contract.md) · [Codemap](docs/codemap.md)
+- Việc còn mở và cách nghiệm thu theo kịch bản. [Checklist MVP](docs/release-plan-intelligence.md) · [Backend](docs/release-plan-be.md) · [Frontend](docs/release-plan-fe.md) · [Voice](docs/release-plan-ai.md)
 
-Financial calculations and commit authority are server-owned. The voice model is a replaceable interface. `docs/research-2026-11-27.md` explains the current GPT-Live/Gemini Live spike recommendation and research limits. No contest KPI is claimed as achieved until measured on the deployed build.
-
-## Step 1 → release
-
-Kế hoạch triển khai chi tiết được tách theo ba luồng: [Backend và DB](docs/release-plan-be.md), [Frontend](docs/release-plan-fe.md), [AI và voice](docs/release-plan-ai.md). Mỗi bước ghi cách làm và kết quả kiểm chứng; trạng thái đã đạt vẫn theo [release gates](docs/release-gates.md).
-
-Giai đoạn mở rộng (semantic layer, forecasting, personalization, ingestion, tối ưu sâu hơn), xây trên nền B05/B06 đã có: [kiến trúc bảy tầng](docs/architecture-intelligence-layers.md) rồi [kế hoạch triển khai](docs/release-plan-intelligence.md).
-
-Quy trình tạo và xem dữ liệu demo tổng hợp (4 hồ sơ, 12 tháng ledger, không cần CSV/dữ liệu thật): [mock data](docs/mock-data.md).
-
-## Docker demo slice
-
-Docker Compose builds PostgreSQL 16, an Alembic `migrate` step, the FastAPI API and the React web workspace. Open `http://127.0.0.1:8080/`; the web container proxies `/api` to the API container. Set `FINTWIN_DEV_DB_PASSWORD` first (shell or the git-ignored `.env`). Postgres is published on `127.0.0.1:5433` (user/db `fintwin`) for local DB tools. Live voice and public deployment remain release work.
-
-```powershell
-$env:FINTWIN_DEV_DB_PASSWORD = "<local password>"   # or put it in .env
-docker compose up --build -d
-docker compose ps
-docker compose --profile test run --rm --build api-tests
-docker compose down
-```
-
-Demo data lives in the `fintwin_pg_data` volume; seed it with `POST /api/demo/session` (optionally `profile_id`, `ledger_variant`). Schema `dwh` holds a star schema (`fact_transaction` + date/category/type/dataset/account dimensions) for analytics; rebuild it after seeding with `docker compose exec db psql -U fintwin -d fintwin -c "SELECT dwh.refresh();"`. Earlier SQLite demo data stays in the unreferenced `fintwin_data_v2` volume and is not copied over. `compose.pgtest.yaml` also publishes `5433`, so stop one stack before starting the other. `docker compose down` keeps the volume. Do not use `down -v` unless you intentionally want to discard the current demo data.
+Mã backend ở `services/api/fintwin/`, frontend ở `services/web/`, kiểm thử backend ở `tests/` và bộ đo voice ở `evals/`. Quy ước làm việc và hook của dự án nằm trong [AGENTS.md](AGENTS.md).

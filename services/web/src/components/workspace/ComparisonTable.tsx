@@ -58,7 +58,13 @@ function forecastProvenanceText(option: CompareOptionsEventOption): string | nul
   const rawForecast = option.assumptions.forecast;
   if (!isAgentWorkflowForecast(rawForecast)) return null;
   const trainingMonths = rawForecast.training_months.join(", ");
-  return `Dữ liệu dự báo là tổng hợp, lấy đến ${rawForecast.cutoff}. Phương pháp dùng trung vị của ba tháng đầy đủ gần nhất (${trainingMonths}); kết quả chưa được hiệu chỉnh bằng dữ liệu thực.`;
+  const historyScope =
+    rawForecast.history_scope === "seed_plus_confirmed_reconciliation"
+      ? "Có thêm các dòng đối soát đã xác nhận trong kỳ dữ liệu."
+      : rawForecast.history_scope === "seed_only"
+        ? "Kỳ dữ liệu chỉ gồm lịch sử seed."
+        : "";
+  return `Dữ liệu dự báo là tổng hợp, lấy đến ${rawForecast.cutoff}. Phương pháp dùng trung vị của ba tháng đầy đủ gần nhất (${trainingMonths}); kết quả chưa được hiệu chỉnh bằng dữ liệu thực.${historyScope ? ` ${historyScope}` : ""}`;
 }
 
 /**

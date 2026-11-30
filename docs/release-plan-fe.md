@@ -39,15 +39,15 @@
 
 **Tiến độ đã review: HOÀN TẤT phần khung web/mobile-first.**
 
-- [x] F02.1–F02.4: tokens, component shell, demo input/mic permission state, mobile layout, keyboard/accessibility và tap targets.
+- [x] F02.1–F02.4: tokens, component shell, demo mic permission state, mobile layout, growing keyboard-friendly composer, insert prompts, voice activity ring around the notch, accessibility và tap targets.
 - [x] F02.5 (bổ sung): phone-frame trang trí cho desktop demo; Chrome screenshot ở desktop 1280×900 và viewport điện thoại 390×844 xác nhận frame chỉ hiện trên desktop.
-- [ ] Chạy lại `cd services/web && npx vitest run` sau CSS fix cuối cùng. Bằng chứng 26 passed hiện có được ghi trước thay đổi CSS chỉ sửa `display`; xem HANDOFF phone-frame.
+- [x] Chạy lại `cd services/web && npm test -- --run` sau composer CSS/behavior update: 11 files, 60 tests passed; `npm run typecheck`, `npm run build` và mobile/desktop layout E2E cũng xanh (chi tiết ở HANDOFF).
 
 **Phụ thuộc:** F01. **File dự kiến:** src/styles/tokens.css, App shell, components.
 
 1. F02.1 Đo màu, bo góc, spacing từ ảnh docs/design-ref; ghi số đo vào tokens.css. Không bê tên/thương hiệu MoMo vào app như thể là sản phẩm chính thức.
 2. F02.2 Tạo header, mascot, greeting, chat bubbles, transcript và workspace. Splash/loading phản ánh việc tạo session/kết nối thật, không hẹn giờ giả.
-3. F02.3 Tạo thanh text/mic cố định; nút mute, trạng thái nghe/đang xử lý/đang nói và nhãn trình diễn ngắn gọn.
+3. F02.3 Tạo thanh composer cố định: nút chèn prompt demo, textarea tự mở rộng khi focus/gõ, nút gửi, và nút `Nói` chỉ rõ đây là ghi âm câu hỏi. Khi voice state thật chuyển khỏi idle, vòng sáng quanh tai thỏ hiển thị trạng thái; độ cao các vạch phản ứng theo mức âm thanh microphone. Không hiển thị loa như nút mute; đọc câu trả lời chỉ xuất hiện khi voice provider được nối.
 4. F02.4 Mobile một cột; hỗ trợ focus, bàn phím, aria-label, text cảnh báo ngoài màu sắc; target mic/confirm tối thiểu 44×44 px.
 
 **Kiểm tra:** mở 375×812 và desktop trong Playwright/DevTools; tab/Enter/Space dùng được. **Đạt khi:** không tràn ngang, không che nút confirm, trạng thái thao tác dễ hiểu trên điện thoại.

@@ -184,8 +184,18 @@ export function isAgentWorkflowForecast(value: unknown): value is AgentWorkflowF
     typeof candidate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(candidate);
   const isMonth = (candidate: unknown): candidate is string =>
     typeof candidate === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(candidate);
+  const validSourceTable =
+    forecast.source_table === undefined ||
+    forecast.source_table === "ledger_transactions" ||
+    forecast.source_table === "ledger_transactions+ledger_reconciliation_entries";
+  const validHistoryScope =
+    forecast.history_scope === undefined ||
+    forecast.history_scope === "seed_only" ||
+    forecast.history_scope === "seed_plus_confirmed_reconciliation";
   return (
     forecast.source === "ledger_transactions" &&
+    validSourceTable &&
+    validHistoryScope &&
     forecast.basis === "synthetic" &&
     isIsoDate(forecast.cutoff) &&
     typeof forecast.seed_version === "string" &&

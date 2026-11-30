@@ -1,0 +1,662 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, ApiError } from "../api";
+import type {
+  BillEligibleExpense,
+  BillSplitDraftRequest,
+  BillSplitDraftResponse,
+  BillSplitPreview,
+  BillSplitReceipt,
+  Profile,
+  Session,
+} from "../api";
+
+const STORAGE_KEY_PREFIX = "fintwin.billDraft.";
+const MAX_PARTICIPANTS = 8;
+const vnd = (amount: number) => new Intl.NumberFormat("vi-VN").format(amount) + " đ";
+
+interface BillFormParticipant {
+  id: string;
+}
+
+interface BillFormItem {
+  id: string;
+  amount: string;
+  owners: string[];
+}
+
+interface PendingBillDraft {
+  sessionId: string;
+  idempotencyKey: string;
+  /** Set before sending confirm, so an unknown network outcome can be replayed after a version bump/reload. */
+  attempted: boolean;
+  draft: BillSplitDraftResponse;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isInteger(value: unknown, min = 0): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= min;
+}
+
+function isBillPreview(value: unknown): value is BillSplitPreview {
+  if (!isRecord(value)) return false;
+  if (
+    typeof value.source_transaction_id !== "string" ||
+    typeof value.source_transaction_date !== "string" ||
+    typeof value.source_category !== "string" ||
+    !isInteger(value.total_vnd, 1) ||
+    typeof value.payer_participant_id !== "string" ||
+    !isInteger(value.payer_share_vnd) ||
+    !isInteger(value.receivable_vnd, 1) ||
+    value.cash_movement_added !== false ||
+    !Array.isArray(value.participants) ||
+    !Array.isArray(value.items)
+  ) {
+    return false;
+  }
+  const validShare = (share: unknown) =>
+    isRecord(share) && typeof share.participant_id === "string" && isInteger(share.share_vnd);
+  return (
+    value.participants.every(validShare) &&
+    value.items.every(
+      (item) =>
+        isRecord(item) &&
+        typeof item.item_id === "string" &&
+        isInteger(item.amount_vnd, 1) &&
+        Array.isArray(item.shares) &&
+        item.shares.every(validShare),
+    )
+  );
+}
+
+function isBillSplitDraftResponse(value: unknown): value is BillSplitDraftResponse {
+  return (
+    isRecord(value) &&
+    typeof value.bill_draft_id === "string" &&
+    value.status === "pending" &&
+    typeof value.base_snapshot_id === "string" &&
+    isInteger(value.base_version, 1) &&
+    isBillPreview(value.preview)
+  );
+}
+
+function isBillSplitReceipt(value: unknown): value is BillSplitReceipt {
+  return (
+    isRecord(value) &&
+    typeof value.bill_draft_id === "string" &&
+    value.status === "committed" &&
+    isInteger(value.version, 1) &&
+    typeof value.source_transaction_id === "string" &&
+    typeof value.receivable_id === "string" &&
+    isInteger(value.total_vnd, 1) &&
+    isInteger(value.payer_share_vnd) &&
+    isInteger(value.receivable_vnd, 1) &&
+    value.cash_movement_added === false &&
+    Array.isArray(value.participants) &&
+    value.participants.every(
+      (share) => isRecord(share) && typeof share.participant_id === "string" && isInteger(share.share_vnd),
+    ) &&
+    Array.isArray(value.items) &&
+    typeof value.committed_at === "string"
+  );
+}
+
+function storageKey(sessionId: string): string {
+  return STORAGE_KEY_PREFIX + sessionId;
+}
+
+function readPendingDraft(sessionId: string | null): PendingBillDraft | null {
+  if (!sessionId) return null;
+  try {
+    const raw = sessionStorage.getItem(storageKey(sessionId));
+    if (!raw) return null;
+    const candidate: unknown = JSON.parse(raw);
+    if (
+      isRecord(candidate) &&
+      candidate.sessionId === sessionId &&
+      typeof candidate.idempotencyKey === "string" &&
+      candidate.idempotencyKey.length > 0 &&
+      typeof candidate.attempted === "boolean" &&
+      isBillSplitDraftResponse(candidate.draft)
+    ) {
+      return candidate as unknown as PendingBillDraft;
+    }
+  } catch {
+    // Invalid tab storage is discarded below; no storage value is trusted as a receipt.
+  }
+  sessionStorage.removeItem(storageKey(sessionId));
+  return null;
+}
+
+function savePendingDraft(value: PendingBillDraft): void {
+  try {
+    sessionStorage.setItem(storageKey(value.sessionId), JSON.stringify(value));
+  } catch {
+    // The draft remains usable in memory if session storage is unavailable.
+  }
+}
+
+function removePendingDraft(sessionId: string): void {
+  try {
+    sessionStorage.removeItem(storageKey(sessionId));
+  } catch {
+    // The in-memory state is still cleared if storage is unavailable.
+  }
+}
+
+function parsePositiveInteger(value: string): number | null {
+  if (!/^\d+$/.test(value)) return null;
+  const amount = Number(value);
+  return Number.isSafeInteger(amount) && amount > 0 ? amount : null;
+}
+
+function formatExpense(expense: BillEligibleExpense): string {
+  return `${expense.transaction_date} · ${expense.category} · ${vnd(expense.amount_vnd)}`;
+}
+
+interface BillSplitFlowProps {
+  token: string | null;
+  session: Session | null;
+  profile: Profile | null;
+  refetch: () => void;
+}
+
+/** Structured split for an existing ordinary expense. Writes stay behind a visible preview and a separate confirmation click. */
+export default function BillSplitFlow({ token, session, profile, refetch }: BillSplitFlowProps) {
+  const [expenses, setExpenses] = useState<BillEligibleExpense[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState<PendingBillDraft | null>(() => readPendingDraft(session?.session_id ?? null));
+  const [receiptState, setReceiptState] = useState<{
+    receipt: BillSplitReceipt;
+    sessionId: string;
+    snapshotId: string;
+  } | null>(null);
+  const [selectedSourceId, setSelectedSourceId] = useState("");
+  const [participants, setParticipants] = useState<BillFormParticipant[]>([
+    { id: "person_1" },
+    { id: "person_2" },
+  ]);
+  const [payerId, setPayerId] = useState("person_1");
+  const [items, setItems] = useState<BillFormItem[]>([
+    { id: "item_1", amount: "", owners: ["person_1", "person_2"] },
+  ]);
+  const contextRef = useRef({ sessionId: session?.session_id ?? null, snapshotId: profile?.snapshot_id ?? null, version: profile?.version ?? null });
+  const loadGenerationRef = useRef(0);
+  const nextItemSequenceRef = useRef(1);
+  contextRef.current = {
+    sessionId: session?.session_id ?? null,
+    snapshotId: profile?.snapshot_id ?? null,
+    version: profile?.version ?? null,
+  };
+
+  const currentReceipt =
+    receiptState && receiptState.sessionId === session?.session_id
+      ? receiptState.receipt
+      : null;
+
+  const refreshEligibleExpenses = useCallback(async () => {
+    if (!token || !session || !profile || session.ledger_variant !== "expanded") return;
+    const generation = ++loadGenerationRef.current;
+    setLoading(true);
+    setError("");
+    try {
+      const response = await api.getBillEligibleExpenses(token);
+      const current = contextRef.current;
+      if (generation !== loadGenerationRef.current ||
+        current.sessionId !== session.session_id ||
+        current.snapshotId !== profile.snapshot_id ||
+        current.version !== profile.version
+      ) {
+        return;
+      }
+      if (generation !== loadGenerationRef.current) return;
+      if (response.snapshot_id !== profile.snapshot_id || response.version !== profile.version) {
+        setExpenses([]);
+        setError("Hồ sơ đã thay đổi. Đang tải lại trước khi tiếp tục.");
+        refetch();
+        return;
+      }
+      setExpenses(
+        response.expenses.filter(
+          (expense) =>
+            typeof expense.transaction_id === "string" &&
+            /^\d{4}-\d{2}-\d{2}$/.test(expense.transaction_date) &&
+            typeof expense.category === "string" &&
+            isInteger(expense.amount_vnd, 1),
+        ),
+      );
+    } catch (cause) {
+      if (generation !== loadGenerationRef.current) return;
+      if (cause instanceof ApiError && cause.code === "not_found") {
+        setExpenses([]);
+        setError("Danh sách giao dịch chia hóa đơn hiện không khả dụng.");
+      } else if (cause instanceof ApiError && cause.code === "invalid") {
+        setExpenses([]);
+        setError("Phiên này không có sổ giao dịch mở rộng để chia hóa đơn.");
+      } else {
+        setExpenses([]);
+        setError("Không tải được các khoản chi đủ điều kiện. Hãy thử tải lại.");
+      }
+    } finally {
+      if (generation === loadGenerationRef.current) setLoading(false);
+    }
+  }, [token, session, profile, refetch]);
+
+  useEffect(() => {
+    if (session?.ledger_variant !== "expanded" || !token || !profile) return;
+    void refreshEligibleExpenses();
+  }, [session?.ledger_variant, token, profile?.snapshot_id, profile?.version, refreshEligibleExpenses]);
+
+  useEffect(() => {
+    const nextSessionId = session?.session_id ?? null;
+    setPending(readPendingDraft(nextSessionId));
+    setReceiptState(null);
+    setSelectedSourceId("");
+    setParticipants([{ id: "person_1" }, { id: "person_2" }]);
+    setPayerId("person_1");
+    setItems([{ id: "item_1", amount: "", owners: ["person_1", "person_2"] }]);
+    nextItemSequenceRef.current = 1;
+    setError("");
+  }, [session?.session_id]);
+
+  useEffect(() => {
+    if (!pending || !session || !profile || pending.sessionId !== session.session_id) return;
+    if (
+      !pending.attempted &&
+      (pending.draft.base_snapshot_id !== profile.snapshot_id || pending.draft.base_version !== profile.version)
+    ) {
+      removePendingDraft(pending.sessionId);
+      setPending(null);
+      setError("Bản nháp thuộc phiên hoặc phiên bản hồ sơ cũ nên đã bị xóa. Hãy tạo lại.");
+      refetch();
+    }
+  }, [pending, session, profile, refetch]);
+
+  if (!session || session.ledger_variant !== "expanded" || !token || !profile) return null;
+  const activeSession = session;
+  const activeProfile = profile;
+  const activeToken = token;
+
+  function updateParticipantCount(nextCount: number) {
+    const next = Array.from({ length: nextCount }, (_, index) => ({ id: `person_${index + 1}` }));
+    const allowedIds = next.map((participant) => participant.id);
+    setParticipants(next);
+    if (!allowedIds.includes(payerId)) setPayerId(allowedIds[0] ?? "person_1");
+    setItems((current) =>
+      current.map((item) => {
+        const owners = item.owners.filter((owner) => allowedIds.includes(owner));
+        return { ...item, owners: owners.length ? owners : [allowedIds[0] ?? "person_1"] };
+      }),
+    );
+  }
+
+  function updateItem(itemId: string, updater: (item: BillFormItem) => BillFormItem) {
+    setItems((current) => current.map((item) => (item.id === itemId ? updater(item) : item)));
+  }
+
+  function addItem() {
+    nextItemSequenceRef.current += 1;
+    const nextId = `item_${nextItemSequenceRef.current}`;
+    setItems((current) => [
+      ...current,
+      { id: nextId, amount: "", owners: participants.map(({ id }) => id) },
+    ]);
+  }
+
+  async function createPreview() {
+    if (!selectedSourceId || creating || pending) return;
+    const amounts = items.map((item) => parsePositiveInteger(item.amount));
+    if (amounts.some((amount) => amount === null)) {
+      setError("Nhập số tiền nguyên VND lớn hơn 0 cho từng món.");
+      return;
+    }
+    const usedOwners = new Set(items.flatMap((item) => item.owners));
+    if (participants.some((participant) => !usedOwners.has(participant.id))) {
+      setError("Mỗi người tham gia cần thuộc ít nhất một món.");
+      return;
+    }
+    if (items.some((item) => item.owners.length === 0)) {
+      setError("Chọn ít nhất một người cho từng món.");
+      return;
+    }
+    const body: BillSplitDraftRequest = {
+      source_transaction_id: selectedSourceId,
+      payer_participant_id: payerId,
+      participants: participants.map(({ id }) => ({ participant_id: id })),
+      items: items.map((item, index) => ({
+        item_id: item.id,
+        amount_vnd: amounts[index] as number,
+        owner_participant_ids: item.owners,
+      })),
+      base_snapshot_id: activeProfile.snapshot_id,
+      base_version: activeProfile.version,
+    };
+    const startedContext = {
+      sessionId: activeSession.session_id,
+      snapshotId: activeProfile.snapshot_id,
+      version: activeProfile.version,
+    };
+    setCreating(true);
+    setError("");
+    try {
+      const response = await api.createBillSplitDraft(activeToken, body);
+      const current = contextRef.current;
+      if (
+        current.sessionId !== startedContext.sessionId ||
+        current.snapshotId !== startedContext.snapshotId ||
+        current.version !== startedContext.version ||
+        response.base_snapshot_id !== startedContext.snapshotId ||
+        response.base_version !== startedContext.version ||
+        !isBillSplitDraftResponse(response)
+      ) {
+        refetch();
+        setError("Hồ sơ đã thay đổi trước khi bản xem trước hiển thị. Hãy tải lại và lập lại bản chia.");
+        return;
+      }
+      const nextPending: PendingBillDraft = {
+        sessionId: activeSession.session_id,
+        idempotencyKey: crypto.randomUUID(),
+        attempted: false,
+        draft: response,
+      };
+      savePendingDraft(nextPending);
+      setPending(nextPending);
+    } catch (cause) {
+      const current = contextRef.current;
+      if (
+        current.sessionId !== startedContext.sessionId ||
+        current.snapshotId !== startedContext.snapshotId ||
+        current.version !== startedContext.version
+      ) return;
+      if (cause instanceof ApiError && cause.code === "conflict") {
+        setError("Giao dịch hoặc hồ sơ đã thay đổi. Hãy tải lại danh sách rồi lập lại bản chia.");
+        refetch();
+        void refreshEligibleExpenses();
+      } else if (cause instanceof ApiError && cause.code === "invalid") {
+        setError("Tổng món phải khớp chính xác với khoản chi; hãy kiểm tra lại số tiền và người tham gia.");
+      } else if (cause instanceof ApiError && cause.code === "not_found") {
+        setError("Khoản chi không còn đủ điều kiện. Hãy chọn một khoản khác từ danh sách mới.");
+        void refreshEligibleExpenses();
+      } else {
+        setError("Không tạo được bản xem trước. Kiểm tra kết nối rồi thử lại.");
+      }
+    } finally {
+      if (contextRef.current.sessionId === startedContext.sessionId) setCreating(false);
+    }
+  }
+
+  async function confirmPreview() {
+    if (!pending || confirming) return;
+    const current = contextRef.current;
+    if (pending.sessionId !== current.sessionId) return;
+    if (
+      !pending.attempted &&
+      (pending.draft.base_snapshot_id !== current.snapshotId || pending.draft.base_version !== current.version)
+    ) {
+      removePendingDraft(pending.sessionId);
+      setPending(null);
+      setError("Hồ sơ đã thay đổi. Bản chia cũ đã bị bỏ; hãy tải lại và lập lại.");
+      refetch();
+      return;
+    }
+    const startedSessionId = activeSession.session_id;
+    const attemptedDraft = { ...pending, attempted: true };
+    savePendingDraft(attemptedDraft);
+    setPending(attemptedDraft);
+    setConfirming(true);
+    setError("");
+    try {
+      const response = await api.confirmBillSplit(activeToken, attemptedDraft.draft.bill_draft_id, attemptedDraft.idempotencyKey);
+      if (contextRef.current.sessionId !== startedSessionId) {
+        removePendingDraft(startedSessionId);
+        return;
+      }
+      if (!isBillSplitReceipt(response) || response.bill_draft_id !== pending.draft.bill_draft_id) {
+        setError("Máy chủ trả về biên nhận không hợp lệ. Bản xem trước vẫn giữ nguyên để thử lại cùng mã.");
+        return;
+      }
+      removePendingDraft(startedSessionId);
+      setPending(null);
+      setReceiptState({ receipt: response, sessionId: startedSessionId, snapshotId: activeProfile.snapshot_id });
+      setSelectedSourceId("");
+      await refreshEligibleExpenses();
+    } catch (cause) {
+      if (contextRef.current.sessionId !== startedSessionId) return;
+      if (cause instanceof ApiError && (cause.code === "conflict" || cause.code === "not_found")) {
+        removePendingDraft(startedSessionId);
+        setPending(null);
+        setError(
+          cause.code === "conflict"
+            ? "Bản chia đã cũ hoặc khoản chi vừa được xử lý. Hãy tải lại danh sách trước khi lập lại."
+            : "Không tìm thấy bản nháp. Hãy chọn khoản chi và lập lại bản chia.",
+        );
+        refetch();
+        void refreshEligibleExpenses();
+      } else {
+        // Keep both draft and key: if the server committed before a network failure,
+        // retrying this exact key returns the original receipt without duplicating.
+        setError("Chưa nhận được biên nhận. Có thể thử lại; hệ thống sẽ dùng cùng mã xác nhận.");
+      }
+    } finally {
+      if (contextRef.current.sessionId === startedSessionId) setConfirming(false);
+    }
+  }
+
+  function cancelPreview() {
+    if (pending) removePendingDraft(pending.sessionId);
+    setPending(null);
+    setError("");
+  }
+
+  const source = expenses.find((expense) => expense.transaction_id === selectedSourceId);
+  const pendingIsCurrent =
+    pending?.sessionId === activeSession.session_id &&
+    (pending.attempted ||
+      (pending.draft.base_snapshot_id === activeProfile.snapshot_id && pending.draft.base_version === activeProfile.version));
+
+  return (
+    <section className="panel workspace-card bill-split-flow" aria-label="Chia hóa đơn">
+      <div className="panel-head">
+        <h3>Chia một khoản chi</h3>
+        <span className="demo-badge">Dữ liệu demo</span>
+      </div>
+      <p>Chọn khoản chi đã ghi nhận, phân công từng món và xem lại phần mỗi người chịu trước khi xác nhận.</p>
+
+      {!pendingIsCurrent ? (
+        <>
+          <label className="bill-field" htmlFor="bill-source">
+            Khoản chi
+            <select
+              id="bill-source"
+              value={selectedSourceId}
+              disabled={loading || creating || expenses.length === 0}
+              onChange={(event) => {
+                setSelectedSourceId(event.target.value);
+                setReceiptState(null);
+                setError("");
+              }}
+            >
+              <option value="">{loading ? "Đang tải khoản chi…" : "Chọn khoản chi có sẵn"}</option>
+              {expenses.map((expense) => (
+                <option key={expense.transaction_id} value={expense.transaction_id}>
+                  {formatExpense(expense)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {expenses.length === 0 && !loading && !error && <p>Hiện không có khoản chi nào đủ điều kiện để chia.</p>}
+
+          {source && (
+            <>
+              <div className="bill-field">
+                <span>Ai đã thanh toán khoản này?</span>
+                <select aria-label="Người thanh toán" value={payerId} onChange={(event) => setPayerId(event.target.value)}>
+                  {participants.map((participant, index) => (
+                    <option key={participant.id} value={participant.id}>Người {index + 1}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="bill-participant-controls">
+                <span>Người tham gia: {participants.length}</span>
+                <button
+                  type="button"
+                  className="button-secondary"
+                  disabled={participants.length >= MAX_PARTICIPANTS || creating}
+                  onClick={() => updateParticipantCount(participants.length + 1)}
+                >
+                  Thêm người
+                </button>
+                {participants.length > 2 && (
+                  <button
+                    type="button"
+                    className="button-secondary"
+                    disabled={creating}
+                    onClick={() => updateParticipantCount(participants.length - 1)}
+                  >
+                    Bớt người cuối
+                  </button>
+                )}
+              </div>
+
+              <div className="bill-item-list" aria-label="Các món trong hóa đơn">
+                {items.map((item, itemIndex) => (
+                  <fieldset key={item.id} className="bill-item">
+                    <legend>Món {itemIndex + 1}</legend>
+                    <label className="bill-field">
+                      Số tiền (VND nguyên)
+                      <input
+                        aria-label={`Số tiền món ${itemIndex + 1}`}
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        value={item.amount}
+                        onChange={(event) => updateItem(item.id, (current) => ({ ...current, amount: event.target.value }))}
+                      />
+                    </label>
+                    <div className="bill-owner-list" role="group" aria-label={`Ai dùng món ${itemIndex + 1}`}>
+                      {participants.map((participant, index) => (
+                        <label key={participant.id}>
+                          <input
+                            type="checkbox"
+                            checked={item.owners.includes(participant.id)}
+                            onChange={(event) =>
+                              updateItem(item.id, (current) => ({
+                                ...current,
+                                owners: event.target.checked
+                                  ? [...current.owners, participant.id]
+                                  : current.owners.filter((owner) => owner !== participant.id),
+                              }))
+                            }
+                          />
+                          Người {index + 1}
+                        </label>
+                      ))}
+                    </div>
+                    {items.length > 1 && (
+                      <button
+                        type="button"
+                        className="button-secondary"
+                        disabled={creating}
+                        onClick={() => setItems((current) => current.filter((candidate) => candidate.id !== item.id))}
+                      >
+                        Xóa món {itemIndex + 1}
+                      </button>
+                    )}
+                  </fieldset>
+                ))}
+              </div>
+              <div className="bill-actions">
+                <button
+                  type="button"
+                  className="button-secondary"
+                  disabled={creating || items.length >= 50}
+                  onClick={addItem}
+                >
+                  Thêm món
+                </button>
+                <button type="button" disabled={creating || !source} onClick={() => void createPreview()}>
+                  {creating ? "Đang lập bản xem trước…" : "Xem trước phân bổ"}
+                </button>
+              </div>
+              <p className="bill-help">Tổng các món phải bằng khoản chi đã chọn. Hệ thống sẽ kiểm tra số tiền và chia từng món bằng VND nguyên.</p>
+            </>
+          )}
+        </>
+      ) : (
+        <BillSplitPreviewCard
+          preview={pending.draft.preview}
+          confirming={confirming}
+          retry={pending.attempted || Boolean(error)}
+          error={error}
+          onCancel={cancelPreview}
+          onConfirm={() => void confirmPreview()}
+        />
+      )}
+
+      {error && !pendingIsCurrent && <p role="alert" className="error">{error}</p>}
+      {currentReceipt && (
+        <div className="bill-receipt" role="status" aria-live="polite" aria-labelledby="bill-receipt-title">
+          <h4 id="bill-receipt-title">Đã xác nhận chia hóa đơn</h4>
+          <p>Phần bạn chịu: {vnd(currentReceipt.payer_share_vnd)} · Cần thu lại: {vnd(currentReceipt.receivable_vnd)}</p>
+          <p>Khoản chi gốc không bị ghi lần hai.</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+interface BillSplitPreviewCardProps {
+  preview: BillSplitPreview;
+  confirming: boolean;
+  retry: boolean;
+  error: string;
+  onCancel: () => void;
+  onConfirm: () => void;
+}
+
+function BillSplitPreviewCard({ preview, confirming, retry, error, onCancel, onConfirm }: BillSplitPreviewCardProps) {
+  return (
+    <div className="bill-preview" aria-labelledby="bill-preview-title">
+      <div className="panel-head">
+        <h4 id="bill-preview-title">Xem trước phân bổ</h4>
+        <span>{preview.source_transaction_date} · {preview.source_category}</span>
+      </div>
+      <div className="metrics">
+        <div><span>Tổng khoản chi</span><strong>{vnd(preview.total_vnd)}</strong></div>
+        <div><span>Người thanh toán chịu</span><strong>{vnd(preview.payer_share_vnd)}</strong></div>
+        <div><span>Cần thu lại</span><strong>{vnd(preview.receivable_vnd)}</strong></div>
+      </div>
+      <h5>Phần mỗi người</h5>
+      <ul className="bill-share-list">
+        {preview.participants.map((participant, index) => (
+          <li key={participant.participant_id}><span>Người {index + 1}</span><strong>{vnd(participant.share_vnd)}</strong></li>
+        ))}
+      </ul>
+      <h5>Phân bổ từng món</h5>
+      <ul className="bill-share-list">
+        {preview.items.map((item, index) => (
+          <li key={item.item_id}>
+            <span>Món {index + 1} · {vnd(item.amount_vnd)}</span>
+            <span>{item.shares.map((share) => {
+              const participantIndex = preview.participants.findIndex((participant) => participant.participant_id === share.participant_id);
+              return `Người ${participantIndex + 1}: ${vnd(share.share_vnd)}`;
+            }).join(" · ")}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="bill-help">Xác nhận sẽ lưu phân bổ và khoản phải thu. Giao dịch gốc và tổng tiền ra không bị ghi lần hai.</p>
+      {error && <p role="alert" className="error">{error}</p>}
+      <div className="bill-actions">
+        <button type="button" className="button-secondary" disabled={confirming} onClick={onCancel}>Hủy bản xem trước</button>
+        <button type="button" disabled={confirming} aria-busy={confirming} onClick={onConfirm}>
+          {confirming ? "Đang xác nhận…" : retry ? "Thử lại cùng mã xác nhận" : "Xác nhận chia hóa đơn"}
+        </button>
+      </div>
+    </div>
+  );
+}

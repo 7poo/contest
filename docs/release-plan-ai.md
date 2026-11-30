@@ -1,6 +1,6 @@
 # Kế hoạch release — Role AI, voice và tool orchestration
 
-**Trạng thái:** provider adapter, prompt và bản đo voice chưa có. A03/A04 có lát text-only deterministic cục bộ một phần qua `POST /agent/turns` (contract v0.6); lát này chưa phải provider-backed agent hoặc router chung cho voice. Stack đã chọn để bắt đầu: GPT-Live qua browser WebRTC, client delegation/sideband ở backend; Gemini Live là đối chứng trong spike. Provider cuối chỉ chốt từ cùng bộ case tiếng Việt, quyền truy cập và chi phí đo được. AI adapter và text router nằm trong **image API Docker** của BE, không có container AI riêng và không có provider key trong image.
+**Trạng thái:** WebRTC chép lời theo lượt dùng OpenAI Realtime và chuyển transcript vào `POST /agent/turns`. Backend giữ key, xác thực phiên và giới hạn số lượt mở. Provider chỉ chép lời. Trình duyệt có thể đọc câu trả lời server bằng giọng cục bộ. Lượt kiểm hiện có dùng transport mô phỏng và Chromium fallback. So sánh provider, độ trễ, nhận dạng tiếng Việt và HTTPS trên thiết bị thứ hai còn chờ nghiệm thu. Các bước bên dưới giữ kế hoạch spike đầy đủ. [Cách bật local](../README.md#bật-thử-webrtc-local) · [Hợp đồng WebRTC](api-contract.md#realtime-webrtc)
 
 **Phụ trách:** AI sở hữu services/api/fintwin/agent/, prompts, provider adapter, tool schema, evals/ và kiểm thử voice. BE sở hữu xác thực, DB, finance engine, Dockerfile.api/Compose; FE sở hữu WebRTC browser, transcript và reducer. Đổi interface phải cập nhật [API contract](api-contract.md) trước khi các role triển khai song song.
 

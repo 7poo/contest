@@ -16,6 +16,8 @@ from fintwin.db_schema import (
 )
 from fintwin.seed import SEED_VERSION, seed_demo_session
 from fintwin.semantic.registry import (
+    InvalidGroupingError,
+    InvalidPeriodError,
     LedgerDatasetNotFound,
     UnknownFilterError,
     query_metric,
@@ -465,3 +467,150 @@ def test_internal_transfer_and_refund_direction_is_validated(tmp_path):
     # rate nor consumption spending.
     assert cash_movement_vnd("income", 500_000, "receivable") == 500_000
     assert spending_vnd("receivable", "income", 500_000) == 0
+
+
+def test_total_income_counts_only_salary_freelance_and_allowance(tmp_path):
+    engine, session_ids = _engine_with_profiles(tmp_path, "standard")
+    session_id = session_ids["standard"]
+    baseline = query_metric(engine, session_id, "total_income", {}, _OCTOBER, source="ledger")
+
+    with engine.begin() as connection:
+        _insert_extra_ledger_row(
+            connection,
+            session_id=session_id,
+            transaction_type="freelance_income",
+            direction="income",
+            amount_vnd=100_000,
+            transaction_date=date(2026, 10, 4),
+            category="freelance",
+            label="Recognized freelance income",
+        )
+        _insert_extra_ledger_row(
+            connection,
+            session_id=session_id,
+            transaction_type="refund",
+            direction="income",
+            amount_vnd=200_000,
+            transaction_date=date(2026, 10, 5),
+            category="food",
+            label="Refund is not income",
+        )
+        _insert_extra_ledger_row(
+            connection,
+            session_id=session_id,
+            transaction_type="receivable",
+            direction="income",
+            amount_vnd=300_000,
+            transaction_date=date(2026, 10, 6),
+            category="family_support",
+            label="Collection is not income",
+        )
+        _insert_extra_ledger_row(
+            connection,
+            session_id=session_id,
+            transaction_type="internal_transfer",
+            direction="income",
+            amount_vnd=400_000,
+            transaction_date=date(2026, 10, 7),
+            category="shopping",
+            label="Transfer is not income",
+        )
+
+    result = query_metric(engine, session_id, "total_income", {}, _OCTOBER, source="ledger")
+    assert result.value == baseline.value + 100_000
+    assert result.unit == "vnd"
+    assert result.basis == "synthetic"
+
+
+@pytest.mark.parametrize("metric", ["total_income", "actual_expense"])
+def test_month_breakdown_crosses_years_zero_fills_and_sums_to_scalar(tmp_path, metric):
+    engine, session_ids = _engine_with_profiles(tmp_path, "standard")
+    session_id = session_ids["standard"]
+    period = "2025-12-15:2026-02-05"
+
+    scalar = query_metric(engine, session_id, metric, {}, period, source="ledger")
+    grouped = query_metric(
+        engine, session_id, metric, {}, period, source="ledger", group_by="month"
+    )
+
+    assert grouped.group_by == "month"
+    assert [(group.key, group.value) for group in grouped.groups] == [
+        ("2025-12", grouped.groups[0].value),
+        ("2026-01", grouped.groups[1].value),
+        ("2026-02", grouped.groups[2].value),
+    ]
+    assert len(grouped.groups) == 3
+    assert sum(group.value for group in grouped.groups) == scalar.value
+    assert type(grouped.value) is int
+
+
+def test_month_breakdown_returns_zero_bucket_for_months_without_observed_rows(tmp_path):
+    engine, session_ids = _engine_with_profiles(tmp_path, "standard")
+    result = query_metric(
+        engine,
+        session_ids["standard"],
+        "total_income",
+        {},
+        "2027-01-20:2027-03-02",
+        source="ledger",
+        group_by="month",
+    )
+
+    assert [(group.key, group.value) for group in result.groups] == [
+        ("2027-01", 0),
+        ("2027-02", 0),
+        ("2027-03", 0),
+    ]
+    assert result.value == 0
+
+
+def test_month_grouping_rejects_more_than_120_buckets_and_invalid_dates(tmp_path):
+    engine, session_ids = _engine_with_profiles(tmp_path, "standard")
+    with pytest.raises(InvalidGroupingError, match="at most 120"):
+        query_metric(
+            engine,
+            session_ids["standard"],
+            "total_income",
+            {},
+            "1900-01-01:1910-01-31",
+            source="ledger",
+            group_by="month",
+        )
+    with pytest.raises(InvalidPeriodError, match="invalid calendar date"):
+        query_metric(
+            engine,
+            "session-does-not-exist",
+            "total_income",
+            {},
+            "9999-02-30:9999-02-30",
+            source="ledger",
+            group_by="month",
+        )
+
+
+def test_future_dated_ledger_rows_do_not_enter_historical_metric_or_trend(tmp_path):
+    engine, session_ids = _engine_with_profiles(tmp_path, "standard")
+    session_id = session_ids["standard"]
+    with engine.begin() as connection:
+        _insert_extra_ledger_row(
+            connection,
+            session_id=session_id,
+            transaction_type="salary_income",
+            direction="income",
+            amount_vnd=999_000_000,
+            transaction_date=date(2026, 11, 29),
+            category="salary",
+            label="After snapshot cutoff",
+        )
+
+    result = query_metric(
+        engine,
+        session_id,
+        "total_income",
+        {},
+        "2026-11-01:2026-11-30",
+        source="ledger",
+        group_by="month",
+    )
+    assert result.value == 0
+    assert [(group.key, group.value) for group in result.groups] == [("2026-11", 0)]

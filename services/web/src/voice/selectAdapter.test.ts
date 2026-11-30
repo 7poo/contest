@@ -116,16 +116,13 @@ describe("selectVoiceAdapter (F07 explicit real-vs-fallback switch)", () => {
     expect(adapter).toBe(connectedAdapter);
   });
 
-  it("the default real-adapter factory (no real provider exists) always resolves to fallback", async () => {
-    // This is the honest default: with nothing injected, there genuinely is
-    // no provider credential in this environment, so selection must land on
-    // text fallback every time, not throw and not silently hang.
+  it("the default real adapter falls back when the browser has no WebRTC mic support", async () => {
     stubAgentTurnFetch();
     const { adapter, fallbackReason } = await selectVoiceAdapter(
       { providerConfigured: true, micPermission: "granted" },
       CONTEXT,
     );
-    expect(fallbackReason).toBe("no_provider_configured");
+    expect(fallbackReason).toBe("mic_unavailable");
     expect(adapter.kind).toBe("text-fallback");
   });
 });

@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from uuid import uuid4
 
-from sqlalchemy import Engine, create_engine, select
+from sqlalchemy import Engine, create_engine, select, update
 from sqlalchemy.engine import Connection
 
 from .db_schema import (
@@ -243,6 +243,7 @@ class ScenarioRecord:
     assumptions: dict
     result: dict
     created_at: str  # ISO 8601, already rendered for the JSON response
+    base_version: int
 
 
 def get_engine(url: str | None = None) -> Engine:
@@ -256,6 +257,35 @@ def get_engine(url: str | None = None) -> Engine:
     if not resolved.startswith("postgresql+psycopg://"):
         raise ValueError("FINTWIN_POSTGRES_URL must use postgresql+psycopg://")
     return create_engine(resolved)
+
+
+def lock_session_state(connection: Connection, *, session_id: str):
+    """Lock the owner row first for every multi-table session mutation.
+
+    The no-op update is intentional: PostgreSQL takes a row lock, while
+    SQLite's `FOR UPDATE` is ignored and needs a write statement to serialize
+    concurrent confirms before they perform the idempotency read.
+    """
+    acquired = connection.execute(
+        update(sessions)
+        .where(sessions.c.id == session_id)
+        .values(version=sessions.c.version)
+    )
+    if acquired.rowcount != 1:
+        return None
+    return connection.execute(
+        select(sessions.c.version, sessions.c.current_snapshot_id)
+        .where(sessions.c.id == session_id)
+        .with_for_update()
+    ).first()
+
+
+def _scenario_base_version(assumptions: dict, snapshot_version: int) -> int:
+    """Read the stored version, or infer a legacy scenario's snapshot version."""
+    value = assumptions.get("_session_base_version")
+    if type(value) is int and value >= 1:
+        return value
+    return snapshot_version if type(snapshot_version) is int and snapshot_version >= 1 else 1
 
 
 def confirm_plan(
@@ -284,6 +314,10 @@ def confirm_plan(
     new plan row's `previous_plan_id` -- the old plan row itself is never
     read-modified here, only referenced; plans are append-only).
     """
+    owner = lock_session_state(connection, session_id=session_id)
+    if owner is None:
+        raise DraftNotFound("draft not found")
+
     prior = connection.execute(
         select(idempotency.c.receipt_json).where(
             idempotency.c.session_id == session_id,
@@ -330,9 +364,7 @@ def confirm_plan(
     if draft.status != "pending":
         raise DraftNotPending("draft already committed or expired")
 
-    current_version = connection.execute(
-        select(sessions.c.version).where(sessions.c.id == session_id)
-    ).scalar_one()
+    current_version = owner.version
     if current_version != draft.base_version:
         raise StaleSnapshot("snapshot changed; recreate draft")
 
@@ -410,6 +442,10 @@ def confirm_profile_draft(
     a draft whose `kind == 'profile'`, so a plan draft id can never be
     confirmed through this path (and vice versa via `confirm_plan`).
     """
+    owner = lock_session_state(connection, session_id=session_id)
+    if owner is None:
+        raise DraftNotFound("draft not found")
+
     prior = connection.execute(
         select(idempotency.c.receipt_json).where(
             idempotency.c.session_id == session_id,
@@ -448,9 +484,7 @@ def confirm_profile_draft(
     if draft.status != "pending":
         raise DraftNotPending("draft already committed or expired")
 
-    current_version = connection.execute(
-        select(sessions.c.version).where(sessions.c.id == session_id)
-    ).scalar_one()
+    current_version = owner.version
     if current_version != draft.base_version:
         raise StaleSnapshot("snapshot changed; recreate draft")
 
@@ -494,11 +528,17 @@ def confirm_profile_draft(
                 hard_deadline=goal.get("hard_deadline", False),
             )
         )
-    connection.execute(
+    updated_session = connection.execute(
         sessions.update()
-        .where(sessions.c.id == session_id)
+        .where(
+            sessions.c.id == session_id,
+            sessions.c.version == current_version,
+            sessions.c.current_snapshot_id == owner.current_snapshot_id,
+        )
         .values(version=new_version, current_snapshot_id=new_snapshot_id)
     )
+    if updated_session.rowcount != 1:
+        raise StaleSnapshot("session changed while confirming the profile draft")
     connection.execute(drafts.update().where(drafts.c.id == draft_id).values(status="committed"))
     committed_at = datetime.now(UTC).isoformat()
     receipt = {
@@ -552,11 +592,7 @@ def confirm_bill_split(
     if not idempotency_key or len(idempotency_key) > 128:
         raise ValueError("idempotency key must contain 1 to 128 characters")
 
-    owner = connection.execute(
-        select(sessions.c.version, sessions.c.current_snapshot_id)
-        .where(sessions.c.id == session_id)
-        .with_for_update()
-    ).first()
+    owner = lock_session_state(connection, session_id=session_id)
     if owner is None:
         raise BillSplitNotFound("bill draft not found for this session")
 
@@ -633,11 +669,24 @@ def confirm_bill_split(
     except LedgerLinkError as exc:
         raise BillSplitSourceConflict(str(exc)) from exc
 
+    new_version = owner.version + 1
+    version_update = connection.execute(
+        update(sessions)
+        .where(
+            sessions.c.id == session_id,
+            sessions.c.version == owner.version,
+            sessions.c.current_snapshot_id == owner.current_snapshot_id,
+        )
+        .values(version=new_version)
+    )
+    if version_update.rowcount != 1:
+        raise BillSplitStale("session changed during bill confirmation")
+
     committed_at = datetime.now(UTC).isoformat()
     receipt = BillSplitReceipt(
         bill_draft_id=draft.id,
         status="committed",
-        version=owner.version,
+        version=new_version,
         source_transaction_id=source.id,
         receivable_id=receivable_id,
         total_vnd=preview["total_vnd"],
@@ -726,6 +775,7 @@ def create_scenario(
     *,
     session_id: str,
     snapshot_id: str,
+    base_version: int,
     kind: str,
     assumptions: dict,
     result: dict,
@@ -738,6 +788,8 @@ def create_scenario(
     scenario is a cached simulation result, not a committed financial
     change, so it does not go through the draft -> confirm -> receipt path.
     """
+    stored_assumptions = dict(assumptions)
+    stored_assumptions["_session_base_version"] = base_version
     scenario_id = str(uuid4())
     connection.execute(
         scenarios.insert().values(
@@ -745,7 +797,7 @@ def create_scenario(
             session_id=session_id,
             snapshot_id=snapshot_id,
             kind=kind,
-            assumptions_json=assumptions,
+            assumptions_json=stored_assumptions,
             result_json=result,
         )
     )
@@ -760,6 +812,7 @@ def create_scenario(
         assumptions=assumptions,
         result=result,
         created_at=created_at.isoformat(),
+        base_version=base_version,
     )
 
 
@@ -789,14 +842,27 @@ def get_scenario(
     ).first()
     if row is None:
         raise ScenarioNotFound(f"scenario not found for this session: {scenario_id}")
+    stored_assumptions = row.assumptions_json
+    snapshot_version = connection.execute(
+        select(financial_snapshots.c.version).where(
+            financial_snapshots.c.session_id == session_id,
+            financial_snapshots.c.id == row.snapshot_id,
+        )
+    ).scalar_one_or_none()
+    base_version = _scenario_base_version(stored_assumptions, snapshot_version)
     return ScenarioRecord(
         scenario_id=row.id,
         session_id=session_id,
         snapshot_id=row.snapshot_id,
         kind=row.kind,
-        assumptions=row.assumptions_json,
+        assumptions={
+            key: value
+            for key, value in stored_assumptions.items()
+            if key != "_session_base_version"
+        },
         result=row.result_json,
         created_at=row.created_at.isoformat(),
+        base_version=base_version,
     )
 
 
@@ -831,9 +897,36 @@ def get_scenarios_for_comparison(
     if missing:
         raise ScenarioNotFound(f"scenario not found for this session: {missing[0]}")
 
+    owner = connection.execute(
+        select(sessions.c.version, sessions.c.current_snapshot_id).where(
+            sessions.c.id == session_id
+        )
+    ).first()
+    if owner is None:
+        raise ScenarioNotFound("scenario not found for this session")
+
+    snapshot_versions = dict(
+        connection.execute(
+            select(financial_snapshots.c.id, financial_snapshots.c.version).where(
+                financial_snapshots.c.session_id == session_id,
+                financial_snapshots.c.id.in_({row.snapshot_id for row in found.values()}),
+            )
+        ).all()
+    )
+
+    def stored_base_version(row) -> int:
+        return _scenario_base_version(
+            row.assumptions_json, snapshot_versions.get(row.snapshot_id)
+        )
+
+    if {stored_base_version(row) for row in found.values()} != {owner.version}:
+        raise ScenarioMismatch("scenarios were computed against an older session version")
+
     snapshot_ids = {row.snapshot_id for row in found.values()}
     if len(snapshot_ids) > 1:
         raise ScenarioMismatch("scenarios belong to different snapshots")
+    if snapshot_ids != {owner.current_snapshot_id}:
+        raise ScenarioMismatch("scenarios were computed against an older snapshot")
 
     horizons = {row.assumptions_json.get("horizon_date") for row in found.values()}
     if horizons != {horizon_date}:
@@ -848,9 +941,14 @@ def get_scenarios_for_comparison(
             session_id=session_id,
             snapshot_id=found[scenario_id].snapshot_id,
             kind=found[scenario_id].kind,
-            assumptions=found[scenario_id].assumptions_json,
+            assumptions={
+                key: value
+                for key, value in found[scenario_id].assumptions_json.items()
+                if key != "_session_base_version"
+            },
             result=found[scenario_id].result_json,
             created_at=found[scenario_id].created_at.isoformat(),
+            base_version=stored_base_version(found[scenario_id]),
         )
         for scenario_id in scenario_ids  # preserve the caller's requested order
     ]

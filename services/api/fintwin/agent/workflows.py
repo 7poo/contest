@@ -15,6 +15,7 @@ from sqlalchemy import select, update
 from sqlalchemy.engine import Connection
 
 from ..db_schema import agent_workflows
+from ..repository import lock_session_state
 
 WorkflowStatus = Literal[
     "collecting", "comparison_ready", "awaiting_confirmation", "completed"
@@ -74,7 +75,15 @@ def open_agent_workflow(
     base_version: int,
     state: dict[str, Any],
 ) -> WorkflowRecord:
-    """Create a workflow or replace a completed one for this session only."""
+    """Create a workflow or replace a completed/stale workflow for this session."""
+    owner = lock_session_state(connection, session_id=session_id)
+    if (
+        owner is None
+        or owner.current_snapshot_id != snapshot_id
+        or owner.version != base_version
+    ):
+        raise StaleWorkflowRevision("session changed; reload the current task")
+
     current = get_agent_workflow(connection, session_id=session_id)
     workflow_id = str(uuid4())
     if current is None:
@@ -89,14 +98,20 @@ def open_agent_workflow(
                 state_json=state,
             )
         )
-    elif current.status == "completed":
+    elif (
+        current.status == "completed"
+        or current.snapshot_id != snapshot_id
+        or current.base_version != base_version
+    ):
         result = connection.execute(
             update(agent_workflows)
             .where(
                 agent_workflows.c.session_id == session_id,
                 agent_workflows.c.workflow_id == current.workflow_id,
                 agent_workflows.c.revision == current.revision,
-                agent_workflows.c.status == "completed",
+                agent_workflows.c.snapshot_id == current.snapshot_id,
+                agent_workflows.c.base_version == current.base_version,
+                agent_workflows.c.status == current.status,
             )
             .values(
                 workflow_id=workflow_id,
@@ -139,6 +154,15 @@ def advance_agent_workflow(
     workflow ID supplied by a browser is only a correlation check and is
     never used without that session scope.
     """
+    owner = lock_session_state(connection, session_id=current.session_id)
+    if (
+        owner is None
+        or owner.current_snapshot_id != snapshot_id
+        or owner.version != base_version
+        or current.snapshot_id != snapshot_id
+        or current.base_version != base_version
+    ):
+        raise StaleWorkflowRevision("session changed; reload the current task")
     if expected_revision != current.revision:
         raise StaleWorkflowRevision("workflow revision is stale; reload the current task")
     result = connection.execute(
@@ -174,6 +198,13 @@ def update_agent_workflow_state(
     status: WorkflowStatus,
 ) -> WorkflowRecord:
     """Update structured state without consuming another user-turn revision."""
+    owner = lock_session_state(connection, session_id=current.session_id)
+    if (
+        owner is None
+        or owner.current_snapshot_id != current.snapshot_id
+        or owner.version != current.base_version
+    ):
+        raise StaleWorkflowRevision("session changed; reload the current task")
     result = connection.execute(
         update(agent_workflows)
         .where(

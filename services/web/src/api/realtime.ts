@@ -1,12 +1,7 @@
 import { request } from "./client";
 import type { AgentTurnRequest, AgentTurnResponse, RealtimeSessionResponse } from "./types";
 
-/**
- * POST /realtime/session — v0.2 proposed, NOT implemented. Out of scope for
- * this slice (F07). The backend holds the provider API key and only ever
- * hands the browser an SDP answer + an internal realtime session id — never
- * the provider credential itself.
- */
+/** Authenticated GA WebRTC handshake. The backend holds the provider key. */
 export function createRealtimeSession(
   token: string,
   sdpOffer: string,
@@ -17,6 +12,16 @@ export function createRealtimeSession(
     token,
     body: { sdp_offer: sdpOffer },
     signal,
+    timeoutMs: 25_000,
+  });
+}
+
+/** Close the owner-scoped provider call when the browser releases its peer. */
+export function closeRealtimeSession(token: string, realtimeSessionId: string): Promise<void> {
+  return request<void>(`/realtime/session/${encodeURIComponent(realtimeSessionId)}/close`, {
+    method: "POST",
+    token,
+    timeoutMs: 5_000,
   });
 }
 

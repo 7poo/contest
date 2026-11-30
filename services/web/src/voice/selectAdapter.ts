@@ -1,6 +1,6 @@
 import type { MicPermissionState } from "./types";
 import { TextFallbackAdapter } from "./fallbackAdapter";
-import { UnavailableRealtimeAdapter } from "./realtimeProviderAdapter";
+import { RealtimeProviderAdapter } from "./realtimeProviderAdapter";
 import {
   ProviderUnavailableError,
   type AdapterConnectContext,
@@ -22,7 +22,7 @@ export interface SelectedAdapter {
 
 export type CreateRealtimeAdapter = () => VoiceProviderAdapter;
 
-const defaultCreateRealtimeAdapter: CreateRealtimeAdapter = () => new UnavailableRealtimeAdapter();
+const defaultCreateRealtimeAdapter: CreateRealtimeAdapter = () => new RealtimeProviderAdapter();
 
 /**
  * The explicit, testable switch between "would use a real provider
@@ -57,6 +57,8 @@ export async function selectVoiceAdapter(
     await realtime.connect(context);
     return { adapter: realtime, fallbackReason: null };
   } catch (cause) {
+    realtime.disconnect();
+    if (context.signal?.aborted) throw cause;
     const reason = cause instanceof ProviderUnavailableError ? cause.reason : "webrtc_connect_failed";
     return fallback(reason);
   }

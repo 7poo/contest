@@ -1,4 +1,5 @@
 import Mascot from "./Mascot";
+import { useState } from "react";
 
 interface SplashScreenProps {
   /** No bearer stored yet; the user must tap to start (no auto-session). */
@@ -7,6 +8,7 @@ interface SplashScreenProps {
   connecting: boolean;
   error: string;
   onStart: () => void;
+  onStartExpanded: () => void;
   onRetry: () => void;
 }
 
@@ -21,8 +23,11 @@ export default function SplashScreen({
   connecting,
   error,
   onStart,
+  onStartExpanded,
   onRetry,
 }: SplashScreenProps) {
+  const [requestedLedgerVariant, setRequestedLedgerVariant] = useState<"classic" | "expanded">("classic");
+
   return (
     <section className="splash" role="status" aria-live="polite">
       <Mascot size={96} mood={connecting ? "processing" : "idle"} />
@@ -34,7 +39,11 @@ export default function SplashScreen({
           <p role="alert">{error}</p>
           <button
             type="button"
-            onClick={() => (hasSession ? onRetry() : onStart())}
+            onClick={() => {
+              if (hasSession) onRetry();
+              else if (requestedLedgerVariant === "expanded") onStartExpanded();
+              else onStart();
+            }}
           >
             Thử lại
           </button>
@@ -43,9 +52,26 @@ export default function SplashScreen({
       {!connecting && !error && !hasSession && (
         <>
           <p>Cùng xem dòng tiền và cân nhắc các lựa chọn tài chính của bạn.</p>
-          <button type="button" onClick={onStart}>
+          <button
+            type="button"
+            onClick={() => {
+              setRequestedLedgerVariant("classic");
+              onStart();
+            }}
+          >
             Tạo phiên demo
           </button>
+          <button
+            type="button"
+            className="button-secondary"
+            onClick={() => {
+              setRequestedLedgerVariant("expanded");
+              onStartExpanded();
+            }}
+          >
+            Bắt đầu demo chia hóa đơn
+          </button>
+          <p className="splash-status">Dùng lịch sử giao dịch tổng hợp mở rộng để lập và xác nhận phân bổ.</p>
         </>
       )}
     </section>

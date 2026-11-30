@@ -32,35 +32,38 @@ Seed tạo session, snapshot, cashflow, goals, manifest và ledger trong cùng t
 
 `ledger_transactions` có grain một dòng cho mỗi giao dịch synthetic, unique theo `(dataset_id, row_key)`. Bảng lưu ngày, `direction` (`income`/`expense`), VND nguyên dương, category và label. Manifest lưu `basis` và `seed_version`. Bảng `ledger_transaction_semantics` bổ sung loại thu hoặc chi hỗ trợ với migration `0003_ledger_semantics`. SQLite có thể tạo bảng bổ sung trên volume cũ. Loại nghiệp vụ không có sẵn ở dòng cũ được suy từ direction/category. Migration `0005_ledger_links` thêm bảng loại mở rộng, tài khoản, cặp chuyển, liên kết hoàn tiền, phải thu và lần thu hồi. Các liên kết dùng dataset và khóa dòng nguồn.
 
-Mart phân tích logic trong `semantic/transaction_mart.py` lấy ledger nguồn và tạo `fact_transaction`, `dim_date`, `dim_category`, `dim_profile` dưới dạng CTE theo session. Fact giữ ID nguồn để đối soát. Các lần join không nhân bản giao dịch. Bảng vật lý, dimension tài khoản và loại giao dịch mở rộng nằm trong phần mục tiêu của [kiến trúc bảy tầng](architecture-intelligence-layers.md).
+Mart phân tích logic trong `semantic/transaction_mart.py` lấy ledger nguồn và tạo `fact_transaction`, `dim_date`, `dim_category`, `dim_profile` dưới dạng CTE theo session. Fact giữ ID nguồn để đối soát. Các lần join không nhân bản giao dịch. PostgreSQL đã có star schema vật lý và refresh thủ công. Xem [đặc tả L2–L7](architecture-intelligence-layers.md).
 
 ### Phiên ledger mở rộng
+
+Workspace có mục **Bắt đầu demo chia hóa đơn** để tạo phiên expanded. Bill lấy khoản chi đủ điều kiện từ dữ liệu seed của đúng phiên. Đối soát nhận các dòng thu/chi giả lập qua form có cấu trúc. Các dòng đã xác nhận tham gia metric và baseline, còn manifest và `/ledger/history` giữ ledger seed để đối chiếu fixture. [Luồng bill và đối soát](architecture.md#4-chia-hóa-đơn-và-đối-soát)
 
 Tạo phiên QA bằng `POST /demo/session` với `ledger_variant: "expanded"`. Standard expanded có 1.447 dòng. Trong số đó có hai vế chuyển 1.000.000 VND cùng ngày, khoản chi và hoàn 200.000 VND, chi hộ 300.000 VND và hai lần thu hồi 100.000 và 200.000 VND. Tổng số dư cuối kỳ khớp snapshot cả theo toàn phiên và theo tổng tài khoản. Classic là mặc định và giữ số dòng trong bảng trên.
 
 ## Quy trình sử dụng mock
 
 1. Khi tạo phiên, backend chọn profile `standard` mặc định cho sản phẩm. `profile_id` khác chỉ dùng từ API harness/QA để chạy fixture theo kịch bản; không có bộ chọn profile trong UI.
-2. `seed.seed_demo_session()` ghi dataset và profile vào DB. SQLite dùng local demo; PostgreSQL nhận schema qua Alembic đến `0005_ledger_links`.
+2. `seed.seed_demo_session()` ghi dataset và profile vào DB. Local dùng SQLite. Compose dùng PostgreSQL và Alembic.
 3. Backend tools xác định session từ bearer rồi tự đọc snapshot/profile hiện hành. Không nhận `session_id` hay `profile_id` từ nội dung model để chọn dữ liệu của người khác.
 4. API đọc ledger `/ledger/history` chỉ phục vụ kiểm tra dữ liệu và pipeline nội bộ; frontend sản phẩm không gọi route này.
 5. Các tool tiền tải snapshot từ DB và tính ở backend. Lượt text hỏi tổng chi tiêu theo tháng gọi tool metric của phiên, trả số tổng hợp có nhãn synthetic. Profile và forecast được chuẩn bị trong registry đọc nội bộ.
 
 `GET /demo/profiles`, `POST /demo/session` với `profile_id`, và `GET /ledger/history` phục vụ QA/pipeline. `GET /profile` yêu cầu bearer. UI hội thoại nhận câu trả lời tổng hợp. Backend giữ đầy đủ hồ sơ và lịch sử giao dịch.
 
-## Quy trình dữ liệu theo các layer
+## Quy trình dữ liệu theo các tầng L2–L7
+
+Seed thuộc bước chuẩn bị. Mở rộng kịch bản bằng hồ sơ gốc, giả định và kết quả kỳ vọng trong lúc sử dụng workflow.
 
 | Layer | Dùng mock thế nào | Hiện trạng và việc kế tiếp |
 | --- | --- | --- |
-| L1 — tạo/chuẩn hóa dữ liệu | Seed sinh profile, giao dịch và loại nghiệp vụ nội bộ. | ✅ Mỗi profile có 3–5 dòng/ngày qua 365 ngày. Seed tái lập được, có loại thu nhập theo category và loại chi. Pattern cuối tuần/mùa vụ và DQ report đang mở. |
 | L2 — Ledger/Digital Twin | Lưu snapshot, cashflow dự kiến, goals, manifest và giao dịch theo phiên. | ✅ Ledger v2 có 1.440–1.475 dòng theo profile, seed idempotent và đối soát được. Migration đến `0003_ledger_semantics` chạy trên PostgreSQL test. |
-| L3 — Semantic metrics | Đọc metric theo session qua schema cố định. | ✅ `query_metric(source="ledger")` có `net_cashflow`, `actual_expense`, `savings_rate`. Chi tiêu hỗ trợ tách nhóm theo ngày hoặc category. `savings_rate` hiện trả 0 khi thu nhập bằng 0. |
+| L3 — Semantic metrics | Đọc metric theo session qua schema cố định. | ✅ `query_metric(source="ledger")` có `net_cashflow`, `actual_expense`, `cash_outflow`, `savings_rate`. Chi tiêu hỗ trợ tách nhóm theo ngày hoặc category. `savings_rate` trả 0 ở v1 và null ở v2 khi thu nhập bằng 0. |
 | L4 — Forecast/backtest | Dùng các tháng cũ để dự báo tháng sau; chia train/test theo thời gian, giữ các tháng cuối làm holdout. | ✅ Median thu/chi 3 tháng, 9 fold walk-forward và 3 fold cuối holdout, MAE VND; output gắn `basis="synthetic"`/`seed_version`. 1.4k giao dịch không tạo 1.4k nhãn forecast tháng: mỗi profile vẫn chỉ có 12 điểm tháng và tối đa 9 target sau lag 3. Chưa có feature pipeline, seasonal model, cache hay đánh giá thật; `/tools/forecast-cashflow` vẫn là projection ngày riêng. |
-| L5 — Personalization | Học sở thích có thể giải thích từ lựa chọn đã xác nhận. | Optimizer dùng hint từ plan đã xác nhận. Draft pending/expired trung lập và replay được tính một lần. Preference có phiên bản và lựa chọn tường minh đang mở. |
+| L5 — Hồ sơ | Đọc snapshot, goals và giới hạn cần cho tác vụ. | Planning hỏi mục tiêu và horizon khi thiếu. Optimizer dùng hint nhẹ từ plan đã xác nhận, pending/expired trung lập và replay được tính một lần. |
 | L6 — Simulation/optimization | Các tool tài chính deterministic dùng VND nguyên; optimizer kiểm lại ràng buộc sau khi làm tròn. | MVP đã có. Không để LLM tự tính hoặc quyết định tiền cuối. |
-| L7 — Agent/tool routing | Agent gọi tool typed; backend lấy profile/ledger theo bearer và trả kết quả có kiểm chứng. | Local deterministic text route đã nối một số tool; chưa có realtime provider/shared tool catalog và chưa expose profile/metric/forecast. Khi mở rộng, thêm tool typed trong allowlist; lưu vẫn phải qua UI confirm riêng. |
+| L7 — Agent/tool routing | Agent gọi tool typed. Backend lấy profile và ledger theo bearer. | Text gateway đã nối intent chi tiêu và planning nhiều lượt. Forecast ledger đi vào planning stress. Voice provider còn mở. Ghi tài chính cần UI confirm riêng. |
 
-Không tạo bảng feature/cache chỉ để lấp đủ layer. Raw mock ledger là nguồn chuẩn cho aggregate và baseline tái lập được trong code; chỉ persist feature snapshots khi có nhu cầu đo được về hiệu năng hoặc reproducibility. Mỗi kết quả pipeline dựa trên ledger mang `basis="synthetic"` và `seed_version` để truy ra nguồn. Đây là baseline thống kê, chưa phải model ML được train.
+Ledger là nguồn của aggregate và baseline tái lập. Kết quả đọc ledger mang `basis="synthetic"` và `seed_version`. Phạm vi MVP giữ baseline thống kê hiện có. [Checklist MVP](release-plan-intelligence.md)
 
 ### Đối chứng forecast trên mock
 
@@ -81,7 +84,7 @@ Seasonal Naive chỉ có WAPE thấp hơn ở một trong bốn hồ sơ synthet
 
 ## Kịch bản demo và kiểm thử
 
-Đây là kịch bản QA/API và acceptance cho agent tương lai, không phải nút trên sản phẩm.
+Các kịch bản dưới đây dùng để kiểm tra API và luồng hội thoại.
 
 `evals/voice-cases.csv` có 30 case hội thoại về tính mức chi, cash/installment/defer, làm rõ input, tự sửa, tham chiếu scenario, xác nhận lưu, ngắt lời, privacy và prompt injection. Bộ eval chưa được chạy với provider thật; các dòng dưới đây là các case liên quan trực tiếp tới demo/API hiện tại.
 
@@ -98,7 +101,7 @@ Seasonal Naive chỉ có WAPE thấp hơn ở một trong bốn hồ sơ synthet
 | Đồng nhất dữ liệu | So sánh scenario khác horizon hoặc snapshot cũ | HTTP 409; yêu cầu tính lại trên cùng dữ liệu hiện hành. |
 | Giao diện | Event sai session/turn/snapshot hoặc type ngoài allowlist | Không render kết quả cũ/không được phép. |
 
-Các API/tool và unit tests hiện có kiểm tra một phần các nhánh này. Chưa có agent thật hoặc browser E2E hoàn chỉnh cho toàn bộ hội thoại; không đánh dấu các kịch bản đó là đã pass nếu chưa chạy đúng lệnh/evidence.
+Browser E2E local đã kiểm luồng planning qua text đến receipt và reload. Đối chiếu từng nhánh demo với bằng chứng ở [HANDOFF](../HANDOFF.md) và [release gates](release-gates.md).
 
 ## Không dùng CSV trong luồng này
 

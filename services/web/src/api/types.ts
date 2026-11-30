@@ -30,6 +30,8 @@ export interface Session {
   token: string;
   /** Synthetic fixture selected at session creation. Optional for older stored sessions. */
   profile_id?: string;
+  /** Demo ledger variant selected explicitly at session creation. */
+  ledger_variant?: "classic" | "expanded";
   basis?: "synthetic";
   history_start?: IsoDate | null;
   history_end?: IsoDate | null;
@@ -80,6 +82,170 @@ export interface DemoLedgerHistory {
   };
   monthly: DemoLedgerMonth[];
   transactions: DemoLedgerTransaction[];
+}
+
+export interface BillEligibleExpense {
+  transaction_id: string;
+  transaction_date: IsoDate;
+  category: string;
+  amount_vnd: number;
+}
+
+export interface BillEligibleExpensesResponse {
+  snapshot_id: string;
+  version: number;
+  expenses: BillEligibleExpense[];
+}
+
+export interface BillParticipantInput {
+  participant_id: string;
+}
+
+export interface BillItemInput {
+  item_id: string;
+  amount_vnd: number;
+  owner_participant_ids: string[];
+}
+
+export interface BillSplitDraftRequest {
+  source_transaction_id: string;
+  payer_participant_id: string;
+  participants: BillParticipantInput[];
+  items: BillItemInput[];
+  base_snapshot_id: string;
+  base_version: number;
+}
+
+export interface BillParticipantShare {
+  participant_id: string;
+  share_vnd: number;
+}
+
+export interface BillItemShare {
+  participant_id: string;
+  share_vnd: number;
+}
+
+export interface BillSplitPreviewItem {
+  item_id: string;
+  amount_vnd: number;
+  shares: BillItemShare[];
+}
+
+export interface BillSplitPreview {
+  source_transaction_id: string;
+  source_transaction_date: IsoDate;
+  source_category: string;
+  total_vnd: number;
+  payer_participant_id: string;
+  payer_share_vnd: number;
+  receivable_vnd: number;
+  cash_movement_added: false;
+  participants: BillParticipantShare[];
+  items: BillSplitPreviewItem[];
+}
+
+export interface BillSplitDraftResponse {
+  bill_draft_id: string;
+  status: "pending";
+  base_snapshot_id: string;
+  base_version: number;
+  preview: BillSplitPreview;
+}
+
+export interface BillSplitReceipt {
+  bill_draft_id: string;
+  status: "committed";
+  version: number;
+  source_transaction_id: string;
+  receivable_id: string;
+  total_vnd: number;
+  payer_share_vnd: number;
+  receivable_vnd: number;
+  cash_movement_added: false;
+  participants: BillParticipantShare[];
+  items: BillSplitPreviewItem[];
+  committed_at: string;
+}
+
+export interface ReconciliationEntryInput {
+  entry_id: string;
+  direction: "income" | "expense";
+  amount_vnd: number;
+  category: string;
+}
+
+export interface ReconciliationDraftRequest {
+  base_snapshot_id: string;
+  base_version: number;
+  transaction_date: IsoDate;
+  entries: ReconciliationEntryInput[];
+}
+
+export interface ReconciliationTotals {
+  income_vnd: number;
+  expense_vnd: number;
+  net_vnd: number;
+}
+
+export interface ReconciliationPreview {
+  transaction_date: IsoDate;
+  planned: ReconciliationTotals | null;
+  actual: ReconciliationTotals;
+  projected_actual: ReconciliationTotals;
+  variance: ReconciliationTotals | null;
+}
+
+export interface ReconciliationDraftResponse {
+  draft_id: string;
+  status: "pending";
+  base_snapshot_id: string;
+  base_version: number;
+  preview: ReconciliationPreview;
+}
+
+export interface ReconciliationReceipt {
+  draft_id: string;
+  status: "committed";
+  version: number;
+  transaction_ids: string[];
+  transaction_count: number;
+  committed_at: string;
+}
+
+export interface QueryMetricRequest {
+  metric: "total_income" | "actual_expense";
+  source: "ledger";
+  period: string;
+  group_by: "month";
+  metric_version?: "v1" | "v2";
+}
+
+export interface MetricGroup {
+  key: string;
+  value: number;
+}
+
+export interface QueryMetricResult {
+  session_id: string;
+  snapshot_id: string;
+  metric: "total_income" | "actual_expense";
+  metric_version: "v1" | "v2";
+  value: number | null;
+  unit: "vnd";
+  period: string;
+  period_start: IsoDate;
+  period_end: IsoDate;
+  filters: Record<string, string>;
+  compare_period: string | null;
+  compare_value: number | null;
+  delta: number | null;
+  source: "ledger";
+  basis: "synthetic";
+  seed_version: string;
+  history_scope: "seed_only" | "seed_plus_confirmed_reconciliation";
+  group_by: "month";
+  groups: MetricGroup[];
 }
 
 // ---------------------------------------------------------------------------
@@ -424,6 +590,8 @@ export interface AgentWorkflowGoal {
 
 export interface AgentWorkflowForecast {
   source: string;
+  source_table?: "ledger_transactions" | "ledger_transactions+ledger_reconciliation_entries";
+  history_scope?: "seed_only" | "seed_plus_confirmed_reconciliation";
   basis: "synthetic";
   cutoff: IsoDate;
   seed_version: string;

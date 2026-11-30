@@ -1,30 +1,16 @@
 import type { AgentTurnResponse } from "../api";
 
 /**
- * Provider adapter boundary (F07/F05.3 slice). This file types the shape a
- * real realtime voice provider adapter (GPT-Live/Gemini Live, per
- * docs/architecture.md section 6-7) would have to implement. No real
- * provider is wired up anywhere in this repo: there is no provider
- * credential in this environment to test against (see HANDOFF.md). This
- * module exists so the fallback path (fallbackAdapter.ts) and a future real
- * adapter share one interface, instead of the UI branching on "do we have
- * voice or not" ad hoc.
+ * Provider adapter boundary for authenticated, one-turn realtime voice and
+ * the deterministic text fallback. Both paths return the existing
+ * `/agent/turns` envelope so they share the same reducer and stale guards.
  *
- * Normalized event names mirror docs/architecture.md section 7's adapter
- * contract ("Đầu ra: turn.started, turn.interrupted, tool.requested,
- * tool.completed, transcript và event phát âm thanh") — this file does not
- * invent new event semantics.
- *
- * Sideband: a real adapter's "tool.completed" is expected to carry the same
- * `UiEventEnvelope[]` shape the text gateway already returns from
- * `POST /agent/turns` (see services/web/src/api/types.ts). That envelope is
- * what state/eventReducer.ts validates and what state/chat.ts renders — a
- * voice adapter does not get its own reducer or its own allowlist. This
- * keeps "render only allowlisted structured components" (AGENTS.md) true
- * for voice the same way it is already true for text.
+ * Provider events are reduced to transcript/lifecycle hints only. The
+ * provider never chooses a tool or UI component; structured results come
+ * from `POST /agent/turns` and pass the existing event reducer allowlist.
  */
 
-/** Why the caller is using (or had to fall back to) the text-only adapter. */
+/** Why the caller is using the text-only adapter. */
 export type FallbackReason =
   | "no_provider_configured"
   | "mic_permission_denied"
@@ -51,14 +37,14 @@ export interface AdapterConnectContext {
   workflowId?: string;
   workflowRevision?: number;
   signal?: AbortSignal;
+  /** Optional local-only metering hook; raw audio remains in the browser. */
+  onMicrophoneStream?: (stream: MediaStream | null) => void;
 }
 
 export interface VoiceUserTurnInput {
   /**
-   * For the text fallback this is the literal typed text. For a real
-   * adapter this would be the provider's already-transcribed final
-   * utterance — this boundary never asks the browser to transcribe audio
-   * itself.
+   * The text fallback sends this literal text. The realtime adapter ignores
+   * it and uses one manually committed microphone turn.
    */
   text: string;
 }
@@ -112,22 +98,4 @@ export interface VoiceProviderAdapter {
   sendUserTurn(input: VoiceUserTurnInput, signal?: AbortSignal): Promise<VoiceTurnResult>;
   /** Lifecycle/transcript events for voice UI only (mic state, "listening" vs "speaking"); never a substitute for the sideband events in VoiceTurnResult. */
   subscribe(listener: (event: NormalizedVoiceEvent) => void): () => void;
-}
-
-/**
- * Minimal shape of what a real provider's short-lived credential exchange
- * would need, matching docs/api-contract.md's proposed (not implemented)
- * `POST /realtime/session`: the browser never holds a provider API key, only
- * ever an SDP answer plus an internal realtime session id minted by the
- * backend after session auth. This type exists only so a future real
- * adapter has something to target; nothing in this repo calls a live
- * `/realtime/session` backend route (that is a Backend/data-owned route,
- * out of scope here — see services/web/src/api/realtime.ts's existing
- * `createRealtimeSession` stub, which already 404s against today's API by
- * design).
- */
-export interface RealtimeSessionHandshake {
-  sdpOffer: string;
-  sdpAnswer: string;
-  realtimeSessionId: string;
 }

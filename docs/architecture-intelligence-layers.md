@@ -1,211 +1,490 @@
-# Kiến trúc bảy tầng của FinTwin Live
+# FinTwin Live — Realtime Personal Financial Agent
 
-Đây là bản đối chiếu kỹ thuật L1–L7 với code và [API contract](api-contract.md). Kiến trúc sản phẩm, workflow mục tiêu và thứ tự ghép demo nằm ở [kiến trúc hệ thống](architecture.md).
+FinTwin Live hướng tới workspace tài chính đa phương thức. MVP của cuộc thi tập trung vào phân tích và hoạch định qua hội thoại trên dữ liệu giả lập. Backend sở hữu kết quả tính, kiểm tra ràng buộc và ghi dữ liệu sau xác nhận UI. [Kiến trúc đang chạy](architecture.md) · [API contract](api-contract.md)
 
-Theo dõi mốc triển khai ở [checklist Intelligence](release-plan-intelligence.md), điều kiện phát hành ở [release gates](release-gates.md) và bằng chứng kiểm tra ở [HANDOFF](../HANDOFF.md).
+| Tầng | Phần MVP hiện có | Phần thiết kế mở rộng bên dưới |
+| --- | --- | --- |
+| L1 | Seed theo phiên, validate input bill và các dòng thu/chi lịch sử dùng trong đối soát | Vision/OCR và import |
+| L2–L3 | Bảng nghiệp vụ, ledger seed, dữ liệu đối soát đã xác nhận, DWH seed và năm metric typed | Fact tổng hợp và thêm các chiều/metric |
+| L4 | Trung vị ba tháng và backtest; theo dõi chi tiêu cá nhân và dùng tổng tiền thực ra để stress | Phân loại, phát hiện bất thường và cache |
+| L5 | Hồ sơ theo snapshot, kiểm dữ kiện cho planning và ưu tiên theo goal/receipt | Hồ sơ tổng hợp dài hạn, học thói quen |
+| L6 | Mô phỏng, phân bổ goal, chia bill và đối soát có preview/confirm/receipt trên workspace | Tối ưu cắt chi theo danh mục, đối soát qua hội thoại, bill chia sẻ |
+| L7 | Workflow hội thoại, event allowlist, text fallback và WebRTC chép lời có cấu hình runtime | Hội thoại speech-to-speech tự nhiên và workspace đa phương thức |
 
-## 1. Bảy tầng và trạng thái hôm nay
+Các schema, tên tool và sơ đồ mở rộng là thiết kế để tham khảo. Phạm vi triển khai và điều kiện nghiệm thu theo [checklist MVP](release-plan-intelligence.md).
 
-| # | Tầng | Vai trò | Trạng thái | Ở đâu trong repo |
-| --- | --- | --- | --- | --- |
-| L1 | Data Ingestion & Integration | Chuẩn hóa đầu vào và giữ provenance | **Seed tái lập theo phiên.** Bốn profile classic có 365 ngày lịch sử và 3–5 giao dịch/ngày; CSV/OCR không nằm trong demo. Chưa có bảng template dùng chung. | `seed.py`, `db_schema.py` |
-| L2 | Financial Data Platform | Quản lý trạng thái nghiệp vụ và analytical model | **Mock ledger classic/expanded.** Phiên expanded có tài khoản, cặp chuyển, hoàn tiền, phải thu và bill sidecar. CTE mart vẫn là logic đọc; PostgreSQL có DWH vật lý. Workflow state và bill draft/confirm lần lượt ở 0007/0008. | `db_schema.py`, migrations `0002`–`0008`, `seed.py`, `ledger.py`, `agent/workflows.py` |
-| L3 | Financial Semantic Layer | Entity, dimension, measure và metric có định nghĩa nghiệp vụ dùng chung | **Bốn metric, hai nguồn, hai version savings rate.** Chi tiêu ledger hỗ trợ tổng hợp theo ngày hoặc danh mục; bill sidecar làm giảm actual expense nhưng không giảm gross cash outflow. | `semantic/registry.py`, `semantic/metrics.yaml`, `app.py` (IL01) |
-| L4 | Predictive Intelligence | Baseline forecast và kiểm định theo thời gian | Trung vị tháng với walk-forward/holdout, artifact có cutoff/basis/seed/model provenance. Feature pipeline, cache và model ML vẫn mở. | `forecasting.py`, `ledger_forecast.py`, `semantic/daily_baselines.py` |
-| L5 | Financial Profile & Preferences | Hồ sơ có nguồn và ưu tiên đã xác nhận | **Preference versioned từ plan receipts.** Reader chỉ nhận committed draft+plan+receipt cùng session; explicit preference controls/UI chưa có. | `personalization.py`, `optimizer.py`, `app.py` (IL04) |
-| L6 | Financial Decision Intelligence | Mô phỏng, tối ưu và kiểm tra reserve | Lõi VND nguyên, optimizer LP hai pha và kiểm stress synthetic. Tạo draft tối ưu phải kiểm lại phân bổ trên planned và stress. | `finance.py`, `optimizer.py`, `forecast_risk.py`, `app.py` |
-| L7 | Agent & Workflow Orchestration | Hội thoại nhiều lượt theo nhiệm vụ | Text planning workflow đã có revision/CAS, stale guard và browser E2E tới receipt/reload. Tool read dùng bearer; mic hiện fallback text. Voice/provider/HTTPS vẫn mở. | `agent/`, `app.py`, `events.py`, `services/web/` |
+## 1. Bài toán và tính năng chính
 
-Các tầng là trách nhiệm logic cùng chạy trong backend API. L3 và L4 đọc trạng thái L2. L5 đưa hint vào L6. L6 dùng planned và stress để kiểm tra quyết định. L7 gọi tool đã được xác thực và nhận kết quả để giải thích hoặc hiển thị.
+Người dùng thường không duy trì được thói quen ghi chép tài chính vì nhập liệu thủ công tốn thời gian. Các công cụ theo dõi chi tiêu cũng thường tách biệt với việc lập mục tiêu và đánh giá tác động của quyết định trong tương lai.
 
-## 2. Sơ đồ phụ thuộc trong code hiện tại
+FinTwin Live hướng tới một vòng lặp thống nhất: **thu thập → hiểu tài chính → dự báo → đề xuất → xác nhận → cập nhật**.
 
-Xem [luồng demo hoạch định nhiều lượt](architecture.md#4-luồng-demo-chính--hoạch-định-tài-chính-nhiều-lượt) để theo dõi cách các tầng phối hợp trong kiến trúc mục tiêu.
+| Tính năng | Trải nghiệm người dùng | Kết quả |
+| --- | --- | --- |
+| Conversational Analytics | Hỏi bằng giọng nói về chi tiêu, thu nhập, ngân sách, so sánh các kỳ | Chỉ số, bảng và biểu đồ cập nhật theo hội thoại |
+| Bill Splitting | Tải ảnh hóa đơn, khai báo người tham gia và cách chia từng món | Bảng phân bổ, bill riêng và yêu cầu hoàn tiền có thể chia sẻ |
+| Daily Reconciliation | Cung cấp giao dịch còn thiếu hoặc giải thích giao dịch chưa rõ | Sổ giao dịch được phân loại, đối soát và cập nhật |
+| Financial Profiling | Agent tổng hợp lịch sử và hỏi thêm những thông tin quan trọng chưa có | Hồ sơ tài chính cá nhân có nguồn dữ liệu rõ ràng |
+| Goal-based Planning | Đặt mục tiêu, thời hạn, ưu tiên và giới hạn qua hội thoại | Kế hoạch tích lũy và phân bổ ngân sách cá nhân hóa |
+| What-if Simulation | Thử thay đổi giá mua, thu nhập, chi tiêu hoặc thời hạn mục tiêu | So sánh tác động giữa các kịch bản, không sửa dữ liệu thực tế |
+
+Luồng demo chính là **hoạch định tài chính qua hội thoại**. Chia hóa đơn có cấu trúc và đối soát thu/chi lịch sử chạy trên workspace. Bảng trên mô tả trải nghiệm mục tiêu dài hơn của từng tính năng.
+
+## 2. Kiến trúc tổng thể
+
+Hệ thống sử dụng **Modular Monolith**: một backend FastAPI gồm các module nghiệp vụ độc lập về trách nhiệm, một frontend React và một database. Bảy tầng dưới đây là phân tầng logic, không phải bảy microservice, cũng không yêu cầu mọi request đi qua tất cả các tầng.
+
+Sơ đồ mô tả đích mở rộng của workspace và đường dữ liệu. [Sơ đồ kết nối đang chạy](architecture.md#2-dữ-liệu-và-thành-phần-đang-chạy)
 
 ```mermaid
-flowchart TB
-  L7["L7 — Realtime Agent & Experience (text-only local slice; provider chưa có)"]
-  L6["L6 — Simulation & Optimization\nfinance.py + optimizer.py (ĐÃ CÓ, MVP)"]
-  L5["L5 — Personalization (helper + optimizer wiring có)"]
-  L4["L4 — Predictive Intelligence (synthetic monthly ledger baseline)"]
-  L3["L3 — Financial Semantic Layer (module + route có)"]
-  L2["L2 — Financial Ledger & Digital Twin\nsnapshot + mock ledger 12 tháng (ĐÃ CÓ)"]
-  L1["L1 — Mock seed generator (DB; không dùng CSV)"]
-
-  L1 --> L2
-  L2 --> L3
-  L2 --> L4
-  L2 --> L6
-  L2 --> L7
-  L5 --> L6
-  L6 --> L7
-
-  L4 -->|"Baseline synthetic cho stress"| L6
-  L3 -->|"metric chi tiêu theo tháng"| L7
+flowchart TD
+    U[React Workspace: Voice, Text, Image, Charts] <-->|Audio WebRTC| P[Realtime Provider]
+    U <-->|REST / UI Events| G[L7 Agent Gateway & Workflow]
+    P <-->|Server-side tool calling| G
+    G --> I[L1 Ingestion]
+    G --> S[L3 Semantic Layer]
+    G --> F[L5 Financial Profile]
+    G --> B[L6 Business & Decision Services]
+    I --> O[(L2 Operational DB)]
+    O -->|SQL transformation| M[(L2 Analytical Star Schema)]
+    M --> S
+    M --> ML[L4 Forecast & ML]
+    O --> F
+    S --> F
+    ML --> F
+    ML --> B
+    F --> B
+    S --> B
+    B <-->|Read / Confirmed commit| O
 ```
 
-Mũi tên thể hiện luồng dùng dữ liệu giữa các lớp. L7 gọi tool typed với session/snapshot do server xác thực. Text gateway dùng L3 cho câu hỏi chi tiêu ledger theo tháng. Forecast tháng ở registry nội bộ có provenance, còn việc sử dụng trong hội thoại theo điều kiện L4.
+| Layer | Trách nhiệm | Đầu ra mục tiêu | Công nghệ tham khảo |
+| --- | --- | --- | --- |
+| L1 — Data Ingestion & Integration | Tiếp nhận, trích xuất, chuẩn hóa và kiểm tra dữ liệu mới | Dữ liệu staging đủ điều kiện xác minh | Python, Pydantic, Multimodal LLM |
+| L2 — Financial Data Platform | Lưu trạng thái nghiệp vụ và xây mô hình phân tích | Ledger, snapshot, fact/dimension | PostgreSQL, SQLAlchemy, Alembic, SQL views |
+| L3 — Financial Semantic Layer | Định nghĩa và truy vấn chỉ số nhất quán | Metric có cấu trúc, kỳ, đơn vị | YAML/Python registry, SQL tham số hóa |
+| L4 — Predictive Intelligence | Ước lượng thu nhập, chi tiêu và đánh giá dự báo | Forecast có phiên bản và giả định | NumPy, Pandas hoặc SQL |
+| L5 — Financial Profile & Preferences | Tổng hợp hồ sơ, hành vi, ưu tiên và dữ kiện còn thiếu | Profile có phiên bản, ràng buộc, provenance | SQL, Pydantic, JSONB, rules |
+| L6 — Business & Decision Services | Thực thi nghiệp vụ, mô phỏng, tối ưu và kiểm tra rủi ro | Kết quả tính toán, phương án, draft | Python, SciPy HiGHS nếu cần, SQLAlchemy |
+| L7 — Realtime Agent & Orchestration | Hội thoại, điều phối workflow, tool calling và cập nhật UI | Voice response, UI event, yêu cầu xác nhận | Realtime API, WebRTC, FastAPI, state machine |
 
-## 3. L1 — Mock seed và kiểm tra chất lượng dữ liệu
+## 3. Thiết kế chi tiết các tầng
 
-Quy trình hiện tại chỉ sinh bộ dữ liệu tổng hợp cố định trong `seed.py`. Không upload CSV, không OCR, không kết nối ngân hàng, không nhập giao dịch thật. Module parser CSV cũ vẫn nằm trong repo nhưng chưa được gọi bởi route/UI và không thuộc kế hoạch mock hiện tại.
+### L1 — Data Ingestion & Integration
 
-- Seed tạo profile, cashflow dự kiến, goals, manifest và ledger 12 tháng trong cùng transaction.
-- L2 constraints kiểm tra số tiền VND nguyên dương, direction/category, session/dataset ownership và row key ổn định.
-- Đối soát số dư mở đầu + thu − chi với snapshot gốc là quality gate của mỗi fixture.
-- Nếu parser CSV được yêu cầu lại sau này, phải coi đó là một phạm vi sản phẩm mới; dữ liệu đầu vào không tin cậy và mọi ghi vẫn phải qua validate cùng draft → xác nhận UI → transaction → receipt.
+**Mục đích:** chuẩn hóa dữ liệu mới trước khi đưa vào sổ giao dịch hoặc workflow nghiệp vụ.
 
-Seed `demo-ledger-v2` tạo 3–5 giao dịch tổng mỗi ngày (kể cả ngày nhận thu nhập): `standard` 1.440 dòng, `steady_salary` 1.467, `variable_income` 1.475, `tight_budget` 1.456. Đây là generator tổng hợp có định mức tháng, không phải log hành vi người thật: thu nhập lương được đặt theo tháng; một số hóa đơn giữ ngày cố định; food/transport/lifestyle được tách thành giao dịch ngày để đạt mật độ. Chưa mô hình hóa quy luật cuối tuần, mùa vụ, hoàn tiền hay bất thường như các ví dụ mục tiêu trong PDF.
-
-### Grain giao dịch và hợp đồng canonical
-
-**Grain hiện tại:** một row `ledger_transactions` là một giao dịch mock tổng hợp. Khóa lặp là `(dataset_id, row_key)`; mỗi row thuộc đúng session/dataset. Các trường hiện có: `transaction_date`, `amount_vnd` nguyên dương, `direction` chỉ gồm `income`/`expense`, `category` chuẩn hóa và `label` tổng hợp. `basis` và `seed_version` nằm ở manifest `demo_datasets`, không lặp trên từng row.
-
-| Trường trong PDF v1.1 | Trạng thái trong repo | Ý nghĩa khi mở rộng |
-| --- | --- | --- |
-| `transaction_id` / `profile_id` | Có row `id`; scope hiện dùng `session_id` + `dataset_id`, không có profile ID riêng trên từng giao dịch | Giữ source key và lineage; không biến profile mock thành danh tính thật. |
-| `transaction_date`, `amount_vnd`, `category` | Có; VND nguyên, category code bị giới hạn ở DB | Giữ `Asia/Ho_Chi_Minh` cho ngày nghiệp vụ và enum danh mục có version. |
-| `direction` | Có, chỉ `income` hoặc `expense` | Là chiều dòng tiền; không dùng làm loại nghiệp vụ. |
-| `transaction_type` | Hai bảng semantics chứa loại classic và expanded. Ledger cũ suy loại từ direction/category. `0005_ledger_links` thêm cặp chuyển, hoàn tiền và phải thu. | Mở rộng thêm nghiệp vụ tài khoản thật theo policy khi có nguồn. |
-| `source`, `description` | **Chưa có**; `label` là nhãn fixture, không phải merchant hay ghi chú | Nguồn/diễn giải phải được validate và có chính sách PII; dataset hiện chỉ có `basis` ở manifest. |
-| Account / from-to account | **Chưa có** | Chỉ thêm khi account scope và quy tắc transfer được chốt. |
-
-Phiên expanded tính tiền mặt và tiêu dùng theo hai quy tắc. Cặp chuyển có tác động trái dấu trên từng tài khoản và triệt tiêu ở cấp phiên. Hoàn tiền giảm chi tiêu ở kỳ ghi nhận. Chi hộ và thu hồi làm đổi tiền mặt và số phải thu. Các bảng liên kết khóa theo dataset và row key.
-
-Migration `0003_ledger_semantics` tạo bảng mới mà không sửa dòng ledger cũ. Giao dịch và loại nghiệp vụ được ghi trong cùng transaction khi mở phiên demo mới. Reader nội bộ dùng `canonical_transaction_type_expression()` với LEFT JOIN theo transaction ID. API lịch sử vẫn mô tả các trường của giao dịch nguồn.
-
-### Mart giao dịch và mô hình phân tích mục tiêu
-
-L2 giữ ba trạng thái riêng. Actual synthetic nằm trong `ledger_transactions` và được đối soát với snapshot gốc. Planned lấy các khoản định kỳ và goals từ snapshot hiện hành. Scenario gắn snapshot và horizon để so các giả định trên cùng dữ liệu. Khi người dùng xác nhận phương án, backend lưu plan và receipt. Lịch sử giao dịch mock tiếp tục phản ánh dataset đã seed.
-
-`semantic/transaction_mart.py` tạo mart logic trong câu truy vấn bằng SQLAlchemy CTE. `fact_transaction` giữ một dòng mỗi giao dịch nguồn theo session, gồm ID, ngày, category, dataset, chiều, loại nghiệp vụ, số tiền và dòng tiền theo dấu. `dim_date`, `dim_category`, `dim_profile` nối theo ngày, category và dataset key. Profile dimension mang archetype, basis và seed version. Ledger nguồn vẫn giữ vai trò đối soát.
-
-PostgreSQL migration `0006_dwh_star_schema` materializes the same logical grain as `dwh.fact_transaction`: **one cash-movement leg from `ledger_transactions`**. An internal transfer therefore has two fact rows (one outgoing and one incoming), and `cash_movement_vnd` is gross direction-signed cash, not personal `actual_expense`. `dwh.refresh()` rebuilds all sessions manually; it resets surrogate dataset/account keys, so every consumer must filter `dwh.dim_dataset.session_id` and must not persist those surrogate keys as business IDs. The date dimension stores calendar `year` and `iso_week` but no `iso_year`; do not group ISO weeks by calendar year at the year boundary.
-
-Migration `0008_structured_bill_split` keeps bill allocations in a one-row-per-committed-source sidecar (`ledger_bill_splits`) with nested participant/item JSON. It must not fan out that JSON into `fact_transaction`. For semantic personal expense, join the sidecar one-to-one and subtract `receivable_vnd` from the source expense; gross `cash_outflow` remains the original source amount. The database checks the sidecar scalar reconciliation, while source-total and allocation JSON reconciliation remain service-level invariants enforced by the typed route/tests.
-
-Để tránh trộn hạt dữ liệu, mỗi mart/fact cần có grain riêng:
-
-| Fact mục tiêu | Grain đề xuất | Measures / quy tắc |
-| --- | --- | --- |
-| `fact_transaction` | Một sự kiện giao dịch canonical của một dataset/source | Mart logic giữ `amount_vnd`, direction và transaction type. Nếu cần số dư nhiều tài khoản, xác định account-leg và transfer key riêng. |
-| `fact_balance_snapshot` | Một profile tại một `snapshot_id`/ngày chụp | Balance là semi-additive: có thể cộng qua profile cùng thời điểm khi đúng phạm vi, không cộng các snapshot qua thời gian. Net worth chỉ tính khi có đủ assets/liabilities, không suy ra từ cash balance hiện có. |
-| `fact_planned_cashflow` | Một occurrence của một khoản dự kiến tại ngày đến hạn | Không trộn với giao dịch actual; recurrence cần được bung theo ngày hiệu lực. |
-| Scenario / goal progress | Một scenario theo snapshot+horizon, hoặc một goal tại một snapshot | Giữ grain riêng; không join thẳng nhiều fact 1-nhiều nếu chưa có quy tắc chống fanout. |
-
-Mart logic dùng khóa tự nhiên từ nguồn hiện có. Mở rộng `dim_transaction_type` và `dim_account` khi có thêm loại nghiệp vụ và tài khoản. Khi cần bảng vật lý, chốt surrogate key và lịch sử thuộc tính theo nhu cầu truy vấn.
-
-**Load và reconciliation nếu dựng mart:** đọc ledger ở dataset/seed version xác định, giữ row key nguồn để rerun idempotent; không ghi ngược từ mart vào ledger. Reconcile exact integer VND và row counts theo profile/ngày/tháng/category; kiểm soát opening balance + inflow − outflow = closing snapshot cho scope dữ liệu đang dùng, đồng thời test duplicate/orphan/fanout. Dataset synthetic hiện bất biến nên chưa cần watermark/correction pipeline; nếu thêm source thật phải định nghĩa late/corrected transaction, backfill và retention trước. Chưa chọn dbt, Cube hay warehouse riêng; ưu tiên SQLAlchemy/SQLite/PostgreSQL hiện hữu cho đến khi workload có nhu cầu đo được.
-
-## 4. L3 — Financial Semantic Layer (module nội bộ đã có)
-
-`POST /tools/query-metric` dùng `semantic/registry.py` và `semantic/metrics.yaml`. Nguồn planned đọc cashflow khai báo, với category khớp nhãn. Nguồn ledger đọc giao dịch synthetic theo session, với category chuẩn hóa. Bốn metric hiện hành là `net_cashflow`, `actual_expense`, `cash_outflow` và `savings_rate`. Chi tiêu ledger hỗ trợ `group_by` theo ngày hoặc category. Khi source có bill allocation sidecar, `actual_expense` giữ payer share bằng cách trừ `receivable_vnd` một lần; `cash_outflow` vẫn giữ gross cash movement. Các nhóm và kết quả scalar dùng chung bộ lọc ngày, hướng và category.
-
-Ý tưởng gốc: định nghĩa sẵn entity/dimension/measure/metric, cho phép "truy vấn theo ngữ nghĩa" thay vì để model tự viết SQL — tương tự cách tiếp cận của dbt MetricFlow.
-
-Điểm cần làm rõ cho repo này, để không chồng lấn với ranh giới AI đã chốt ở `docs/release-plan-ai.md`:
-
-- **Semantic Layer không phải SQL tool cho model.** Model chưa được kết nối trong repo; khi mở tool metric cho agent, chỉ expose metric/dimension/filter đã allowlist và typed, còn registry giữ validate + SQL bind values phía server. Không nhận tên bảng, SQL hay dimension tự do.
-- Hiện trạng là YAML + Python registry trên SQLAlchemy Core. `source="planned"` là mặc định giữ tương thích; nó lọc category theo nhãn text. `source="ledger"` lọc theo category code. Công thức/period/source được validate trước truy vấn và database scope lấy từ bearer/session.
-- Hiện `savings_rate` được tính là `1 - expense/income`, clamp trong `[0,1]`, và trả `0.0` nếu kỳ không có income. PDF v1.1 đề xuất mẫu số 0 là `null`/không xác định. Đây là khác biệt nghiệp vụ, cần chốt contract/version và test trước khi thay đổi; không được âm thầm coi `0` là tỷ lệ tiết kiệm thật.
-- Không cần dbt/Cube hay warehouse mới để duy trì MVP. Nếu dựng star schema downstream, semantic metrics phải map một lần lên fact/dim đã reconcile thay vì lặp công thức trong từng tool.
-
-#### Metric catalog: hiện trạng và hợp đồng mục tiêu
-
-| Metric | Hiện trạng trong repo | Định nghĩa cần khóa trước khi mở rộng |
-| --- | --- | --- |
-| `net_cashflow` | Đang có; tổng thu trừ chi theo source và period | Phân biệt net cash movement với net income/expense; nêu rõ account/profile scope và transfer treatment. |
-| `actual_expense` | Nguồn ledger tính chi tiêu tiêu dùng trừ hoàn tiền theo kỳ ghi nhận. Chuyển, trả gốc, chi hộ và thu hồi phải thu không tính vào chi tiêu. Với source có `ledger_bill_splits`, trừ phần `receivable_vnd` một lần để giữ payer share; không đổi `cash_outflow`. | Contract theo phiên bản metric nằm trong kế hoạch L3.3 và bill sidecar tại `docs/api-contract.md`. |
-| `savings_rate` | Đang có; mẫu số 0 hiện trả 0, clamp 0..1 | PDF đề xuất `(income - expense) / income`, null khi mẫu số 0; cần chốt thêm có cho phép tỷ lệ âm trước khi đổi contract. |
-| `total_income` | Chưa có metric riêng | Chốt category/type được tính là income và source planned hay actual. |
-| `cash_inflow` / `cash_outflow` | Có trong tổng hợp tháng của `/ledger/history` expanded. | Catalog `query-metric` và version cho các metric mới nằm ở kế hoạch L3.3. |
-| `expense_growth` | Chưa có | Chốt kỳ so sánh, mẫu số khi kỳ gốc bằng 0 và cách xử lý kỳ thiếu. |
-| `emergency_runway` | Chưa có | Reserve chia cho chi phí thiết yếu tháng; cần quy tắc cho mẫu số 0 và nguồn planned/actual. |
-| `goal_progress` | Chưa có metric registry | `funded / target` theo `snapshot_id`; đây là tỷ lệ theo snapshot, không cộng qua thời gian. |
-| `safe_to_spend` | Có backend finance tool riêng | Dùng công cụ tài chính hiện tại làm nguồn; không viết lại phép tính độc lập trong semantic registry. |
-
-Trong mọi tỷ lệ, tổng hợp tử và mẫu trước khi chia. Balance/progress cần grain snapshot rõ ràng. API hiện nhóm chi tiêu ledger theo một dimension mỗi lần. Shape và giới hạn nhóm nằm trong [API contract](api-contract.md).
-- **Đề xuất owner:** Finance (mở rộng từ `finance.py`), vì đây là lớp tính toán/công thức, không phải routing hay auth.
-
-## 5. L4 — Predictive Intelligence (prototype tổng hợp) — phân biệt với cái đã có
-
-Dễ nhầm nhất: `finance.cashflow()` chiếu số dư tương lai bằng cộng dồn xác định từ `CashItem` đã khai báo. `/tools/forecast-cashflow` dùng kết quả đó làm median và thêm p10/p90 tổng hợp. `/tools/forecast-ledger` là baseline thống kê riêng: trung vị thu/chi 3 tháng lịch sử gần nhất và backtest theo thứ tự thời gian. Cả hai mang nhãn synthetic; baseline ledger chưa có khoảng bất định được hiệu chuẩn để hiển thị trực tiếp cho người dùng.
-
-| | Đã có (`finance.cashflow`) | Đề xuất mới (L4) |
-| --- | --- | --- |
-| Input | Danh sách `CashItem` trong snapshot (recurrence) | Ledger giao dịch synthetic cố định từ seed ở L1/L2 |
-| Phép tính | Cộng dồn số học, xác định (deterministic) | Baseline theo mùa vụ, hồi quy, hoặc LightGBM nếu đủ dữ liệu |
-| Kết quả | Một con số chính xác mỗi ngày | Một khoảng (median + quantile bất định) |
-| Ai được tin số cuối | Server, luôn | Vẫn server — nhưng là một **ước lượng**, phải hiển thị kèm khoảng bất định, không bao giờ trình bày như số đã xác nhận |
-
-Demo hiện có ledger synthetic 12 tháng và baseline/backtest đọc trực tiếp ledger đó. `forecast_cashflow()` vẫn dùng `cashflow_items` vì nó là projection theo ngày. Baseline ledger dùng cho QA/pipeline; MAE trên dữ liệu giả không được báo cáo như độ chính xác trên dữ liệu thật. Luồng mock không dùng CSV hay dữ liệu người dùng thật.
-
-`evaluate_ledger_baselines()` dùng cùng bộ fold với rolling median đang phục vụ và đối chiếu Last Value theo tháng. Hàm internal trả MAE, WAPE, skill cho toàn bộ folds và riêng holdout. WAPE và skill trả `None` khi mẫu số tương ứng bằng 0. Kết quả đánh giá synthetic được ghi ở [mock data](mock-data.md).
-
-`evaluate_daily_expense_baselines()` dựng tổng chi từng ngày từ ledger canonical, điền 0 cho ngày không có dòng chi, và so dự báo một ngày tới bằng giá trị hôm trước hoặc cùng thứ tuần trước. Hai phương pháp dùng 28 ngày holdout giống nhau. Mọi đầu vào lag đã xảy ra trước ngày mục tiêu. Báo cáo giữ cutoff trước holdout, provenance và seed version.
-
-**Giới hạn mẫu:** 1.440–1.475 giao dịch/profile/năm không tương đương cùng số lượng mẫu forecast. Baseline tháng có 12 điểm tháng; với cửa sổ trễ 3 tháng chỉ có tối đa 9 target tháng để walk-forward, nên không đủ dữ liệu để fit một model tháng riêng cho mỗi profile. Seed 3–5 giao dịch/ngày hiện chưa gắn pattern cuối tuần/mùa vụ, vì vậy trước khi dùng feature ngày phải đánh giá liệu pattern đó có ý nghĩa hay chỉ là chi tiết ngẫu nhiên của generator.
-
-Theo PDF v1.1, thứ tự đánh giá tiếp theo nên là Last Value → Rolling Median hiện có → Seasonal Naive (cùng thứ trong tuần nếu dùng chuỗi ngày) trên cùng cutoff/horizon/fold. Chỉ thử Ridge khi feature có thể tính hoàn toàn từ dữ liệu trước cutoff; báo cáo MAE, WAPE và skill so với baseline, quy định trường hợp mẫu số bằng 0, và giữ ba fold cuối làm holdout không dùng để tune. Fit/evaluation offline; inference chỉ đọc artifact/cache theo profile, cutoff, model version và ledger version. Chưa có training dataset, feature builder, artifact hay cache nào trong code.
-
-- L6 dùng baseline ledger làm đầu vào cho stress kiểm reserve. Điều kiện công bố forecast trong hội thoại vẫn gồm cutoff, xuất xứ và bất định đã kiểm định. Tính toán dự báo và huấn luyện mô hình không nằm trên đường audio.
-- **Đề xuất owner:** Finance.
-
-## 6. L5 — Personalization (helper + optimizer wiring đã có; còn gap so với PDF)
-
-Route `POST /tools/optimize-goals` truyền `priority_hint` từ `personalization.py` vào optimizer. Tiêu chí kiểm tra gồm cold start, session scope, replay, reserve và VND nguyên. Bằng chứng theo từng lượt nằm trong [HANDOFF](../HANDOFF.md).
-
-Reader lấy plan/restore đã commit, nối `drafts` với `plans` theo session và draft ID. Pending và expired trung lập. Bộ tính hint loại bản lặp theo draft/plan ID. Replay trả receipt cũ và chỉ có một plan. Restore được xác nhận với draft và plan mới là một lựa chọn riêng. Khi chưa có goal được quan sát trong plan tối ưu đã xác nhận, hint rỗng.
-
-Optimizer dùng hint ở pha phân bổ cho mục tiêu mềm. Pha mục tiêu có hạn cứng giải với mức ưu tiên đã khai báo. Điều này giữ cho mục tiêu hạn cứng có trọng số dương ngay cả khi lịch sử xác nhận tạo hint âm tối đa.
-
-Vòng lặp mục tiêu: sự kiện người dùng xác nhận → dedup/đọc theo session → preference có nguồn và version → L6 dùng như trọng số tham khảo; explicit preference và hard constraints được ưu tiên. Không suy diễn sở thích chỉ từ mức chi cao hoặc một draft chưa commit.
-
-- PDF đề xuất weighted update/EMA cho category, goal, budget flexibility, payment và risk preference. Bước tiếp theo là chốt preference có nguồn, version và số xác nhận để giải thích.
-- Chưa có category/merchant preference, flexibility score, user-confirmed risk profile hay explicit override store. Không cần Reinforcement Learning với lượng sự kiện hiện tại.
-- **Ranh giới bắt buộc, không khác gì các layer khác:** điểm ưu tiên cá nhân hoá là **input cho** `optimizer.py` (vd. trọng số goal), không bao giờ là **output** quyết định tiền cuối — `optimizer.py` vẫn luôn tái xác minh bằng số nguyên sau khi solver trả (B06.2), bất kể trọng số đến từ đâu.
-- Không ghi bất cứ gì vào `audit_events` ngoài allowlist đã có (`draft_id`, `scenario_id`, `scenario_kind`, `plan_id`, `previous_plan_id`, `reason`) — một "hồ sơ hành vi" chi tiết hơn phải sống ở bảng riêng, không lách qua audit log.
-- **Đề xuất owner:** Finance.
-
-## 7. L6 — Simulation & Optimization (đã có, MVP) — không viết lại, chỉ làm sâu hơn
-
-`finance.simulate_purchase` và `compare_options` mô phỏng theo snapshot. `optimizer.py` giải LP hai pha bằng SciPy/HiGHS, làm tròn VND nguyên rồi kiểm lại các ràng buộc. Kết quả so sánh cần cùng snapshot và horizon.
-
-`forecast_risk.compare_monthly_forecast_risk()` chạy nội bộ để đo mức dư hoặc thiếu so với reserve. Công cụ giữ các khoản planned ngoài tháng, thay các khoản trong đúng tháng bằng tổng chi vào ngày đầu tháng và tổng thu vào ngày cuối tháng, rồi gọi `safe_to_spend()` cho cả hai trường hợp. Kết quả có snapshot, kỳ, nguồn và giả định ngày. Nếu tháng dự báo không nằm trọn sau ngày snapshot và trong horizon, công cụ trả lỗi. Route chọn tháng trọn vẹn đầu tiên sau snapshot, mang baseline synthetic của tháng điển hình sang kỳ đó. Draft tối ưu kiểm lại phân bổ trên planned và stress trước khi ghi.
-
-Tool mua hàng và tool tối ưu dùng cùng snapshot khi so sánh. Optimizer phân bổ theo planned, dùng hint ở pha mục tiêu mềm và có thể trả thêm kiểm tra stress. Route tạo draft kiểm tra phân bổ cuối cùng trên cả hai dòng tiền. Scenario chỉ ghi giả định và kết quả tính toán.
-
-- Bản gốc đề xuất Google OR-Tools (LP/MIP). `optimizer.py` hiện dùng SciPy `linprog` cho bài toán **liên tục** (tỉ lệ cấp vốn `y_g ∈ [0,1]`) và đã được kiểm tay bắt một lỗi scaling thật (xem `codemap.md`, B06). Chỉ chuyển sang OR-Tools/MIP **nếu** có một ràng buộc thật sự cần biến **nguyên/nhị phân** (vd. "chọn đúng một trong N phương án", "có mua hay không — có/không") mà LP liên tục không biểu diễn được — không đổi solver chỉ vì bản gốc liệt kê OR-Tools; đây đúng tinh thần "không thiết kế cho giả thuyết tương lai" khi solver hiện tại đã có test + một lỗi thật đã bắt được.
-- Nếu một nhu cầu MIP thật xuất hiện (vd. L5 Personalization muốn optimizer chọn *một* gói phương án rời rạc), thêm nó như một **bài toán con riêng**, gọi OR-Tools CP-SAT, không thay thế `_solve_lp()` đang chạy đúng cho phần liên tục.
-- **Đề xuất owner:** Finance (đã là owner `optimizer.py`/`finance.py` theo `AGENTS.md`).
-
-## 8. L7 — Agent & Interaction (text-only, realtime còn là mục tiêu)
-
-Text gateway hiện hỗ trợ summary, purchase, plan draft, hỏi tổng chi tiêu lịch sử và planning nhiều lượt. Planning state giữ goal/date/forecast/scenario/draft theo session trong `agent_workflows`; revision/CAS và snapshot guard làm preview cũ trả 409. Backend xác thực bearer và kiểm tra snapshot trước khi gọi tool. Registry đọc nội bộ có hồ sơ tóm tắt, metric và forecast synthetic có provenance. Context cho provider sau này lấy kết quả gọn từ các tool này và giữ ledger đầy đủ ở backend.
-
-Capability registry trong PDF là **đề xuất**, không phải danh sách đã nối: đọc profile/state, query metric, forecast, preferences, simulation/optimization/risk và create draft. Phân quyền mục tiêu là read/compute/draft; commit chỉ qua xác nhận UI và transaction server. Không tạo `confirm` tool cho model. Mọi event workspace phải gắn session/turn/snapshot/request version và chỉ render component allowlist; voice interruption không tự hủy một tool đã chạy.
-
-Khi triển khai A03/A04, thêm tool mới theo schema cố định vào `docs/api-contract.md` trước khi chia việc; đảm bảo tool read/forecast lấy session từ bearer, trả basis/cutoff/version, có timeout/error có cấu trúc, và không nhận SQL, URL, session ID hoặc lệnh commit từ model. Xem `docs/release-plan-ai.md` và contract v0.6; không đánh dấu toàn bộ L7 đã xong.
-
-## 9. Việc gì KHÔNG đổi
-
-Toàn bộ bất biến ở `AGENTS.md` ("Non-negotiable invariants") áp dụng y nguyên cho bảy tầng này, không có ngoại lệ cho "đây là ML/forecast nên khác":
-
-| Yêu cầu xuyên tầng theo PDF v1.1 | Cơ chế đã có / trạng thái |
+| Module | Cách triển khai |
 | --- | --- |
-| Data quality và lineage | Pydantic/SQL checks, row key và `seed_version`/`basis` trên manifest; chưa có DQ report/freshness service hoặc source adapters. |
-| Financial integrity và reproducibility | VND nguyên, seed xác định, snapshot và opening + income − expense reconcile; forecast gắn `basis`/seed version; model artifact/version chưa có vì chưa fit model. |
-| Security và isolation | Bearer → session scope, typed allowlist, provider key không vào browser/repo; không đưa toàn ledger vào prompt. |
-| Observability và performance | Chưa có SLO/latency benchmark, freshness/row rejection dashboard hay cache forecast; không tuyên bố các mục tiêu này đạt. |
-| Explainability và human control | Metric/forecast có nguồn; optimizer có ràng buộc; mọi ghi plan/profile vẫn draft → xác nhận UI → idempotent commit → receipt. |
+| Receipt Extraction | Multimodal LLM trích xuất merchant, món, số lượng, thành tiền, thuế, phụ phí, giảm giá, tổng tiền |
+| Transaction Import | Nhận dữ liệu có cấu trúc hoặc ảnh lịch sử giao dịch; CSV là adapter bổ sung |
+| Normalizer | Chuẩn hóa ngày, VND nguyên, chiều tiền, loại giao dịch và danh mục |
+| Validator | Kiểm tra schema, tổng hóa đơn, trường thiếu và lỗi trùng lặp |
+| Staging | Lưu dữ liệu chưa xác minh; chuyển sang nghiệp vụ sau khi đủ thông tin |
 
-- Một con số dự báo (L4), một điểm ưu tiên cá nhân hoá (L5), hay một gợi ý tối ưu (L6) đều chỉ là **input cho một draft** — không bao giờ tự commit, không bao giờ bỏ qua bước xác nhận UI rõ ràng.
-- LLM (L7) không bao giờ tự tính tiền cuối hay tự chọn session ID, kể cả khi có Semantic Layer/Predictive Engine đứng sau hỗ trợ nó.
-- Mock seed từ L1 được validate tại backend; CSV/OCR/giọng nói chưa thuộc luồng hiện tại. Nếu mở lại ingestion về sau, đầu vào vẫn phải được coi là không tin cậy và validate ở biên server.
-- `docs/codemap.md` chỉ được cập nhật khi **code thật tồn tại** — tài liệu này (roadmap) không phải lý do để thêm mục vào `codemap.md` trước khi có code.
+Ví dụ output trích xuất hóa đơn:
 
-## 10. Việc tiếp theo
+```json
+{
+  "receipt_id": "receipt_001",
+  "total_vnd": 1200000,
+  "items": [
+    {"item_id": "i1", "name": "Lẩu", "quantity": 1, "amount_vnd": 900000},
+    {"item_id": "i2", "name": "Bia", "quantity": 6, "amount_vnd": 300000}
+  ],
+  "status": "pending_verification"
+}
+```
 
-PDF v1.1 định vị sản phẩm theo: descriptive (L2/L3), diagnostic (L3/L7), predictive (L4), prescriptive (L5/L6), agentic execution (L7/L2). Đây là cách nhóm use case, không phải trạng thái đạt. Luồng ví dụ laptop 30 triệu/6 tháng trong PDF chỉ là scenario minh họa; trước khi gọi là tích hợp end-to-end, cần chứng minh cùng session/snapshot rằng metric → forecast → preference → optimize → validation → draft đi xuyên các capability và số trong UI lấy đúng tool result. Chia hóa đơn/đọc ảnh cũng là use case mục tiêu, được minh họa bằng tài khoản và khoản phải thu mock. UI chia hóa đơn, OCR và kết nối thanh toán thuộc phạm vi tính năng tiếp theo.
+L1 không tự chia tiền hoặc ghi một khoản chi từ ảnh hóa đơn. Nếu tổng tiền không khớp, Agent yêu cầu người dùng kiểm tra. Với dữ liệu đã có trong DB, hệ thống đọc trực tiếp, không nhập lại qua L1.
 
-Các bước triển khai cụ thể (file dự kiến, thứ tự phụ thuộc, tiêu chí đạt) nằm ở `docs/release-plan-intelligence.md` — tài liệu này chỉ trả lời "tầng nào, ở đâu, ai sở hữu, cái gì không được đổi"; không lặp lại kế hoạch từng bước ở đây để tránh hai nguồn có thể lệch nhau.
+**Dữ liệu demo đang chạy.** `POST /demo/session` ghi snapshot và ledger riêng của phiên từ fixture xác định. Manifest lưu `basis="synthetic"`, `seed_version` và kỳ lịch sử. Chia bill đọc expense đã có trong phiên expanded. [Dữ liệu mock](mock-data.md)
+
+### L2 — Financial Data Platform
+
+**Mục đích:** quản lý trạng thái tài chính nhất quán và cung cấp dữ liệu cho analytics/ML. Sử dụng cùng một PostgreSQL instance với các vùng logic operational, staging và analytics.
+
+```mermaid
+flowchart LR
+    N[New data] --> ST[Staging / Draft]
+    ST -->|Confirmed business action| OLTP[(Operational Ledger)]
+    OLTP -->|SQL views / ELT| OLAP[(Analytics Star Schema)]
+    OLAP --> SEM[Semantic Layer]
+    OLAP --> ML[Forecast / Features]
+```
+
+**Operational model** — các thực thể logic cần quản lý, tái sử dụng bảng hiện có:
+
+| Nhóm | Entity |
+| --- | --- |
+| Financial state | `profiles`, `accounts`, `ledger_transactions`, `liabilities`, `receivables` |
+| Bill management | `bills`, `bill_items`, `bill_participants`, `bill_allocations`, `payment_requests` |
+| Financial planning | `financial_goals`, `snapshots`, `scenarios`, `drafts`, `plans` |
+| Workflow & personalization | `workflow_states`, `preference_events`, `financial_profile_snapshots`, `audit_receipts` |
+
+Phân biệt ba trạng thái: **Actual** (đã phát sinh), **Planned** (kế hoạch), **Scenario** (giả định). Xác nhận một kế hoạch không đồng nghĩa giao dịch đã phát sinh.
+
+**Analytical model** — Star Schema tối giản:
+
+| Fact | Grain | Nội dung |
+| --- | --- | --- |
+| `fact_transactions` | Một chuyển động tiền đã ghi nhận | Amount, income, expense, external cashflow |
+| `fact_daily_cashflow` | Một người dùng/ngày | Thu, chi, dòng tiền ròng, số giao dịch |
+| `fact_monthly_budget` | Một người dùng/danh mục/tháng | Budget, actual, variance — khi có ngân sách |
+| `fact_goal_snapshot` | Một mục tiêu/thời điểm snapshot | Target, allocated amount, progress — mở rộng |
+
+Dimension chính: `dim_date`, `dim_user`, `dim_category`, `dim_account`; thêm `dim_merchant` và loại giao dịch nếu cần. Mỗi join phải đúng grain và phạm vi owner/session. Fact snapshot không được cộng số dư xuyên thời gian.
+
+**Đường đọc hiện hành.** API đọc bảng nghiệp vụ và mart CTE để thấy dữ liệu mới sau confirm. PostgreSQL có `dwh.fact_transaction` ở grain một dòng ledger. Đối soát theo `dim_dataset.session_id` và chạy `dwh.refresh()` thủ công. Các SQL view và fact tổng hợp trong bảng là thiết kế mở rộng.
+
+**Quy tắc ledger:** chuyển nội bộ thay đổi số dư từng tài khoản nhưng triệt tiêu ở cấp người dùng; khoản vay nhận được không phải thu nhập; trả gốc không phải chi tiêu tiêu dùng; hoàn tiền giảm chi phí theo quy tắc kỳ ghi nhận; chi hộ tạo khoản phải thu, thu hồi không tạo thu nhập. Quỹ mục tiêu/dự phòng là phân bổ của tài sản hiện có, không cộng trùng vào tổng tài sản.
+
+### L3 — Financial Semantic Layer
+
+**Mục đích:** Agent hỏi dữ liệu bằng ngôn ngữ tự nhiên nhưng không tự sinh SQL hoặc tự tính metric. Mở rộng `query_metric` hiện có thành interface có cấu trúc.
+
+```text
+Metric Registry + Dimension Registry
+              ↓
+Validate metric, dimensions, source, period, filters
+              ↓
+Resolve allowed SQL template / joins + inject owner scope
+              ↓
+Execute against analytics views → structured result
+```
+
+| Metric | Định nghĩa |
+| --- | --- |
+| `total_income` | Tổng thu nhập hợp lệ, loại dòng tiền vay và thu hồi công nợ |
+| `actual_expense` | Chi phí thực tế của người dùng sau điều chỉnh hoàn tiền |
+| `net_cashflow` | Tổng dòng tiền bên ngoài vào trừ ra, trong phạm vi toàn người dùng |
+| `savings_rate` | (Thu nhập − chi phí) / thu nhập theo định nghĩa nghiệp vụ; không đồng nhất với net cashflow |
+| `budget_utilization` | Actual / Budget cùng kỳ, danh mục và phạm vi |
+| `goal_progress` | Giá trị đã phân bổ / mục tiêu |
+| `emergency_runway` | Quỹ dự phòng / chi phí thiết yếu hàng tháng |
+
+Hỗ trợ tổng hợp, lọc, breakdown theo danh mục, trend theo ngày/tháng, ranking và so sánh kỳ. Mẫu số bằng 0 hoặc thiếu dữ liệu trả `null` khi không xác định; không biến dữ kiện chưa biết thành 0.
+
+Ví dụ thiết kế mở rộng để Agent hỏi chi phí ăn uống ba tháng hoàn chỉnh gần nhất:
+
+```json
+{
+  "metric": "actual_expense",
+  "source": "ledger",
+  "dimensions": ["transaction_date"],
+  "time_grain": "month",
+  "filters": {"category": "food"},
+  "period": "last_3_complete_months"
+}
+```
+
+Backend xác định phạm vi người dùng từ bearer, chỉ cho phép metric/dimension/filter trong allowlist và bind giá trị bằng tham số SQL. `source` phải tường minh để không nhầm ledger với planned. Kết quả trả `rows`, `unit`, `period`, `source`, `data_version` và metadata cần thiết cho UI.
+
+API hiện hành dùng `metric`, `source`, `period`, `filters` và `group_by` theo _date_ hoặc _category_ cho chi tiêu ledger. Ví dụ `{"metric":"actual_expense","source":"ledger","period":"2026-10-01:2026-10-31","group_by":"category"}` trả `value` và `groups[]`. Trên fixture standard, tổng các nhóm và scalar đều là 18.000.000 VND. [Hợp đồng metric](api-contract.md#v05--metric-và-baseline-từ-mock-ledger-đã-triển-khai)
+
+### L4 — Predictive Intelligence
+
+**Mục đích:** cung cấp giả định thu nhập/chi tiêu tương lai cho L5 và L6, không phải xây một hệ thống MLOps lớn.
+
+| Bài toán | Phương pháp hoặc hướng mở rộng |
+| --- | --- |
+| Dự báo chi tiêu tháng | Trung vị ba tháng hoàn chỉnh gần nhất; đối chứng Last Value |
+| Dự báo thu nhập | Lịch thu nhập định kỳ đã xác nhận; nếu chưa có thì dùng baseline lịch sử phù hợp |
+| Backtesting | Walk-forward theo thời gian, MAE VND; giữ kỳ cuối làm holdout, không dùng để chọn model |
+| Bất thường/phân loại | Rules, merchant mapping; MAD nếu đủ mẫu (P1) |
+
+Baseline hiện đọc `ledger_transactions` của phiên, lấy trung vị thu và chi trên ba tháng hoàn chỉnh. Artifact giữ kỳ, cutoff và seed/model version. Planning dùng số này như một tháng điển hình cho stress **chi đầu tháng, thu cuối tháng**. Thiếu lịch sử để chạy stress thì workflow báo thiếu dữ liệu. Draft tối ưu yêu cầu qua kiểm tra planned và stress. [Hợp đồng forecast và planning](api-contract.md#v05--metric-và-baseline-từ-mock-ledger-đã-triển-khai)
+
+Không cộng trùng thu nhập/chi phí định kỳ nếu chúng đã nằm trong forecast tổng. Dự báo dài hạn là projection theo giả định, không phải kết quả đã được kiểm chứng nhiều năm. Ridge Regression, LightGBM, Isolation Forest, MLflow và Feature Store nằm ngoài phạm vi bắt buộc. Bốn profile synthetic/365 ngày chỉ chứng minh pipeline và kiểm thử thuật toán, không chứng minh độ chính xác trên người thật. Không đưa ra xác suất thành công khi chưa hiệu chuẩn.
+
+### L5 — Financial Profile & Preferences
+
+**Mục đích:** xây dựng hồ sơ tài chính động và context dài hạn cho Agent; giúp L6 cá nhân hóa kế hoạch theo dữ liệu, mục tiêu và giới hạn của từng người.
+
+| Module | Cách xây dựng |
+| --- | --- |
+| Profile Builder | Ghép số dư, tài sản, dư nợ, mục tiêu từ L2; metric lịch sử từ L3; forecast từ L4 |
+| Behavioral Profiling | Thống kê chi tiêu theo nhóm, độ biến động, tần suất, giao dịch định kỳ; xác định pattern cần xác minh |
+| Preference Engine | Lưu ưu tiên mục tiêu, mức dự phòng, danh mục được bảo vệ, giới hạn cắt giảm đã xác nhận |
+| Completeness Checker | Kiểm tra trường bắt buộc theo nhiệm vụ, mâu thuẫn và độ mới; trả về thông tin cần hỏi thêm |
+| Profile State | Lưu snapshot có phiên bản, nguồn và thời điểm; rebuild hoặc invalidate khi dữ liệu liên quan đổi |
+
+Ví dụ unified profile đề xuất (giá trị minh họa):
+
+```json
+{
+  "profile_version": 12,
+  "actual": {
+    "avg_monthly_income_vnd": 18000000,
+    "avg_monthly_expense_vnd": 11000000,
+    "liquid_assets_vnd": 80000000,
+    "emergency_fund_vnd": 30000000,
+    "external_debt_vnd": null
+  },
+  "forecast": {
+    "monthly_income_vnd": 18000000,
+    "monthly_expense_vnd": 11200000,
+    "method": "rolling_median_3"
+  },
+  "goals": [
+    {"id": "house", "target_vnd": 200000000, "allocated_vnd": 50000000,
+     "deadline_months": 24, "priority": "high"}
+  ],
+  "preferences": {
+    "minimum_emergency_fund_vnd": 30000000,
+    "protected_categories": ["family"],
+    "max_cut_vnd": {"shopping": 800000, "entertainment": 500000}
+  },
+  "missing_fields": ["external_debt_vnd"]
+}
+```
+
+Profile là read model, không phải nguồn số dư thứ hai; dữ liệu tài chính gốc vẫn thuộc L2. Các trường quan trọng có provenance: `observed`, `declared_confirmed`, `inferred`, `forecast` và ngày as-of. Tách actual, planned và forecast, không ghi đè lẫn nhau.
+
+Nếu người dùng chưa khai báo dư nợ hoặc nghĩa vụ bên ngoài, Agent cần hỏi trước khi chốt kế hoạch; `null` khác với số 0 đã xác nhận. Không bắt người dùng nhập lại thông tin đã có.
+
+**Cá nhân hóa MVP.** Tool `profile.read` trả số dư, reserve, ngày chốt và goals từ snapshot. Workflow hỏi goal và horizon còn thiếu. Backend dùng ưu tiên trong hồ sơ và hint từ plan receipt đã xác nhận cho mục tiêu mềm. Cùng receipt chỉ tính một lần. Merchant mapping, EMA và kho preference riêng thuộc thiết kế mở rộng.
+
+### L6 — Financial Business & Decision Services
+
+**Mục đích:** thực thi nghiệp vụ tài chính bằng logic có thể kiểm thử, tách khỏi khả năng suy luận và hội thoại của LLM.
+
+```text
+L6
+├── Business Services
+│   ├── Bill Splitting & Payment Request
+│   ├── Transaction Reconciliation
+│   └── Goal Management
+├── Decision Services
+│   ├── Financial Planning & Cashflow Projection
+│   ├── What-if Simulation
+│   ├── Budget / Goal Optimization
+│   └── Risk & Feasibility Validation
+└── Execution Control
+    └── Draft → Preview → Confirm → Commit → Receipt
+```
+
+| Service | Input | Logic | Output |
+| --- | --- | --- | --- |
+| Bill Splitting | Hóa đơn, người tham gia, người trả, quy tắc chia | Chia đều/theo món, phân bổ phụ phí và giảm giá, xử lý phần dư VND | Số tiền từng người và khoản phải thu/phải trả |
+| Reconciliation | Giao dịch chưa xác minh, mapping, khoản phải thu | Chống trùng, phân loại, ghép chuyển nội bộ và hoàn tiền | Draft giao dịch đã đối soát |
+| Goal Management | Mục tiêu, số tiền, hạn, ưu tiên | Kiểm tra và quản lý vòng đời mục tiêu | Goal draft / goal reference |
+| Financial Planning | Profile, forecast, mục tiêu và ràng buộc | Tổng hợp dữ liệu và xây dựng bài toán phân bổ | Kế hoạch theo kỳ, thiếu hụt, đánh đổi |
+| Simulation | Snapshot và sự kiện giả định | Chiếu số dư theo thời gian, so sánh cùng horizon | Baseline và alternative |
+| Optimization | Nguồn lực, giới hạn cắt giảm, trọng số | Tái sử dụng optimizer hiện có; LP nếu cần mở rộng | Phương án khả thi hoặc lý do không khả thi |
+| Risk Validation | Kế hoạch và các kịch bản stress | Kiểm thanh khoản, nghĩa vụ, quỹ dự phòng và làm tròn | Kết quả validation trước khi tạo draft |
+
+**Chia hóa đơn:** tính bằng số nguyên VND; tổng phân bổ phải bằng tổng hóa đơn. Dùng largest remainder với thứ tự tie-break ổn định khi chia tiền lẻ. Nếu người dùng đã chi hộ, chỉ phần của họ được tính là chi tiêu cá nhân; phần còn lại là khoản phải thu. Nếu chưa xác nhận đã trả tiền, không ghi giao dịch thực tế.
+
+Backend nhận `source_transaction_id`, payer, participants, items và snapshot/version qua `POST /bills/drafts`. Tổng món phải khớp đúng khoản chi đã ghi nhận. Mỗi món chia bằng `divmod`, cấp phần dư từng VND theo thứ tự ID. Confirm lưu phân bổ và khoản phải thu một lần. Tiền ra gốc giữ nguyên. [Hợp đồng chia bill](api-contract.md#chia-hóa-đơn-có-cấu-trúc) · [Test đối soát](../tests/test_bill_splitting.py)
+
+**Hoạch định tài chính:** L6 nhận hồ sơ L5 và dự báo L4. Tính nguồn lực theo từng kỳ sau chi phí và nghĩa vụ bắt buộc, sau đó phân bổ cho các mục tiêu. Ví dụ quỹ mua nhà 50 triệu, mục tiêu 200 triệu/24 tháng, thu 18 triệu, chi 11 triệu và du lịch thêm 1 triệu/tháng. Nguồn lực tích lũy còn 6 triệu/tháng; sau 24 tháng đạt 194 triệu, thiếu 6 triệu. Cần bổ sung 250.000đ/tháng để đạt hạn, nếu không có nghĩa vụ khác và giữ nguyên quỹ dự phòng.
+
+Trong thiết kế mở rộng cắt chi theo danh mục, đặt `x[c]` là mức giảm chi và `w[c]` là chi phí bất tiện. Tìm phương án giảm tổng chi phí bất tiện `sum(w[c] * x[c])` với các điều kiện:
+
+- `0 <= x[c] <= max_cut[c]`; danh mục bảo vệ có `max_cut = 0`.
+- Phân bổ không vượt nguồn lực; đủ chi phí và nghĩa vụ đến hạn.
+- Số dư thanh khoản và dự phòng không thấp hơn mức tối thiểu ở từng kỳ.
+- Nếu mục tiêu không thể đạt, trả mức thiếu hụt hoặc phương án đổi thời hạn; không ép ra nghiệm.
+
+MVP dùng LP hai pha hiện có để phân bổ tiền cho goal hạn cứng rồi goal mềm. Backend kiểm lại VND nguyên sau làm tròn và giữ reserve trên lịch dự kiến lẫn stress trước khi tạo draft.
+
+**Execution Control.** Draft có owner, snapshot/version, preview và thời hạn. Người dùng xác nhận tường minh trên UI rồi server commit trong một transaction, dùng idempotency key và trả receipt. Draft cũ bị từ chối. Hội thoại và lời nói có thể yêu cầu tạo draft. Quyền xác nhận thuộc thao tác UI.
+
+### L7 — Realtime Agent & Workflow Orchestration
+
+**Mục đích:** cho người dùng trò chuyện tự nhiên và nhìn thấy tác vụ được thực hiện ngay trong hội thoại.
+
+| Module | Trách nhiệm |
+| --- | --- |
+| Realtime Provider | Speech-to-speech qua WebRTC, VAD, turn-taking, barge-in; kiểm thử tiếng Việt |
+| Context Builder | Nạp hồ sơ gọn, workflow đang hoạt động, snapshot và draft reference; lấy dữ liệu chi tiết qua tool |
+| Workflow State Machine | Quản lý bước nghiệp vụ, thông tin còn thiếu, trạng thái chờ upload hoặc xác nhận |
+| Tool Gateway | Kiểm schema, bearer/owner, allowlist, timeout và quyền gọi tool; thực thi backend services |
+| Event Publisher | Gửi kết quả có version tới UI và model, không đợi AI nói xong |
+| Dynamic Workspace | React render component từ allowlist, không thực thi code UI do LLM sinh |
+
+**Kiến trúc truyền tải mục tiêu:** audio đi trực tiếp giữa browser và realtime provider; FastAPI cấp phiên, giữ provider key và thực thi tool phía server qua kênh provider hỗ trợ. Browser nhận UI events riêng qua WebSocket hoặc cơ chế transport phù hợp. OpenAI Realtime API là lựa chọn đề xuất; text gateway hiện có giữ vai trò fallback. Không triển khai đồng thời nhiều voice provider cho MVP.
+
+**Tool registry đề xuất** (tên logic, cần ánh xạ vào API thực tế):
+
+| Tool | Layer | Quyền |
+| --- | --- | --- |
+| `extract_receipt` | L1 | Extract / staging |
+| `get_financial_state`, `query_metric` | L2/L3 | Read |
+| `get_forecast` | L4 | Read / compute |
+| `get_financial_profile`, `get_missing_information` | L5 | Read |
+| `create_bill_workflow`, `update_bill_draft`, `calculate_bill_split` | L6/L7 | Draft / compute |
+| `reconcile_transactions`, `create_goal_draft`, `update_profile_draft` | L5/L6 | Draft |
+| `generate_financial_plan`, `simulate_scenario` | L6 | Compute / draft |
+| `prepare_payment_requests` | L6 | Preview / draft |
+
+Expose tool ở cấp nghiệp vụ, không để model tự điều phối từng phép tính nhỏ. Backend tự gọi các service phụ thuộc. Commit là API dành cho thao tác xác nhận UI, không thuộc allowlist tự thực thi của model.
+
+Ví dụ event của thiết kế mở rộng:
+
+```json
+{
+  "type": "workspace.update",
+  "request_id": "req_023",
+  "turn_id": "turn_006",
+  "workflow_id": "wf_001",
+  "state_version": 12,
+  "component": "ScenarioComparison",
+  "payload": {"baseline_months": 25, "optimized_months": 24}
+}
+```
+
+UI component chính: `VoiceOrb`, `Transcript`, `ReceiptUpload`, `BillSplitTable`, `TransactionReview`, `FinancialProfileCard`, `MetricChart`, `GoalProgressCard`, `ScenarioComparison`, `ConfirmationCard`. Frontend reducer kiểm tra session, turn, workflow và version trước khi render. Ngắt lời có thể hủy phản hồi audio và tác vụ tính toán chưa cần thiết; kết quả cũ không được ghi đè UI mới. Không xem việc hủy audio là rollback của một commit đã hoàn tất.
+
+Workspace hiện nhận `ui.cashflow`, `ui.comparison` và `ui.draft` theo hợp đồng đã có. Event dùng session/turn/snapshot và workflow revision khi áp dụng. [Hợp đồng planning](api-contract.md#v07--multi-turn-planning-workflow-post-agentturns)
+
+## 4. Workflow mục tiêu
+
+Các sơ đồ ở đây mô tả trải nghiệm mở rộng. [Luồng planning đang chạy](architecture.md#3-hoạch-định-qua-hội-thoại) · [Bill và đối soát trên workspace](architecture.md#4-chia-hóa-đơn-và-đối-soát)
+
+### 4.1. Conversational Analytics
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant A as Realtime Agent
+    participant S as Semantic Layer
+    participant D as Analytics Views
+    participant W as Workspace
+    U->>A: Tháng này tôi tiêu nhiều nhất vào khoản gì?
+    A->>S: query_metric(expense, category, current_month)
+    S->>D: Validated parameterized query
+    D-->>S: Aggregated rows
+    S-->>A: Structured result
+    S-->>W: Chart data via gateway
+    A-->>U: Giải thích kết quả
+```
+
+### 4.2. Chia hóa đơn bằng hội thoại
+
+1. Người dùng yêu cầu chia hóa đơn. Agent tạo workflow và mở vùng tải ảnh.
+2. L1 đọc hóa đơn, kiểm tổng và hỏi lại trường không rõ.
+3. Agent hỏi có những ai tham gia, ai thanh toán, món nào dùng chung hoặc riêng. L6 tính lại mỗi khi người dùng thay đổi thông tin.
+4. Workspace hiển thị bảng phân bổ, số tiền cần thu lại và nội dung bill riêng cho mỗi người.
+5. Người dùng xác nhận đúng draft. Backend ghi bill và khoản phải thu nếu đã thanh toán; tạo bill chia sẻ cho người nhận.
+6. Thiết kế mở rộng có thể tạo bill chia sẻ. Gửi trực tiếp cần kênh đã tích hợp, thông tin người nhận và xác nhận phạm vi gửi. Backend MVP hiện lưu phân bổ và phải thu.
+
+Ví dụ: hóa đơn 1.200.000đ gồm đồ ăn 900.000đ chia bốn người, bia 300.000đ chia ba người. Người trả không uống bia chịu 225.000đ, ba người còn lại mỗi người 325.000đ. Nếu người trả đã thanh toán toàn bộ, tổng phải thu là 975.000đ.
+
+### 4.3. Daily Reconciliation
+
+Agent đọc lịch sử giao dịch đã có hoặc dữ liệu mới được người dùng cung cấp. L6 xác định khoản trùng, chuyển nội bộ, chi hộ và khoản hoàn trả; hỏi những giao dịch chưa rõ. Sau preview và xác nhận, ledger được cập nhật; L3 đọc số liệu mới ngay, L5 làm mới hồ sơ và L4 được đánh dấu cần cập nhật nếu dữ liệu ảnh hưởng forecast. Không tuyên bố đã tự đồng bộ ngân hàng khi chưa có tích hợp.
+
+### 4.4. Hoạch định tài chính cá nhân
+
+```mermaid
+flowchart TD
+    A[User đặt mục tiêu qua voice] --> B[Đọc Financial Profile L5]
+    B --> C{Đủ dữ kiện cho nhiệm vụ?}
+    C -->|Thiếu| D[Agent hỏi bổ sung và xác minh]
+    D --> B
+    C -->|Đủ| E[Đọc forecast L4 và snapshot L2]
+    E --> F[Planning / Optimization L6]
+    F --> G[Validate planned và stress]
+    G --> H[Hiển thị phương án và đánh đổi]
+    H -->|Đổi yêu cầu| F
+    H -->|Xác nhận UI| I[Commit plan và receipt]
+    I --> J[Cập nhật profile / confirmed preferences]
+```
+
+Người dùng đặt số tiền, deadline, ưu tiên và điều kiện bảo vệ quỹ dự phòng qua hội thoại. Agent không yêu cầu khai báo lại toàn bộ profile. Khi người dùng đổi giá mua, thu nhập hoặc thời hạn, L6 tạo scenario mới và UI cập nhật; không sửa actual ledger. Sau xác nhận, kế hoạch được lưu, không tự chuyển tiền hay thực hiện giao dịch mua hàng.
+
+## 5. Tech Stack và phạm vi MVP
+
+| Thành phần | Lựa chọn |
+| --- | --- |
+| Frontend | React, TypeScript, Vite, Recharts; Zustand nếu cần shared state |
+| Backend | FastAPI, Python, Pydantic, SQLAlchemy, AsyncIO |
+| Database | PostgreSQL mục tiêu; SQLite local hiện có dùng cho tương thích/test |
+| Transformation | SQL views, Alembic migrations; dbt Core tùy chọn sau MVP |
+| Voice & vision | OpenAI Realtime API + WebRTC; multimodal extraction provider |
+| Analytics | Custom Semantic Registry, parameterized SQL |
+| Forecast / profiling | NumPy, SQL, Pandas nếu cần; baseline thống kê và rules |
+| Optimization | Python financial engine hiện có; SciPy HiGHS nếu cần LP |
+| Workflow | Python state machine + typed tools |
+| Deployment / QA | Docker Compose, HTTPS, Pytest, browser E2E, structured logs |
+
+Không đưa Kafka, Airflow, Redis, Kubernetes, vector DB, multi-agent, deep learning hoặc MLflow vào MVP nếu chưa có yêu cầu thực tế. Không bắt buộc tất cả thư viện được liệt kê phải cài đặt.
+
+## 6. Tổ chức source code đề xuất
+
+```text
+fintwin-live/
+├── frontend/src/
+│   ├── voice/             # WebRTC, microphone, interruption
+│   ├── workspace/         # UI registry, event reducer
+│   ├── components/        # bill, profile, plan, confirmation
+│   └── stores/
+├── backend/app/
+│   ├── ingestion/         # L1: extraction, normalization, validation
+│   ├── data_platform/     # L2: models, repositories, ledger
+│   ├── semantic/          # L3: registry, query engine, metrics
+│   ├── predictive/        # L4: baseline, backtest, forecast serving
+│   ├── personalization/   # L5: profile builder, preferences, completeness
+│   ├── financial_services/ # L6: business, decision, execution
+│   ├── agent/             # L7: provider, tools, workflows, events
+│   └── api/
+├── migrations/
+├── analytics/             # SQL views / transformation models
+├── scripts/               # one-time demo seed, optional forecast refresh
+├── tests/
+└── docs/
+```
+
+Đây là cấu trúc logic. Ưu tiên nối các module đã có và giữ compatibility của API hiện tại, không refactor toàn bộ chỉ để khớp tên thư mục.
+
+## 7. Bảo mật, tính đúng và hiệu năng
+
+| Điều kiện | Tiêu chí nghiệm thu |
+| --- | --- |
+| Financial integrity | VND nguyên, tổng chia bill khớp tuyệt đối, không cộng trùng tài sản hoặc giao dịch |
+| Data isolation | Session A không đọc/sửa dữ liệu session B; owner lấy từ bearer |
+| Data freshness | Sau commit, query actual trả dữ liệu mới; profile/forecast có version và as-of |
+| Semantic safety | Allowlist metric/dimension, SQL tham số hóa, không cho LLM query tự do |
+| Confirmation | Không commit trước xác nhận UI; draft cũ bị từ chối; retry không ghi trùng |
+| Forecast integrity | Walk-forward không leakage, phân biệt dữ liệu demo và dữ liệu thật |
+| Realtime | Có thể ngắt lời; tool không khóa luồng audio; event cũ không ghi đè |
+| Privacy | Provider key phía server, không log bearer/audio/hồ sơ thô, hạn chế dữ liệu gửi provider |
+| Failure handling | Có timeout, lỗi có cấu trúc, text fallback; không thông báo thành công khi backend lỗi |
+
+Mục tiêu kiểm thử (chưa benchmark): phản hồi voice thông thường p50 dưới 1 giây sau khi người dùng ngừng nói; câu hỏi có tool đơn giản p50 dưới 2 giây; ngắt lời dưới 300 ms nếu provider và mạng đáp ứng. Đo thêm p95, tool duration và UI latency trên thiết bị thứ hai qua HTTPS. OCR và tác vụ dài cần thông báo đang xử lý, không chặn toàn bộ hội thoại.
+
+## 8. Hiện trạng và roadmap
+
+Backend đã có ledger/snapshot, metric ledger, baseline forecast, optimizer và API chia bill. Workspace đã chạy text planning nhiều lượt từ so phương án đến receipt và reload. Điều kiện hoàn thành trên bản demo theo [checklist MVP](release-plan-intelligence.md) và [release gates](release-gates.md).
+
+| Ưu tiên | Việc cần làm | Điều kiện hoàn thành |
+| --- | --- | --- |
+| MVP · nghiệm thu bản demo | Chạy planning trên build trình diễn | So phương án, đổi ưu tiên, kiểm planned/stress, draft, UI confirm, receipt và reload. |
+| MVP · nghiệm thu bản demo | Chia bill và đối soát | Expense expanded → chia từng món → preview → click xác nhận → khoản phải thu. Đối soát thu/chi → commit → cập nhật metric và loại preview cũ. |
+| Gate voice | Nối provider và kiểm qua HTTPS | Tiếng Việt, ngắt lời, event cũ, text fallback và xác nhận UI trên thiết bị thứ hai. |
+| Mở rộng | Vision/OCR, bill chia sẻ, daily reconciliation, preference nâng cao, kết nối ngân hàng và ML | Giữ như thiết kế tham khảo đến khi có yêu cầu và dữ liệu phù hợp. |
+
+## 9. Vận hành và thông tin bàn giao
+
+Local dev dùng Vite cổng 5173 và FastAPI cổng 8000. Compose phục vụ web build qua Nginx cổng 8080, proxy `/api` tới FastAPI và chạy Alembic trước API. [Lệnh chạy trong README](../README.md#chạy-docker-compose-với-postgresql)
+
+Các bước setup cần có trong repository phát hành:
+
+1. Cấu hình database và session. Gate voice bổ sung provider key ở backend.
+2. Khởi động database, chạy Alembic migration và tạo phiên demo để seed fixture.
+3. Khởi động backend/frontend qua Compose, kiểm tra health endpoint và quyền microphone.
+4. Chạy unit/integration tests cho ledger, semantic, forecast, optimizer, session isolation và confirmation.
+5. Kiểm thử các workflow demo trên URL HTTPS, bao gồm trường hợp mất mạng hoặc provider lỗi.
+
+Thông tin cần bổ sung trước khi nộp: URL demo, tài khoản hoặc cách mở demo, lệnh setup/test chính xác đã kiểm chứng, phiên bản dependency, danh sách tài nguyên và giấy phép, khai báo AI đã sử dụng. Không có đủ thông tin repository để điền các mục này một cách chính xác trong bản thiết kế hiện tại.
+
+## 10. Giới hạn MVP
+
+- Dữ liệu lịch sử là dữ liệu demo đã chuẩn bị; kết quả backtest không đại diện cho người dùng thực tế.
+- Forecast là baseline hoặc projection có giả định, không phải cam kết đạt mục tiêu tài chính.
+- Không thực hiện chuyển tiền thật; yêu cầu hoàn tiền được tạo để chia sẻ, trừ khi tích hợp gửi đã được xác minh.
+- Agent hỗ trợ quyết định, không thay thế người dùng trong việc xác nhận hoặc tự ý thay đổi trạng thái tài chính.
+
+**FinTwin Live không chỉ là voice chatbot:** Semantic Layer đảm bảo số liệu nhất quán; Financial Profile hiểu người dùng; Decision Engine tính toán phương án; Realtime Agent đưa toàn bộ năng lực đó vào một trải nghiệm hội thoại có thể thực hiện công việc.

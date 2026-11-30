@@ -164,6 +164,7 @@ def test_bill_allocator_reconciles_example_and_integer_remainders():
 
 def test_bill_draft_confirm_replay_metrics_and_partial_full_collection(tmp_path):
     url, api, [(session, headers)] = _setup(tmp_path)
+    base_profile = api.get("/profile", headers=headers).json()
     source_id, source_date = _insert_source_expense(url, session["session_id"])
     month_start = source_date.replace(day=1)
     month_end = source_date.replace(day=monthrange(source_date.year, source_date.month)[1])
@@ -205,6 +206,10 @@ def test_bill_draft_confirm_replay_metrics_and_partial_full_collection(tmp_path)
     assert receipt["status"] == "committed"
     assert receipt["receivable_vnd"] == 975_000
     assert receipt["cash_movement_added"] is False
+    assert receipt["version"] == base_profile["version"] + 1
+    updated_profile = api.get("/profile", headers=headers).json()
+    assert updated_profile["snapshot_id"] == base_profile["snapshot_id"]
+    assert updated_profile["version"] == receipt["version"]
 
     expense_after = _metric(api, headers, metric="actual_expense", period=period)
     outflow_after = _metric(api, headers, metric="cash_outflow", period=period)
