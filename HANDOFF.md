@@ -1,5 +1,15 @@
 # Handoff log
 
+## 2026-12-01 — Đồng bộ nhánh DeepSeek vào main
+
+Gộp `origin/feat/deepseek-planner` vào `main` (merge `863bab4`): thêm fallback NLU DeepSeek tùy chọn, kiểm tra số tiền theo nội dung người dùng, cùng API/docs/eval tương ứng. LLM chỉ trích ý định; backend vẫn gọi typed tools và tính số tiền cuối. Trong lần so sánh ban đầu, `origin/master` không có khác biệt nội dung so với `main` lúc đó; `master` cục bộ và các nhánh `worktree-agent-*` đều cũ. Không gộp `origin/feat/voice-input-pipeline`: merge head không đăng ký `/voice/transcribe` dù client và test gọi route này, đồng thời xóa semantic endpoints và nhiều test hiện có. Cần port/sửa có tương thích trước khi đưa voice vào.
+
+- `uv run --frozen --extra dev python -m pytest -q` → 387 passed, 15 skipped, 1 cảnh báo deprecation.
+- `uv run --frozen --extra dev ruff check .` → pass.
+- Tại `services/web`: `npm test` → 74 passed; `npm run typecheck` → pass.
+
+Đã đẩy `main` lên `origin/main`. Giới hạn: voice pipeline còn chờ sửa và tích hợp riêng; chưa đưa thay đổi voice đó lên `main`.
+
 ## 2026-12-01 — Compact mobile chat layout
 
 Updated `services/web/src/styles/app.css` for the 390 px phone frame and narrow real-phone viewports: app body text is compact, chat bubbles use a fixed 14 px type size with smaller padding/gaps, and workspace cards/header use less vertical space. Interactive controls retain their 44 px minimum tap targets.

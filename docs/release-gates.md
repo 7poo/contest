@@ -6,7 +6,7 @@ Workspace local đã qua các luồng text planning, chia bill, đối soát, th
 
 | Gate | Owner | Bằng chứng yêu cầu | Trạng thái hiện tại |
 | --- | --- | --- | --- |
-| G0 Backend cục bộ | Backend/QA | Cài đặt, test và lint local | `scripts/check.ps1` đạt. Pytest SQLite **292 passed, 9 skipped**, Ruff sạch. Web **70 test đạt**, typecheck và build đạt. |
+| G0 Backend cục bộ | Backend/QA | Cài đặt, test và lint local | Đo ngày 01/12/2026: pytest **387 passed, 15 skipped**, Ruff sạch. Web **74 test đạt**, typecheck đạt. |
 | G1 Lõi tài chính | Finance | Cashflow theo ngày, mô phỏng, goal optimization và reserve | Đạt local. Stress dùng gross outflow. Chia bill đổi chi tiêu cá nhân mà giữ nguyên gross outflow. |
 | G2 Dữ liệu và ghi | Backend | Session isolation, stale guards, draft/confirm, audit và retry | PostgreSQL local **301 passed**. Hai xác nhận đồng thời cùng khóa trả cùng receipt. Hai draft cạnh tranh trả 200/409, version chỉ tăng một lần. Vẫn cần nghiệm thu cấu hình quota/proxy trên build công khai. |
 | G3 Spike giọng nói | Voice | Case tiếng Việt, tool, độ trễ và ngắt lời trên provider thật | Backend và Chromium đã kiểm transport mô phỏng. `evals/voice-results.csv` đánh dấu 10 case provider thật `NOT_RUN` vì thiếu credential. |
