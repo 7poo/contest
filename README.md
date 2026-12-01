@@ -96,5 +96,6 @@ Trong `services/web`, dùng `npm test` cho unit tests và `npm run typecheck` ch
 - Thiết kế từng tầng và các khả năng mở rộng được đề xuất. [Kiến trúc L1–L7](docs/architecture-intelligence-layers.md)
 - Route, payload, lỗi và cách truy vết tới module. [API contract](docs/api-contract.md) · [Codemap](docs/codemap.md)
 - Việc còn mở và cách nghiệm thu theo kịch bản. [Checklist MVP](docs/release-plan-intelligence.md) · [Backend](docs/release-plan-be.md) · [Frontend](docs/release-plan-fe.md) · [Voice](docs/release-plan-ai.md)
+- Cuộc gọi hội thoại 2 chiều theo vai: service độc lập `services/voice_call/`, chưa nối vào API/web. [Voice call](docs/voice-call.md)
 
 Mã backend ở `services/api/fintwin/`, frontend ở `services/web/`, kiểm thử backend ở `tests/` và bộ đo voice ở `evals/`. Quy ước làm việc và hook của dự án nằm trong [AGENTS.md](AGENTS.md).
