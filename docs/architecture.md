@@ -27,6 +27,7 @@ flowchart LR
 - Local dùng SQLite. Docker Compose dùng PostgreSQL và Alembic. Metric và forecast đọc ledger nguồn cùng các dòng đối soát đã xác nhận theo phiên. Star schema `dwh` giữ vai trò QA; đối soát warehouse không phải điều kiện hoàn thành L2 cho demo. [Chi tiết lưu trữ](architecture-intelligence-layers.md#l2--financial-data-platform)
 - Semantic graph mô tả thực thể, chiều, nguồn và cách tính. API có cấu trúc hỗ trợ đếm, liệt kê, tính chỉ số và đọc forecast. Câu hỏi có tiền tố `Tra cứu:` dùng DeepSeek để chọn kế hoạch JSON từ graph. Backend kiểm tra kế hoạch rồi dựng câu SQL có tham số và áp quyền theo phiên. Forecast do L4 tính riêng. [Hợp đồng tra cứu](api-contract.md#tra-cứu-ledger-qua-semantic-layer)
 - Router hội thoại dùng mẫu xác định và tool typed. Khi bật WebRTC, trình duyệt thu âm một lượt và chờ transcript của item đã chốt từ OpenAI. Transcript đi vào cùng `/agent/turns`. UI đọc kết quả server đã chấp nhận qua giọng cục bộ nếu có. Chromium đã kiểm đường truyền mô phỏng và text fallback. Provider thật và HTTPS vẫn chờ nghiệm thu. [Kế hoạch AI và voice](release-plan-ai.md) · [Release gates](release-gates.md)
+- Cuộc gọi 2 chiều theo vai chạy như service riêng `services/voice_call/`, chưa nối: STT Zipformer-vi trên CPU, DeepSeek stream, VieNeu-TTS trên GPU, một hàng phát nối tiếp. Cuộc gọi chỉ đọc facts, không ghi dữ liệu. [Voice call](voice-call.md)
 
 ## 3. Hoạch định qua hội thoại
 

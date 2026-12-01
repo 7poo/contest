@@ -1,5 +1,43 @@
 # Handoff log
 
+## 2026-12-01 — Service cuộc gọi 2 chiều theo vai (nhánh `feat/voice-call-duplex`)
+
+Thêm `services/voice_call/`, một service độc lập có `pyproject` riêng. Không sửa file code nào trong `services/api` hay `services/web`.
+
+**Pipeline:**
+- Silero VAD và Zipformer-vi int8 chạy CPU. LLM là DeepSeek stream, dùng lại `FINTWIN_LLM_*`. VieNeu-TTS v3 Turbo chạy GPU, dự phòng CPU int8.
+- Một system prompt ngắn khoảng 1.500 ký tự, gồm luật, vai và facts dạng nói.
+- Lời mở đầu được soạn sẵn cả text lẫn audio khi tạo phiên.
+- Chốt lượt sau 1 s im lặng, có soạn trước từ mốc 0,35 s.
+- Khi người dùng chen ngang (`graceful`), câu đang đọc được đọc hết rồi bot mới trả lời. Chỉ có một hàng phát nên bot không bao giờ chồng tiếng.
+- Câu đệm theo vai có độ dài vừa với khoảng trống.
+- API HTTP/WebSocket `/voice-call/*`. Facts lấy từ seed demo, chỉ đọc qua `FactsProvider`.
+
+**Tài liệu:** thêm `docs/voice-call.md`. Thêm một dòng liên kết vào README, architecture, codemap và release-plan-ai.
+
+**Kiểm tra:**
+- `uv run --frozen --extra dev python -m pytest services/voice_call/tests -q` → 17 passed. Test dùng thành phần giả, không cần GPU hay key.
+  - 5 test là hồi quy sau review, đã xác nhận cả 5 thất bại trên code trước khi sửa.
+  - Các lỗi đã sửa: TTS vẫn sinh tiếp câu đã bị bỏ khi bị chen ngang (giữ GPU, làm chậm câu mới); phiên không kết nối thì không bao giờ hết hạn (dẫn tới lỗi 429 mãi mãi); bộ lọc vọng âm bỏ nhầm câu người dùng nhắc lại lời bot dù bot đã im; LLM lỗi lúc soạn mở đầu thì không mở được cuộc gọi; chế độ `hard` xóa cả audio của câu trả lời khác; WebSocket không giới hạn kích thước tin nhắn.
+  - Sau khi sửa, bước TTS ra audio đầu có p95 giảm từ 606 xuống 136 ms.
+- `uv run --frozen --extra dev ruff check .` → pass.
+- `uv run --frozen --extra dev python -m pytest -q` → bộ test gốc không đổi.
+- Chạy model thật bằng `python -m voice_call.sim --n 3` trên i5-11400H và RTX 3050 4 GB, LLM tạm dùng OpenAI `gpt-5.4-mini` vì chưa có key DeepSeek:
+
+  | Chỉ số | P50 | P95 |
+  |---|---|---|
+  | Người dùng dứt câu → nghe tiếng đầu (đã gồm 1 s chờ im lặng) | 1008 ms | 2819 ms |
+  | Người dùng dứt câu → nghe nội dung | 1864 ms | 2991 ms |
+  | Soạn lời mở đầu | 1,9–2,5 s | |
+
+**Còn mở:**
+- Đo bằng DeepSeek thật.
+- Đo bằng người thật qua micro, trên thiết bị thứ hai qua HTTPS.
+- Xác thực bằng bearer và `ApiFactsProvider` theo session.
+- Adapter web cho chế độ gọi.
+- Xác minh đơn giá và kênh quyên góp của gia vị `quy_doi_cho_di`.
+- Chưa ghi `evals/voice-results.csv` vì chưa có số đo người thật.
+
 ## 2026-12-01 — Đồng bộ nhánh DeepSeek vào main
 
 Gộp `origin/feat/deepseek-planner` vào `main` (merge `863bab4`): thêm fallback NLU DeepSeek tùy chọn, kiểm tra số tiền theo nội dung người dùng, cùng API/docs/eval tương ứng. LLM chỉ trích ý định; backend vẫn gọi typed tools và tính số tiền cuối. Trong lần so sánh ban đầu, `origin/master` không có khác biệt nội dung so với `main` lúc đó; `master` cục bộ và các nhánh `worktree-agent-*` đều cũ. Không gộp `origin/feat/voice-input-pipeline`: merge head không đăng ký `/voice/transcribe` dù client và test gọi route này, đồng thời xóa semantic endpoints và nhiều test hiện có. Cần port/sửa có tương thích trước khi đưa voice vào.

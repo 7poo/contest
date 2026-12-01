@@ -48,6 +48,7 @@ Một backend FastAPI (`services/api/fintwin/`) nắm snapshot tài chính (số
 | `forecast_risk.py` | So reserve và khả năng chi của planned và một tháng stress từ forecast. Dùng snapshot và kỳ hợp lệ, materialize recurrence ngoài tháng và chạy cùng lõi `safe_to_spend()`. |
 | `db_schema.py`, `db/migrations/` | Schema dùng chung SQLite/PostgreSQL. Migration Alembic `0001`–`0008` tạo session/snapshot/plan, ledger synthetic, workflow và bill split sidecars. |
 | `repository.py` | Lớp transaction (`confirm_plan`, `confirm_profile_draft`, `confirm_bill_split`) — **từ B04 là đường commit mà `app.py` gọi**. Bill confirm khóa session row, replay-check, stale-check rồi ghi receivable, bill allocation, draft status, receipt idempotency và audit event cùng transaction. |
+| `services/voice_call/` (ngoài `fintwin`) | Service cuộc gọi 2 chiều độc lập, có `pyproject` riêng. Chỉ đọc catalog seed qua `facts.SeedFactsProvider` (không ghi DB, không tạo `__pycache__` trong API). Không route nào của `app.py` gọi tới. Xem [voice-call.md](voice-call.md). |
 | `seed.py` | `seed_demo_session()` — tạo một trong bốn profile cố định, snapshot, cashflow dự kiến, goals, manifest `demo_datasets` và 12 tháng `ledger_transactions` trong cùng transaction; `GET /demo/profiles` dùng cùng catalog. Seed `demo-ledger-v2` sinh 3–5 row/ngày (1.440–1.475/profile/năm). ID/row key ổn định theo session/profile/seed version; gọi seed lại cùng session là no-op, phiên cũ không tự reseed. |
 
 ## L3 — Các mục hành vi

@@ -6,6 +6,13 @@ Demo đề xuất dùng một cuộc trò chuyện rảnh tay với Bình từ l
 
 WebRTC gửi transcript vào cùng `/agent/turns`, giữ key tại backend và có thể đọc kết quả bằng giọng cục bộ. Transport mô phỏng và Chromium fallback đã được kiểm. Nghiệm thu provider voice thật, độ trễ, tiếng Việt và HTTPS trên thiết bị thứ hai còn mở. [Cách bật local](../README.md#bật-thử-webrtc-local) · [Hợp đồng WebRTC](api-contract.md#realtime-webrtc)
 
+**Cuộc gọi theo vai (track riêng, chưa nối):** `services/voice_call/` là cascade local có giọng persona riêng:
+- STT Zipformer-vi và Silero VAD chạy CPU, LLM DeepSeek stream, TTS VieNeu chạy GPU.
+- Một system prompt ngắn cho cả cuộc gọi. Lời mở đầu được soạn sẵn trước khi gọi.
+- Chốt lượt sau 1 s im lặng, có soạn trước. Người dùng chen ngang thì xử lý song song nhưng âm thanh phát nối tiếp.
+
+Gemini Live không trả text nên không giữ được giọng persona. Số đo, giao thức và các bước nối nằm trong [voice-call.md](voice-call.md).
+
 **Phụ trách:** AI sở hữu services/api/fintwin/agent/, prompts, provider adapter, tool schema, evals/ và kiểm thử voice. BE sở hữu xác thực, DB, finance engine, Dockerfile.api/Compose; FE sở hữu WebRTC browser, transcript và reducer. Đổi interface phải cập nhật [API contract](api-contract.md) trước khi các role triển khai song song.
 
 **Nguồn cần đọc:** [README](../README.md), [kiến trúc](architecture.md), [API contract](api-contract.md), [codemap](codemap.md), [release gates](release-gates.md), [eval protocol](../evals/README.md), [AGENTS](../AGENTS.md), [hướng dẫn GPT-Live](https://developers.openai.com/api/docs/guides/live) và [client delegation](https://developers.openai.com/api/docs/guides/live-delegation). Tài liệu provider có thể đổi; xác nhận request/event shape tại thời điểm code.
