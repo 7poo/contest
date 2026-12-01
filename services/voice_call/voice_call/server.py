@@ -26,6 +26,7 @@ import contextlib
 import json
 import queue
 import threading
+import time
 import uuid
 from dataclasses import dataclass
 from typing import Any
@@ -74,9 +75,24 @@ class SessionRequest(BaseModel):
     do_cay: int = Field(3, ge=1, le=5)
 
 
+MAX_AUDIO_MSG = 64 * 1024     # ~2 s PCM16 16 kHz mỗi tin nhắn
+MAX_TEXT_MSG = 4 * 1024
+
+
 def build_router(get_components) -> APIRouter:
     router = APIRouter(prefix="/voice-call")
     sessions: dict[str, CallSession] = {}
+    created: dict[str, float] = {}
+    connected: set[str] = set()
+
+    def purge_stale(ttl: float):
+        """Phiên đã tạo nhưng không ai kết nối (client lỗi/đóng tab) không được chiếm chỗ mãi."""
+        now = time.monotonic()
+        for sid in [k for k, t in created.items() if k not in connected and now - t > ttl]:
+            s = sessions.pop(sid, None)
+            created.pop(sid, None)
+            if s:
+                s.close()
 
     @router.get("/health")
     def health():
@@ -95,6 +111,7 @@ def build_router(get_components) -> APIRouter:
             raise HTTPException(422, "persona không hợp lệ")
         if req.profile_id not in c.profiles:
             raise HTTPException(422, "profile_id không hợp lệ")
+        purge_stale(c.settings.session_ttl_s)
         if len(sessions) >= c.settings.max_sessions:
             raise HTTPException(429, "đang có quá nhiều cuộc gọi")
         session = CallSession(tts=c.tts, llm=c.llm, stt=c.stt,
@@ -104,6 +121,7 @@ def build_router(get_components) -> APIRouter:
         opening = session.prepare_opening()          # text + audio sẵn TRƯỚC khi gọi
         sid = uuid.uuid4().hex
         sessions[sid] = session
+        created[sid] = time.monotonic()
         return {"session_id": sid, "persona": req.persona, "voice": session.voice,
                 "opening_text": opening, "sample_rate": c.settings.out_sample_rate,
                 "mic_sample_rate": 16_000, "audio_format": "pcm_s16le"}
@@ -111,6 +129,8 @@ def build_router(get_components) -> APIRouter:
     @router.delete("/sessions/{sid}")
     def end_session(sid: str):
         s = sessions.pop(sid, None)
+        created.pop(sid, None)
+        connected.discard(sid)
         if s:
             s.close()
         return {"ok": s is not None}
@@ -119,9 +139,10 @@ def build_router(get_components) -> APIRouter:
     async def stream(ws: WebSocket, sid: str):
         c = get_components()
         session = sessions.get(sid)
-        if session is None:
+        if session is None or sid in connected:
             await ws.close(code=4404)
             return
+        connected.add(sid)
         await ws.accept()
         out: queue.Queue = queue.Queue()             # sự kiện + audio chung một hàng → giữ thứ tự
         session.on_event = lambda e: out.put(("json", e))
@@ -147,11 +168,18 @@ def build_router(get_components) -> APIRouter:
                 if msg.get("type") == "websocket.disconnect":
                     return
                 if msg.get("bytes"):
+                    if len(msg["bytes"]) > MAX_AUDIO_MSG:
+                        continue
                     pcm = np.frombuffer(msg["bytes"], dtype="<i2").astype(np.float32) / 32768.0
                     frame = hp(pcm) if hp else pcm
                     await asyncio.to_thread(session.feed_audio, frame)
                 elif msg.get("text"):
-                    data = json.loads(msg["text"])
+                    if len(msg["text"]) > MAX_TEXT_MSG:
+                        continue
+                    try:
+                        data = json.loads(msg["text"])
+                    except json.JSONDecodeError:
+                        continue
                     if data.get("type") == "user_text":
                         await asyncio.to_thread(session.submit_text, str(data.get("text", "")))
                     elif data.get("type") == "hangup":
@@ -167,6 +195,8 @@ def build_router(get_components) -> APIRouter:
             sender.close()
             session.close()
             sessions.pop(sid, None)
+            created.pop(sid, None)
+            connected.discard(sid)
             out_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await out_task

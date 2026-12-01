@@ -14,6 +14,7 @@ Luồng (xem docs/voice-call.md):
 """
 from __future__ import annotations
 
+import contextlib
 import queue
 import random
 import threading
@@ -131,7 +132,11 @@ class CallSession:
         st = StreamStats()
         msgs = [{"role": "system", "content": self.system},
                 {"role": "user", "content": opening_message(self.persona)}]
-        text = "".join(self.llm.stream(msgs, st)).strip()
+        try:
+            text = "".join(self.llm.stream(msgs, st)).strip()
+        except Exception as e:  # noqa: BLE001 — LLM lỗi vẫn phải nhấc máy được
+            self.on_event({"type": "error", "turn": 0, "message": type(e).__name__})
+            text = PERSONAS[self.persona].greeting
         sents = split_sentences(text) or [PERSONAS[self.persona].greeting]
         audio = list(zip(sents, self.tts.synth_many(sents, self.voice), strict=True))
         self.opening = (text, audio)
@@ -273,10 +278,13 @@ class CallSession:
                     seg.closed = True
                     self.player.drop_unstarted(reply.id)
                     break
-                for ch in self.tts.stream(s, self.voice, cancel=reply.tts_cancel):
-                    if turn.t_first_audio_gen is None:
-                        turn.t_first_audio_gen = time.perf_counter()
-                    seg.append(ch)
+                with contextlib.closing(self.tts.stream(s, self.voice, cancel=reply.tts_cancel)) as gen:
+                    for ch in gen:
+                        if seg.dropped:        # câu đã bị bỏ khi nhường lượt → nhả GPU ngay
+                            break
+                        if turn.t_first_audio_gen is None:
+                            turn.t_first_audio_gen = time.perf_counter()
+                        seg.append(ch)
                 seg.close()
 
         sp = threading.Thread(target=speak, daemon=True)
@@ -342,7 +350,7 @@ class CallSession:
             head = self.player.head()
             if hard:
                 reply.tts_cancel.cancel()
-                self.player.flush()
+                self.player.flush(reply.id)
                 said = self.player.played_text(reply.id)
             else:
                 keep = head.sid if head is not None and head.reply_id == reply.id else 0
@@ -428,8 +436,14 @@ class CallSession:
         return self._bot_active() and self.player.audible()
 
     def _is_echo(self, text: str) -> bool:
-        """Micro thu lại chính giọng bot (loa ngoài): transcript giống câu bot vừa phát → bỏ qua."""
+        """Micro thu lại chính giọng bot (loa ngoài): transcript giống câu bot vừa phát → bỏ qua.
+
+        Chỉ xét khi bot đang phát hoặc vừa dứt lời < 1,2 s; ngoài lúc đó người dùng có nhắc lại
+        lời bot ("con tiêu 18 triệu?") thì vẫn là câu của người dùng.
+        """
         if len(norm(text).split()) < 2:
+            return False
+        if not self.player.audible() and time.perf_counter() - self.player.last_audio_t > 1.2:
             return False
         recent = [m["content"] for m in self.history[-2:] if m["role"] == "assistant"]
         if self.active:

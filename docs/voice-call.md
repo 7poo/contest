@@ -70,6 +70,8 @@ Chạy bằng `python -m voice_call.sim --n 3`: 3 cuộc gọi, 9 lượt, model
 | DELETE | `/voice-call/sessions/{id}` | Cúp máy |
 | WS | `/voice-call/sessions/{id}/stream` | Client gửi binary PCM16LE mono 16 kHz (mic, bật `echoCancellation`) hoặc JSON `{"type":"user_text"}` / `{"type":"hangup"}`. Server gửi binary PCM16LE mono `sample_rate` (24 kHz), **phát nối tiếp theo thứ tự nhận**, cùng JSON sự kiện `assistant.text`, `transcript.final`, `turn.started`, `turn.interrupted`, `transcript.ignored`, `metrics`, `error` |
 
+Phiên đã tạo mà không kết nối WebSocket trong 120 s sẽ bị hủy (`session_ttl_s`), mỗi phiên chỉ nhận một kết nối. Tin nhắn audio lớn hơn 64 KB, text lớn hơn 4 KB hoặc JSON hỏng bị bỏ qua.
+
 Tên sự kiện `turn.started`, `turn.interrupted` và `transcript.final` khớp `NormalizedVoiceEventType` trong `services/web/src/voice/providerAdapter.ts`.
 
 ## 6. Cô lập và cách nối sau này
@@ -92,4 +94,5 @@ Tên sự kiện `turn.started`, `turn.interrupted` và `transcript.final` khớ
 - Key LLM chỉ ở server.
 - Persona chỉ trêu hành vi chi tiêu, không dùng định kiến vùng miền, quốc gia hay dân tộc. Ý "nghĩ đến người khác" được làm bằng quy đổi có nguồn: 10.000 đ/suất ăn bán trú vùng cao (`facts.GIVING_UNIT`, `verified=False`). **Phải xác minh đơn giá và kênh quyên góp trước khi demo.**
 - Không clone giọng người thật khi chưa có đồng ý. Vai "Văn mẫu" dùng giọng preset.
-- Loa ngoài không có AEC sẽ thu lại giọng bot. Đã có bộ lọc vọng âm theo nội dung (`_is_echo`); trên web dùng `echoCancellation` của trình duyệt. Demo nên dùng tai nghe.
+- Loa ngoài không có AEC sẽ thu lại giọng bot. Đã có bộ lọc vọng âm theo nội dung (`_is_echo`), chỉ áp dụng khi bot đang phát hoặc vừa dứt lời dưới 1,2 s, để người dùng nhắc lại lời bot vẫn được nhận. Trên web dùng `echoCancellation` của trình duyệt. Demo nên dùng tai nghe.
+- LLM lỗi khi soạn lời mở đầu thì cuộc gọi vẫn mở bằng câu chào có sẵn của vai.

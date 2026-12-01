@@ -16,7 +16,10 @@ Thêm `services/voice_call/`, một service độc lập có `pyproject` riêng.
 **Tài liệu:** thêm `docs/voice-call.md`. Thêm một dòng liên kết vào README, architecture, codemap và release-plan-ai.
 
 **Kiểm tra:**
-- `uv run --frozen --extra dev python -m pytest services/voice_call/tests -q` → 12 passed. Test dùng thành phần giả, không cần GPU hay key.
+- `uv run --frozen --extra dev python -m pytest services/voice_call/tests -q` → 17 passed. Test dùng thành phần giả, không cần GPU hay key.
+  - 5 test là hồi quy sau review, đã xác nhận cả 5 thất bại trên code trước khi sửa.
+  - Các lỗi đã sửa: TTS vẫn sinh tiếp câu đã bị bỏ khi bị chen ngang (giữ GPU, làm chậm câu mới); phiên không kết nối thì không bao giờ hết hạn (dẫn tới lỗi 429 mãi mãi); bộ lọc vọng âm bỏ nhầm câu người dùng nhắc lại lời bot dù bot đã im; LLM lỗi lúc soạn mở đầu thì không mở được cuộc gọi; chế độ `hard` xóa cả audio của câu trả lời khác; WebSocket không giới hạn kích thước tin nhắn.
+  - Sau khi sửa, bước TTS ra audio đầu có p95 giảm từ 606 xuống 136 ms.
 - `uv run --frozen --extra dev ruff check .` → pass.
 - `uv run --frozen --extra dev python -m pytest -q` → bộ test gốc không đổi.
 - Chạy model thật bằng `python -m voice_call.sim --n 3` trên i5-11400H và RTX 3050 4 GB, LLM tạm dùng OpenAI `gpt-5.4-mini` vì chưa có key DeepSeek:

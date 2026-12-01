@@ -48,3 +48,26 @@ def test_websocket_streams_opening_audio_then_answers_typed_turn():
         assert seen["transcript.final"]["text"].startswith("Thì con")
         assert seen["assistant.text"]["text"] == "Ơ hay, lý sự nhỉ."
         ws.send_text(json.dumps({"type": "hangup"}))
+
+
+def test_unconnected_sessions_expire_instead_of_blocking_new_calls():
+    s = Settings(llm_provider="deepseek", llm_api_key="x", fillers=False, max_sessions=1, session_ttl_s=0)
+    comp = Components(settings=s, tts=FakeTTS(), llm=ScriptedLLM(["Alô."], ttft_s=0, tps=1000),
+                      facts=StaticFactsProvider({"standard": {}}), profiles=["standard"])
+    c = TestClient(create_app(comp))
+    assert c.post("/voice-call/sessions", json={}).status_code == 200
+    assert c.post("/voice-call/sessions", json={}).status_code == 200   # phiên treo đã bị dọn
+
+
+def test_oversized_and_malformed_messages_are_ignored():
+    c = client()
+    sid = c.post("/voice-call/sessions", json={}).json()["session_id"]
+    with c.websocket_connect(f"/voice-call/sessions/{sid}/stream") as ws:
+        ws.send_bytes(b"\x00" * (65 * 1024))
+        ws.send_text("{không phải json")
+        ws.send_text(json.dumps({"type": "user_text", "text": "Thì con kiếm được thì con tiêu"}))
+        while True:
+            m = ws.receive()
+            if m.get("text") and json.loads(m["text"])["type"] == "transcript.final":
+                break
+        ws.send_text(json.dumps({"type": "hangup"}))

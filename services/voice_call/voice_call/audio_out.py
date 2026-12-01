@@ -57,6 +57,7 @@ class SequentialPlayer:
         self.by_reply: dict[int, list[Segment]] = collections.defaultdict(list)
         self.held: set[int] = set()
         self.sid = 0
+        self.last_audio_t = 0.0      # lần cuối có tiếng phát ra (dùng cho lọc vọng âm)
         self.on_start: Callable[[Segment], None] | None = None
 
     # ── phía sinh ───────────────────────────────────────────────────────────
@@ -87,13 +88,14 @@ class SequentialPlayer:
                     n += 1
             return n
 
-    def flush(self) -> float:
-        """Chính sách hard: im ngay. Trả về thời điểm im."""
+    def flush(self, reply_id: int | None = None) -> float:
+        """Chính sách hard: im ngay (chỉ các đoạn của `reply_id` nếu có). Trả về thời điểm im."""
         with self.lock:
-            for seg in self.queue:
-                seg.dropped = seg.started_t is None
-                seg.closed = True
-            self.queue.clear()
+            for seg in list(self.queue):
+                if reply_id is None or seg.reply_id == reply_id:
+                    seg.dropped = seg.started_t is None
+                    seg.closed = True
+                    self.queue.remove(seg)
         return time.perf_counter()
 
     # ── phía phát ───────────────────────────────────────────────────────────
@@ -124,6 +126,8 @@ class SequentialPlayer:
                 if seg.pos >= len(a):
                     seg.chunks.popleft()
                     seg.pos = 0
+        if filled:
+            self.last_audio_t = time.perf_counter() + latency + filled / self.sr
         if self.on_start:
             for seg in started:
                 self.on_start(seg)

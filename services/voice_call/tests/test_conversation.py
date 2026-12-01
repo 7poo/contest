@@ -106,3 +106,49 @@ def test_hard_policy_stops_immediately(policy):
     assert not sess.player.audible()
     assert sess.history[-1]["content"].endswith(" —")
     sink.close()
+
+
+def test_dropped_sentence_releases_tts_instead_of_finishing_it():
+    """Nhường lượt: câu chưa đọc bị bỏ phải dừng sinh TTS ngay (không giữ GPU cho câu mới)."""
+    s = Settings(llm_provider="deepseek", llm_api_key="x", fillers=False)
+    tts = FakeTTS(ms_per_char=40, delay_s=0.04)              # sinh nhanh ~2× thời gian thực
+    second = "Câu thứ hai này rất dài để TTS còn đang sinh dở khi người dùng chen vào nói."
+    llm = ScriptedLLM(["Alô. Mẹ đây.", "Câu thứ nhất đủ dài để còn đang phát một lúc nữa nhé con. "
+                       + second + " Câu ba.", "Ừ."], ttft_s=0.01, tps=1000)
+    sess = CallSession(tts=tts, llm=llm, persona="me_chong", facts=FACTS, settings=s)
+    sink = SimClockSink(sess.player)
+    sess.prepare_opening()
+    sess.start()
+    wait(lambda: sess.active is None)
+    sess.submit_text("Tháng này con tiêu thế nào?")
+    wait(lambda: any(seg.text == second for lst in sess.player.by_reply.values() for seg in lst))
+    time.sleep(0.15)                                          # câu 2 đang được sinh, câu 1 đang phát
+    sess.submit_text("Thôi nói ngắn thôi.")
+    seg2 = next(seg for lst in sess.player.by_reply.values() for seg in lst if seg.text == second)
+    wait(lambda: seg2.closed)
+    full = int(len(second) * 0.040 * tts.sample_rate)
+    assert seg2.dropped and seg2.total < full / 2             # dừng sớm, không sinh hết câu đã bỏ
+    sink.close()
+
+
+def test_echo_filter_only_applies_while_bot_is_audible():
+    sess, sink, _events, _llm = make(["Alô, con à? Mẹ đây. Tháng này con tiêu 18 triệu."])
+    sess.prepare_opening()
+    sess.start()
+    wait(lambda: sess.player.audible())
+    assert sess._is_echo("con tiêu 18 triệu")                # đang phát → vọng âm
+    wait(lambda: sess.active is None)
+    sess.player.last_audio_t -= 5                             # bot đã im từ lâu
+    assert not sess._is_echo("con tiêu 18 triệu")            # người dùng nhắc lại lời bot → vẫn nhận
+    sink.close()
+
+
+def test_opening_falls_back_to_greeting_when_llm_fails():
+    class BrokenLLM:
+        def stream(self, *a, **k):
+            raise ConnectionError("down")
+            yield  # pragma: no cover
+
+    s = Settings(llm_provider="deepseek", llm_api_key="x", fillers=False)
+    sess = CallSession(tts=FakeTTS(), llm=BrokenLLM(), persona="thay_giang", facts=FACTS, settings=s)
+    assert sess.prepare_opening() == "Con ơi, thầy đây."

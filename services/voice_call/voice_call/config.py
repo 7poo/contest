@@ -60,6 +60,7 @@ class Settings:
     fillers: bool = True
     out_sample_rate: int = 24_000      # audio gửi về client (PCM16 mono)
     max_sessions: int = 2              # 1 GPU 4 GB: giới hạn cuộc gọi đồng thời
+    session_ttl_s: float = 120.0       # phiên tạo xong mà không kết nối WebSocket trong thời gian này bị hủy
 
     def __post_init__(self):
         p = self.llm_provider
