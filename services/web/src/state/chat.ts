@@ -5,7 +5,6 @@ import type { MicDemoController } from "../voice/useMicDemo";
 import { selectVoiceAdapter } from "../voice/selectAdapter";
 import { RealtimeProviderAdapter } from "../voice/realtimeProviderAdapter";
 import type { FallbackReason, VoiceProviderAdapter } from "../voice/providerAdapter";
-import { addDays, addMonths } from "./dates";
 import {
   acceptAgentTurnResponse,
   beginEventTurn,
@@ -19,13 +18,6 @@ export interface ChatMessage {
   text: string;
 }
 
-export interface Suggestion {
-  id: string;
-  label: string;
-  icon: string;
-  horizon: "30_days" | "3_months" | "next_year_end";
-}
-
 interface WorkflowCursor {
   session_id: string;
   snapshot_id: string;
@@ -35,6 +27,7 @@ interface WorkflowCursor {
 }
 
 const WORKFLOW_STORAGE_KEY = "fintwin.agent.workflow";
+const CONVERSATION_STORAGE_KEY = "fintwin.active.conversation";
 
 function realtimeVoiceEnabled(): boolean {
   const configured = (import.meta.env.VITE_FINTWIN_REALTIME_ENABLED as string | undefined) ?? "";
@@ -123,19 +116,15 @@ function writeWorkflowCursor(cursor: WorkflowCursor | null): void {
   }
 }
 
-/** The same text gateway serves suggestion chips and free-text questions. */
-export const SUGGESTIONS: Suggestion[] = [
-  { id: "month", label: "Mức chi an toàn 30 ngày tới", icon: "📅", horizon: "30_days" },
-  { id: "quarter", label: "An toàn trong 3 tháng tới", icon: "📊", horizon: "3_months" },
-  { id: "year", label: "Mức chi an toàn đến hết năm sau", icon: "🧭", horizon: "next_year_end" },
-];
-
 export interface ChatState {
   messages: ChatMessage[];
+  conversationId: string | null;
+  conversations: { id: string; title: string }[];
+  newConversation: () => void;
+  openConversation: (id: string) => Promise<void>;
   events: UiEventEnvelope[];
   busy: boolean;
   error: string;
-  askSuggestion: (suggestion: Suggestion, asOf: string) => Promise<void>;
   askFreeText: (text: string) => Promise<void>;
   /** Start a click-to-talk capture. Returns true if typed text was sent by fallback. */
   startVoiceTurn: (text: string) => Promise<boolean>;
@@ -195,6 +184,9 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
   const snapshotId = profile?.snapshot_id ?? null;
   const profileVersion = profile?.version ?? null;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [conversations, setConversations] = useState<{ id: string; title: string }[]>([]);
+  const conversationRef = useRef<string | null>(null);
   const [eventState, setEventState] = useState<EventReducerState>(() =>
     createEventReducerState(sessionId, snapshotId),
   );
@@ -245,6 +237,33 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
     setActiveProfileVersion(profileVersion);
     if (!sessionId || !snapshotId) writeWorkflowCursor(null);
     setMessages([]);
+    conversationRef.current = null;
+    setConversationId(null);
+    setConversations([]);
+    if (session) {
+      const key = `${CONVERSATION_STORAGE_KEY}.${session.session_id}`;
+      const savedId = sessionStorage.getItem(key);
+      if (savedId) {
+        conversationRef.current = savedId;
+        setConversationId(savedId);
+        void api.getConversation(session.token, savedId).then((saved) => {
+          if (contextRef.current.sessionId === session.session_id && conversationRef.current === savedId) {
+            setMessages(saved.messages ?? []);
+          }
+        }).catch(() => {
+          if (conversationRef.current === savedId) {
+            conversationRef.current = null;
+            setConversationId(null);
+            sessionStorage.removeItem(key);
+          }
+        });
+      }
+      void api.listConversations(session.token).then((saved) => {
+        if (contextRef.current.sessionId === session.session_id) {
+          setConversations(saved.conversations.map((item) => ({ id: item.id, title: item.title || "Cuộc trò chuyện" })));
+        }
+      }).catch(() => undefined);
+    }
     setBusy(false);
     setError("");
     setVoiceFallbackNotice(null);
@@ -382,11 +401,25 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
           cursor.base_version === turnContext.version
             ? { workflow_id: cursor.workflow_id, workflow_revision: cursor.workflow_revision }
             : {};
-        return api.postAgentTurn(
-          turnContext.token,
-          { input_text: inputText, snapshot_id: turnContext.snapshotId, ...workflowFields },
-          signal,
-        );
+        const send = async () => {
+          let id = conversationRef.current;
+          if (!id) {
+            const created = await api.createConversation(turnContext.token);
+            id = created.id;
+            if (signal.aborted) return Promise.reject(new DOMException("Aborted", "AbortError"));
+            conversationRef.current = id;
+            setConversationId(id);
+            sessionStorage.setItem(`${CONVERSATION_STORAGE_KEY}.${turnContext.sessionId}`, id);
+          }
+          const response = await api.postConversationTurn(
+            turnContext.token, id,
+            { input_text: inputText, snapshot_id: turnContext.snapshotId, ...workflowFields }, signal,
+          );
+          const saved = await api.listConversations(turnContext.token);
+          setConversations(saved.conversations.map((item) => ({ id: item.id, title: item.title || "Cuộc trò chuyện" })));
+          return response;
+        };
+        return send();
       });
     },
     [runTurn, stopActiveVoice],
@@ -530,17 +563,39 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
     }
   }, [profile, runTurn, session, voice]);
 
-  const askSuggestion = useCallback(
-    (suggestion: Suggestion, asOf: string) => {
-      let horizonDate: string;
-      if (suggestion.horizon === "30_days") horizonDate = addDays(asOf, 30);
-      else if (suggestion.horizon === "3_months") horizonDate = addMonths(asOf, 3);
-      else horizonDate = `${Number(asOf.slice(0, 4)) + 1}-12-31`;
-      return submitText(`Mức chi an toàn đến ngày ${horizonDate}.`);
-    },
-    [submitText],
-  );
   const askFreeText = useCallback((text: string) => submitText(text), [submitText]);
+
+  const newConversation = useCallback(() => {
+    controllerRef.current?.abort();
+    stopActiveVoice();
+    conversationRef.current = null;
+    setConversationId(null);
+    setMessages([]);
+    setError("");
+    if (sessionId) sessionStorage.removeItem(`${CONVERSATION_STORAGE_KEY}.${sessionId}`);
+    const next = createEventReducerState(sessionId, snapshotId);
+    eventStateRef.current = next;
+    setEventState(next);
+    workflowRef.current = null;
+    writeWorkflowCursor(null);
+  }, [sessionId, snapshotId, stopActiveVoice]);
+
+  const openConversation = useCallback(async (id: string) => {
+    if (!session) return;
+    controllerRef.current?.abort();
+    stopActiveVoice();
+    const saved = await api.getConversation(session.token, id);
+    conversationRef.current = id;
+    setConversationId(id);
+    setMessages(saved.messages ?? []);
+    setError("");
+    sessionStorage.setItem(`${CONVERSATION_STORAGE_KEY}.${session.session_id}`, id);
+    const next = createEventReducerState(sessionId, snapshotId);
+    eventStateRef.current = next;
+    setEventState(next);
+    workflowRef.current = null;
+    writeWorkflowCursor(null);
+  }, [session, sessionId, snapshotId, stopActiveVoice]);
 
   const clearWorkspace = useCallback(() => {
     stopActiveVoice();
@@ -565,10 +620,13 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
     activeProfileVersion === profileVersion;
   return {
     messages: contextMatches ? messages : [],
+    conversationId,
+    conversations,
+    newConversation,
+    openConversation,
     events: contextMatches ? eventState.events : [],
     busy: contextMatches && busy,
     error,
-    askSuggestion,
     askFreeText,
     startVoiceTurn,
     stopVoiceTurn,

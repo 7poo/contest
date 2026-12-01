@@ -1,0 +1,15 @@
+﻿run dir: D:\MoMo-contest\contest\evals\asr_bench\results\20261130-034333
+sets: {'finance_tts': 160, 'fleurs_vi': 200, 'no_speech': 4}
+[fintwin-pipeline-silero]
+  fintwin-pipeline-silero: finance_tts/clean done
+  fintwin-pipeline-silero: finance_tts/snr10 done
+  fintwin-pipeline-silero: fleurs_vi/clean done
+  fintwin-pipeline-silero: fleurs_vi/snr10 done
+  fintwin-pipeline-silero: no_speech/clean done
+[fintwin-pipeline-energy]
+  fintwin-pipeline-energy: finance_tts/clean done
+  fintwin-pipeline-energy: finance_tts/snr10 done
+  fintwin-pipeline-energy: fleurs_vi/clean done
+  fintwin-pipeline-energy: fleurs_vi/snr10 done
+  fintwin-pipeline-energy: no_speech/clean done
+report: D:\MoMo-contest\contest\evals\asr_bench\results\20261130-034333\report.md

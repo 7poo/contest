@@ -1,5 +1,47 @@
 # Handoff log
 
+## 2026-12-02 — Gộp lịch sử và công cụ vào tiện ích cạnh ô nhập
+
+Thay menu dấu cộng bằng nút lưới màu magenta cạnh composer. `UtilitySheet.tsx` gom lịch sử hội thoại, tạo phiên mới và các công cụ tài chính trong bottom sheet có nhãn, nút đóng, Escape và vòng focus. Voice giữ bên ngoài. `WorkspaceArea` tách kết quả hiển thị trong chat khỏi các công cụ trong sheet; draft cần xác nhận tự mở sheet. Bỏ thanh chọn phiên ở đầu và menu prompt cứng trong composer. Cập nhật `e2e/layout.spec.mjs` kiểm menu, lịch sử, phiên mới, voice riêng và bố cục chat dài.
+
+- `npm run build` → pass; `npm run test -- --run --reporter=dot` → 75 passed; `$env:WEB_URL = 'http://127.0.0.1:5173/'; npm run test:e2e:layout` → pass ở 375px và 1280px. Đã xem ảnh chụp sheet ở 430px và phone mockup.
+
+## 2026-12-02 — Sửa vùng cuộn chat đè notch và thanh cuộn lộ
+
+Ảnh người dùng cho thấy thanh chọn phiên trượt vào status bar/notch và scrollbar dọc lộ trong khung demo khi chat dài. `App.tsx` tách `.app-top` khỏi `.app-content`; CSS chỉ cho nội dung cuộn, chừa chỗ cho composer, ẩn rãnh scrollbar nhưng giữ cuộn bằng chạm/chuột/bàn phím. Chiều cao phone mockup co theo viewport để không bị cắt ở đáy. `e2e/layout.spec.mjs` thêm hội thoại dài và kiểm nav nằm dưới status bar, tin mới không bị composer che, rãnh scrollbar bằng 0.
+
+- `npm run build` → pass; `npm run test -- --run --reporter=dot` → 74 passed; `$env:WEB_URL = 'http://127.0.0.1:5173/'; npm run test:e2e:layout` → pass tại 375px và 1280px, gồm kiểm cuộn chat dài. Đã xem ảnh chụp sau sửa trong khung demo.
+
+## 2026-12-02 — Thiết kế lại giao diện chat theo tone MoMo
+
+Đọc skill `ui-ux-pro-max`, tra design system/UX/React, đối chiếu ảnh Moni trong `docs/design-ref` và trang MoMo chính thức. Chọn nền sáng hơi tím, magenta `#a50064` theo logo người dùng gửi, bong bóng chat hồng/trắng, lời chào lệch trái cạnh linh vật FinTwin, header hai tầng thông tin và composer nổi. Giữ tên/linh vật riêng, không sao chép logo MoMo. Ẩn trạng thái mic khi nhàn rỗi khỏi giao diện nhưng vẫn để screen reader đọc. Quy tắc và nguồn ở `docs/chat-ui-direction.md`.
+
+- `npm run build` → pass; `npm run test -- --run --reporter=dot` → 74 passed; `$env:WEB_URL = 'http://127.0.0.1:5173/'; npm run test:e2e:layout` → pass ở 375px và 1280px, không tràn ngang, 9 vùng chạm đạt ít nhất 44px. Đã kiểm ảnh chụp thực tế ở 430px và khung desktop, gồm một lượt chat.
+
+## 2026-12-01 — Cài skill UI/UX Pro Max cho Codex
+
+Chạy `npx --yes ui-ux-pro-max-cli init --ai codex` tại repo; CLI tạo `.agents/skills/ui-ux-pro-max/` (SKILL.md, scripts và dữ liệu tra cứu), không sửa mã ứng dụng. `python .agents/skills/ui-ux-pro-max/scripts/search.py --help` → pass. Skill sẽ được Codex nhận ở lượt làm việc tiếp theo sau khi tải lại assistant.
+
+## 2026-12-01 — Giảm cỡ chữ trên màn hình điện thoại
+
+`services/web/src/styles/app.css`: chữ app 14px (điện thoại 13px), bong bóng chat 13px, tiêu đề chào và brand nhỏ hơn, khoảng đệm bong bóng gọn hơn. Ô nhập giữ 16px để tránh iOS tự phóng trang; điều khiển phiên chat và tiêu đề công cụ giữ chiều cao bấm 44px. Cập nhật `services/web/e2e/layout.spec.mjs` theo UI chat không còn chip gợi ý và có nhóm công cụ thu gọn.
+
+- `npm run build` → pass (cảnh báo chunk lớn có sẵn). `$env:WEB_URL = 'http://127.0.0.1:5173/'; npm run test:e2e:layout` → pass ở 375px và 1280px, không tràn ngang, 9 nút đạt tối thiểu 44px.
+
+## 2026-12-01 — Trò chuyện tự nhiên trong chat
+
+`agent/social.py` thêm nhánh xã giao cho `/conversations/{id}/turns`: DeepSeek trả JSON chứa câu đáp ngắn, nhận sáu tin nhắn gần nhất làm ngữ cảnh; backend lọc số liệu/lời khuyên tài chính và có lời đáp thân thiện khi provider không khả dụng. Intent tài chính tiếp tục qua finance engine và các route typed. `App.tsx` thu các panel nghiệp vụ dưới “Công cụ tài chính” trên màn hình chat; kết quả có UI event sẽ mở khu vực này. API local được chạy lại bằng `uv run --frozen --env-file .env` để bật DeepSeek, và thử trực tiếp `hello` đã nhận lời chào tự nhiên.
+
+- `uv run --frozen --extra dev python -m pytest -q` → 391 passed, 15 skipped; sau chỉnh social cue, `pytest -q tests/test_conversations.py` → 4 passed. `uv run --frozen --extra dev ruff check .` → pass; `npm run test -- --run --reporter=dot` → 74 passed; `npm run build` → pass. API và web trả HTTP 200.
+- Giới hạn: câu hỏi tài chính ngoài các intent hiện có vẫn dùng nhánh fallback cũ. Lời chào khi DeepSeek tắt là mẫu ngắn; không có model thì không thể tạo hội thoại mở linh hoạt như khi bật DeepSeek.
+
+## 2026-12-01 — Hội thoại có phiên và ngữ cảnh tài chính tạm
+
+Thêm bảng `conversations`, `conversation_messages` và migration `0010_conversations`; web tạo, mở lại và chuyển giữa các phiên chat trong cùng demo session. Bỏ các chip câu hỏi cố định ở màn hình chào; người dùng nhập tự do và nhận bước gợi ý theo ngữ cảnh. Số tiền người dùng nói “tôi có” là số dư tạm trong chat, không đổi hồ sơ và không dùng làm giá món mua. Tư vấn mua ngay/chờ một tháng dùng `finance.simulate_purchase`; trả góp chỉ gợi ý kỳ hạn khi thiếu phí thực tế và tính bằng finance engine khi đã có đủ kỳ hạn, phí, ngày đến hạn đầu tiên. Bỏ nhánh `/agent/turns` tự giả định trả góp 0 phí. Các lượt chat không ghi scenario/draft khi tư vấn.
+
+- `tests/test_conversations.py` kiểm tra lưu/mở lại, thứ tự transcript, cô lập phiên, trả góp có điều khoản và không ghi tài chính. `uv run --frozen --extra dev python -m pytest -q` → 389 passed, 15 skipped trước khi thêm nhánh trả góp; sau đó `pytest -q tests/test_conversations.py` → 2 passed và `ruff check .` → pass. Sau bỏ chip, `npm run test -- --run --reporter=dot` → 74 passed; `npm run build` → pass (cảnh báo kích thước bundle có sẵn). API đã restart và OpenAPI có các route mới; Vite trả HTTP 200 ở cổng 5173.
+- Giới hạn: lời tư vấn ngắn cho các ngữ cảnh mới vẫn dùng mẫu câu backend; khi thiếu ngữ cảnh tài chính, các intent cũ tiếp tục qua `/agent/turns`. Voice provider trực tiếp vẫn đi qua gateway cũ.
+
 ## 2026-12-01 — Compact mobile chat layout
 
 Updated `services/web/src/styles/app.css` for the 390 px phone frame and narrow real-phone viewports: app body text is compact, chat bubbles use a fixed 14 px type size with smaller padding/gaps, and workspace cards/header use less vertical space. Interactive controls retain their 44 px minimum tap targets.

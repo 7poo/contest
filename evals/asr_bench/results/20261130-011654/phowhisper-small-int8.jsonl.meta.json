@@ -1,0 +1,12 @@
+{
+  "engine": "phowhisper-small-int8",
+  "kind": "faster-whisper",
+  "source": "mad1999/pho-whisper-small-ct2",
+  "note": "PhoWhisper-small, third-party CT2 conversion, int8",
+  "license": "BSD-3 (PhoWhisper)",
+  "load_s": 2.0576774999999543,
+  "peak_rss_mb": 699.203125,
+  "base_rss_mb": 41.01953125,
+  "disk_mb": 464.3,
+  "threads": 4
+}

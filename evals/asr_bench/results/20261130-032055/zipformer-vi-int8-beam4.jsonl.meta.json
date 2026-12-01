@@ -1,0 +1,12 @@
+{
+  "engine": "zipformer-vi-int8-beam4",
+  "kind": "sherpa-transducer",
+  "source": "sherpa-onnx-zipformer-vi-int8-2025-04-20",
+  "note": "zipformer-vi-int8 with modified_beam_search (4 paths)",
+  "license": "Apache-2.0",
+  "load_s": 2.0474592999999004,
+  "peak_rss_mb": 1009.1953125,
+  "base_rss_mb": 40.9921875,
+  "disk_mb": 73.5,
+  "threads": 4
+}

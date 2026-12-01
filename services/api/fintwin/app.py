@@ -25,6 +25,7 @@ by `scripts/harness/block-protected-writes.sh`; see AGENTS.md).
 
 import hashlib
 import os
+import re
 import time
 import uuid
 from collections import defaultdict, deque
@@ -40,9 +41,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from sqlalchemy import Engine, and_, create_engine, select
 from sqlalchemy.engine import Connection, Row
+from sqlalchemy.sql import func
 
 from .agent.insights import (
-    CompareInputs,
     compare_inputs_text,
     compare_missing_text,
     compare_request_data,
@@ -54,7 +55,7 @@ from .agent.insights import (
     resolve_compare_inputs,
     ui_only_text,
 )
-from .agent.llm_client import client_from_env
+from .agent.llm_client import JsonChatClient, client_from_env
 from .agent.llm_nlu import (
     Interpretation,
     LlmIntentInterpreter,
@@ -80,10 +81,13 @@ from .agent.semantic_planner import (
     plan_semantic_question,
     semantic_planner_configured,
 )
+from .agent.social import is_social_turn, social_fallback, social_reply
 from .agent.text_router import (
     MetricArguments,
     PurchaseArguments,
     TextIntent,
+    _amounts,
+    _fold,
     missing_purchase_fields,
     parse_text_intent,
 )
@@ -102,6 +106,8 @@ from .db_schema import (
     bill_split_drafts,
     canonical_transaction_type_expression,
     cashflow_items,
+    conversation_messages,
+    conversations,
     demo_datasets,
     drafts,
     financial_snapshots,
@@ -413,6 +419,10 @@ class AgentTurnRequest(BaseModel):
         return self
 
 
+class ConversationTurnRequest(AgentTurnRequest):
+    pass
+
+
 class CompareOptionsRequest(BaseModel):
     scenario_ids: list[str] = Field(min_length=2, max_length=5)
     horizon_date: date
@@ -708,11 +718,14 @@ def create_app(
     database_url: str | None = None,
     *,
     intent_interpreter: LlmIntentInterpreter | None = _INTERPRETER_FROM_ENV,
+    conversation_client: JsonChatClient | None = _INTERPRETER_FROM_ENV,
 ) -> FastAPI:
     """Build the API. ``intent_interpreter`` defaults to the FINTWIN_LLM_* settings;
     pass ``None`` to disable the LLM fallback or a fake for tests."""
     if intent_interpreter is _INTERPRETER_FROM_ENV:
         intent_interpreter = _interpreter_from_env()
+    if conversation_client is _INTERPRETER_FROM_ENV:
+        conversation_client = client_from_env()
     engine: Engine = create_engine(_database_url(database_url), future=True)
     metadata.create_all(engine, checkfirst=True)
 
@@ -3656,56 +3669,6 @@ def create_app(
             raise HTTPException(status_code=409, detail="generated UI event is stale")
         return echo + compare_result_text(comparison["options"]), [asdict(event)]
 
-    def _proactive_purchase_advice(
-        amount_vnd: int, session: Row, profile: dict[str, Any], turn_id: int, as_of: date
-    ) -> tuple[str, list[dict[str, Any]]]:
-        """Compare safe defaults so a budget question receives advice, not a form."""
-        inputs = CompareInputs(
-            options=("cash", "installment"),
-            amount_vnd=amount_vnd,
-            purchase_date=as_of,
-            horizon_date=_add_months(as_of, 6),
-            term_months=6,
-            total_fees_vnd=0,
-            first_due_date=_add_months(as_of, 1),
-            defer_date=None,
-            assumed=(),
-        )
-        scenario_ids: list[str] = []
-        for option in inputs.options:
-            scenario, invalid_reason = _simulate_for_turn(compare_request_data(inputs, option), session)
-            if scenario is None:
-                return f"Mình chưa thể đưa ra phương án an toàn: {invalid_reason}. Chưa tạo bản nháp nào.", []
-            if scenario["snapshot_id"] != profile["snapshot_id"]:
-                raise HTTPException(status_code=409, detail="snapshot changed before purchase advice")
-            scenario_ids.append(scenario["scenario_id"])
-        comparison = compare_options(
-            CompareOptionsRequest(scenario_ids=scenario_ids, horizon_date=inputs.horizon_date), session
-        )
-        event = UiEvent(
-            schema_version=1,
-            session_id=session.id,
-            turn_id=turn_id,
-            tool_call_id=str(uuid4()),
-            snapshot_id=profile["snapshot_id"],
-            type="ui.comparison",
-            payload=comparison,
-        )
-        if not accept_event(
-            event, session_id=session.id, active_turn=turn_id, snapshot_id=profile["snapshot_id"]
-        ):
-            raise HTTPException(status_code=409, detail="generated UI event is stale")
-        intro = (
-            f"Với ngân sách {amount_vnd:,} VND, mình đã tự so sánh hai phương án theo hồ sơ hiện tại. "
-            f"Giả định minh bạch: mua hôm nay ({as_of.isoformat()}), trả góp 6 tháng, phí 0 VND, "
-            f"kỳ đầu {_add_months(as_of, 1).isoformat()}, và xem dòng tiền đến {_add_months(as_of, 6).isoformat()}. "
-        )
-        outro = (
-            "Bạn có thể đổi giả định bằng câu tự nhiên, ví dụ: “so sánh trả góp 12 tháng, phí 300 nghìn”; "
-            "mình chưa tạo bản nháp hay lưu kế hoạch nào."
-        )
-        return intro + compare_result_text(comparison["options"]) + " " + outro, [asdict(event)]
-
     @app.post("/agent/turns")
     def agent_text_turn(
         body: AgentTurnRequest, session: Annotated[Row, Depends(current_session)]
@@ -3732,6 +3695,21 @@ def create_app(
             )
 
         turn_id = _next_turn_id(session.id)
+        folded_text = _fold(body.input_text)
+        stated_amounts = [value for value, _ in _amounts(body.input_text) if value is not None]
+        if len(stated_amounts) == 1 and any(
+            cue in folded_text for cue in ("toi co", "minh co", "hien co")
+        ):
+            return {
+                "schema_version": 1, "session_id": session.id, "turn_id": turn_id,
+                "snapshot_id": profile["snapshot_id"],
+                "assistant_text": (
+                    f"Mình hiểu {stated_amounts[0]:,} VND là tiền bạn đang có, chưa phải giá món mua. "
+                    "Mình có thể giúp xem mức chi an toàn hoặc cân nhắc mua điện thoại. "
+                    "Hãy dùng phiên chat để mình ghi nhớ số tiền này và tư vấn tiếp."
+                ),
+                "events": [], "workflow_id": None, "workflow_revision": None, "workflow": None,
+            }
         as_of = date.fromisoformat(profile["as_of"])
         prefix, separator, question = body.input_text.partition(":")
         semantic_request = bool(separator) and prefix.strip().casefold() == "tra cứu"
@@ -3765,39 +3743,6 @@ def create_app(
                 )
             if interpretation is not None and interpretation.intent is not None:
                 intent = merge_with_rules(intent, interpretation.intent, body.input_text)
-        # A stated budget with no payment method is an advice request. Give a
-        # profile-backed comparison with explicit assumptions instead of
-        # making the person fill a purchase form. Explicit purchase terms and
-        # draft requests continue through the validation path below.
-        if (
-            intent.kind == "purchase"
-            and intent.purchase is not None
-            and intent.purchase.amount_vnd is not None
-            and intent.purchase.payment_type is None
-            and not intent.create_draft
-        ):
-            assistant_text, advice_events = _proactive_purchase_advice(
-                intent.purchase.amount_vnd, session, profile, turn_id, as_of
-            )
-            with db() as connection:
-                latest_profile = _load_profile(connection, session.id)
-            if latest_profile["snapshot_id"] != profile["snapshot_id"]:
-                raise HTTPException(
-                    status_code=409,
-                    detail="snapshot changed while processing the turn; retry with current profile",
-                )
-            return {
-                "schema_version": 1,
-                "session_id": session.id,
-                "turn_id": turn_id,
-                "snapshot_id": profile["snapshot_id"],
-                "assistant_text": assistant_text,
-                "events": advice_events,
-                "workflow_id": None,
-                "workflow_revision": None,
-                "workflow": None,
-            }
-
         events: list[dict[str, Any]] = []
         assistant_text: str
 
@@ -4015,6 +3960,249 @@ def create_app(
             "workflow_revision": None,
             "workflow": None,
         }
+
+    def _owned_conversation(connection: Connection, session_id: str, conversation_id: str) -> Row:
+        row = connection.execute(
+            select(conversations).where(
+                conversations.c.id == conversation_id, conversations.c.session_id == session_id
+            )
+        ).first()
+        if row is None:
+            raise HTTPException(status_code=404, detail="conversation not found")
+        return row
+
+    @app.post("/conversations")
+    def create_conversation(session: Annotated[Row, Depends(current_session)]):
+        conversation_id = str(uuid4())
+        with engine.begin() as connection:
+            connection.execute(conversations.insert().values(
+                id=conversation_id, session_id=session.id, state_json={}
+            ))
+        return {"id": conversation_id, "messages": []}
+
+    @app.get("/conversations")
+    def list_conversations(session: Annotated[Row, Depends(current_session)]):
+        with db() as connection:
+            rows = connection.execute(
+                select(conversations.c.id, conversations.c.created_at, conversations.c.state_json)
+                .where(conversations.c.session_id == session.id)
+                .order_by(conversations.c.created_at.desc())
+                .limit(30)
+            ).all()
+        return {"conversations": [
+            {"id": row.id, "created_at": row.created_at,
+             "title": row.state_json.get("title", "Cuộc trò chuyện mới")}
+            for row in rows
+        ]}
+
+    @app.get("/conversations/{conversation_id}")
+    def get_conversation(conversation_id: str, session: Annotated[Row, Depends(current_session)]):
+        with db() as connection:
+            _owned_conversation(connection, session.id, conversation_id)
+            rows = connection.execute(
+                select(conversation_messages.c.id, conversation_messages.c.role, conversation_messages.c.text)
+                .where(conversation_messages.c.session_id == session.id,
+                       conversation_messages.c.conversation_id == conversation_id)
+                .order_by(conversation_messages.c.sequence)
+                .limit(200)
+            ).all()
+        return {"id": conversation_id, "messages": [dict(row._mapping) for row in rows]}
+
+    @app.post("/conversations/{conversation_id}/turns")
+    def conversation_turn(
+        conversation_id: str, body: ConversationTurnRequest,
+        session: Annotated[Row, Depends(current_session)],
+    ):
+        with db() as connection:
+            conversation = _owned_conversation(connection, session.id, conversation_id)
+            profile = _load_profile(connection, session.id)
+            count = connection.execute(
+                select(func.count()).select_from(conversation_messages).where(
+                    conversation_messages.c.conversation_id == conversation_id,
+                    conversation_messages.c.session_id == session.id,
+                )
+            ).scalar_one()
+        if count >= 198:
+            raise HTTPException(status_code=429, detail="conversation is full; start a new one")
+        if body.snapshot_id != profile["snapshot_id"]:
+            raise HTTPException(status_code=409, detail="snapshot_id is stale")
+        state = dict(conversation.state_json)
+        if count == 0:
+            state["title"] = body.input_text[:48]
+        folded = _fold(body.input_text)
+        amounts = [value for value, _ in _amounts(body.input_text) if value is not None]
+        amount = amounts[0] if len(amounts) == 1 else None
+        as_of = date.fromisoformat(profile["as_of"])
+        snapshot = _finance_snapshot(profile)
+        if state.get("balance_vnd") is not None:
+            snapshot = replace(snapshot, balance_vnd=state["balance_vnd"])
+        answer: str | None = None
+        says_balance = any(cue in folded for cue in ("toi co", "minh co", "hien co", "so du cua toi"))
+        says_purchase = "mua" in folded and any(
+            cue in folded for cue in ("dien thoai", "iphone", "laptop", "may tinh")
+        )
+        says_price = any(cue in folded for cue in ("gia", "tri gia", "may khoang"))
+        if amount is not None and says_balance and not says_price:
+            state["balance_vnd"] = amount
+            snapshot = replace(snapshot, balance_vnd=amount)
+            if says_purchase:
+                state["topic"] = "purchase"
+                available = safe_to_spend(snapshot, _add_months(as_of, 1))["available_vnd"]
+                answer = (
+                    f"Mình hiểu {amount:,} VND là tiền bạn đang có, chưa phải giá điện thoại. "
+                    f"Hồ sơ demo ghi {profile['balance_vnd']:,} VND; mình chỉ dùng số mới trong phiên này. "
+                    f"Theo lịch thu chi, mức có thể chi an toàn trong một tháng tới khoảng {available:,} VND. "
+                    "Bạn đang nhắm máy giá bao nhiêu để mình so sánh mua ngay và chờ thêm?"
+                )
+            else:
+                answer = (
+                    f"Mình ghi nhận bạn hiện có {amount:,} VND để tư vấn trong cuộc trò chuyện này. "
+                    f"Hồ sơ demo đang ghi {profile['balance_vnd']:,} VND; mình chưa thay đổi hồ sơ. "
+                    "Mình có thể giúp xem mức chi an toàn, lên kế hoạch tiết kiệm hoặc cân nhắc một khoản mua. "
+                    "Bạn muốn bắt đầu từ đâu?"
+                )
+        elif says_purchase and amount is None:
+            state["topic"] = "purchase"
+            available = safe_to_spend(snapshot, _add_months(as_of, 1))["available_vnd"]
+            answer = (
+                f"Mình sẽ xét khoản mua theo số dư {snapshot.balance_vnd:,} VND, lịch thu chi và sàn dự phòng. "
+                f"Trong một tháng tới, phần có thể chi an toàn theo lịch hiện tại là {available:,} VND. "
+                "Bạn đang nhắm chiếc máy giá khoảng bao nhiêu?"
+            )
+        elif amount is not None and (state.get("topic") == "purchase" or says_purchase) and not any(
+            cue in folded for cue in ("phi", "lai", "thang", "ky")
+        ):
+            state["topic"] = "purchase"
+            state["price_vnd"] = amount
+            horizon = _add_months(as_of, 3)
+            now = simulate_purchase(snapshot, amount_vnd=amount, payment_type="cash",
+                                    purchase_date=as_of, horizon_date=horizon)
+            later_day = _add_months(as_of, 1)
+            later = simulate_purchase(snapshot, amount_vnd=amount, payment_type="defer",
+                                      purchase_date=later_day, horizon_date=horizon)
+            state["last_advice"] = {"now_shortfall_vnd": now["reserve_shortfall_vnd"],
+                                    "later_shortfall_vnd": later["reserve_shortfall_vnd"],
+                                    "later_date": later_day.isoformat()}
+            if now["reserve_shortfall_vnd"] == 0:
+                recommendation = "Mua ngay có vẻ phù hợp với sàn dự phòng theo dữ liệu hiện có. "
+            elif later["reserve_shortfall_vnd"] == 0:
+                recommendation = "Mình nghiêng về chờ một tháng để không chạm sàn dự phòng. "
+            elif later["reserve_shortfall_vnd"] < now["reserve_shortfall_vnd"]:
+                recommendation = "Chờ một tháng giảm rủi ro, nhưng vẫn chưa giữ được sàn; nên cân nhắc máy rẻ hơn. "
+            else:
+                recommendation = "Cả hai thời điểm đều căng so với sàn dự phòng; nên hạ ngân sách trước. "
+            answer = (
+                f"Với giá {amount:,} VND và số dư đang xét {snapshot.balance_vnd:,} VND: "
+                f"mua ngay khiến số dư thấp hơn sàn dự phòng tối đa {now['reserve_shortfall_vnd']:,} VND; "
+                f"chờ đến {later_day.isoformat()} thì mức thiếu tối đa là {later['reserve_shortfall_vnd']:,} VND "
+                "trong cùng kỳ ba tháng. Đây là kịch bản theo lịch thu chi của hồ sơ demo và số dư bạn vừa khai báo. "
+                f"{recommendation}"
+                "Bạn muốn xem cách trả góp hoặc đổi giá máy không?"
+            )
+        elif "tra gop" in folded and state.get("topic") == "purchase" and state.get("price_vnd"):
+            term_match = re.search(r"\b(\d{1,2})\s*thang\b", folded)
+            due_match = re.search(r"\b20\d{2}-\d{2}-\d{2}\b", body.input_text)
+            fee_match = re.search(r"\b(?:phi|lai)\b", folded)
+            fee_amounts = [value for value, offset in _amounts(body.input_text)
+                           if value is not None and fee_match is not None and offset >= fee_match.start()]
+            term = int(term_match.group(1)) if term_match else None
+            try:
+                first_due = date.fromisoformat(due_match.group()) if due_match else None
+            except ValueError:
+                first_due = None
+            if term is not None and len(fee_amounts) == 1 and first_due is not None:
+                try:
+                    result = simulate_purchase(
+                        snapshot, amount_vnd=state["price_vnd"], payment_type="installment",
+                        purchase_date=as_of, horizon_date=_add_months(first_due, term - 1),
+                        term_months=term, total_fees_vnd=fee_amounts[0], first_due_date=first_due,
+                    )
+                except ValueError:
+                    answer = "Điều khoản trả góp chưa hợp lệ. Hãy kiểm tra kỳ hạn, tổng phí và ngày đến hạn đầu tiên."
+                else:
+                    average = (state["price_vnd"] + fee_amounts[0]) // term
+                    answer = (
+                        f"Theo điều khoản bạn nêu: giá {state['price_vnd']:,} VND, tổng phí {fee_amounts[0]:,} VND, "
+                        f"{term} tháng, kỳ đầu {first_due.isoformat()}. "
+                        f"Mỗi kỳ khoảng {average:,} VND (có thể lệch vài đồng do làm tròn); "
+                        f"mức thiếu so với sàn dự phòng tối đa {result['reserve_shortfall_vnd']:,} VND. "
+                        "Đây là mô phỏng theo số dư tạm và lịch thu chi hiện có, chưa lưu kế hoạch."
+                    )
+            else:
+                answer = (
+                    f"Với máy giá {state['price_vnd']:,} VND, bạn có thể cân nhắc kỳ hạn 3, 6 hoặc 12 tháng. "
+                    "Đây chỉ là các kỳ hạn tham khảo, chưa phải số tiền phải trả. "
+                    "Bạn có điều khoản thực tế về kỳ hạn, tổng phí/lãi và ngày thanh toán đầu tiên không?"
+                )
+        elif any(cue in folded for cue in ("vi sao", "tinh the nao", "tai sao")) and state.get("last_advice"):
+            last = state["last_advice"]
+            answer = (
+                "Mình lấy lịch thu chi hiện có trong hồ sơ, thay số dư đầu kỳ bằng số bạn vừa khai báo, "
+                "rồi đặt khoản mua vào ngày hôm nay và ngày chờ mua trên cùng khoảng ba tháng. "
+                f"Mức thiếu so với sàn lần lượt là {last['now_shortfall_vnd']:,} và "
+                f"{last['later_shortfall_vnd']:,} VND. Chưa tính trả góp vì chưa có phí thực tế."
+            )
+        elif state.get("balance_vnd") is not None and any(cue in folded for cue in (
+            "chi an toan", "tieu an toan", "con bao nhieu", "tinh hinh tai chinh",
+            "tong quan tai chinh", "tiet kiem",
+        )):
+            result = safe_to_spend(snapshot, _add_months(as_of, 1))
+            answer = (
+                f"Với số tiền bạn khai báo {snapshot.balance_vnd:,} VND, lịch thu chi và "
+                f"sàn dự phòng {snapshot.reserve_vnd:,} VND trong hồ sơ demo, "
+                f"mức có thể chi an toàn trong một tháng tới là {result['available_vnd']:,} VND. "
+                "Mình chỉ thay số dư đầu kỳ để tính thử trong phiên này; hồ sơ gốc chưa đổi. "
+                "Bạn muốn xem một khoản mua cụ thể hay mục tiêu tiết kiệm?"
+            )
+        elif is_social_turn(body.input_text) and parse_text_intent(
+            body.input_text, as_of=as_of
+        ).kind == "unknown" and parse_insight_intent(body.input_text, as_of=as_of) is None:
+            with db() as connection:
+                recent = connection.execute(
+                    select(conversation_messages.c.role, conversation_messages.c.text)
+                    .where(conversation_messages.c.session_id == session.id,
+                           conversation_messages.c.conversation_id == conversation_id)
+                    .order_by(conversation_messages.c.sequence.desc())
+                    .limit(6)
+                ).all()
+            history = [dict(row._mapping) for row in reversed(recent)]
+            model_reply = None
+            if conversation_client is not None and llm_call_limiter.allow("global"):
+                model_reply = social_reply(conversation_client, body.input_text, history)
+            answer = model_reply or social_fallback(body.input_text)
+        if answer is None:
+            if state.get("balance_vnd") is not None and any(cue in folded for cue in (
+                "mua", "chi", "tien", "tai chinh", "tra gop", "ke hoach",
+            )):
+                answer = (
+                    f"Mình đang dùng số dư bạn khai báo {snapshot.balance_vnd:,} VND trong phiên này. "
+                    "Bạn có thể nêu món muốn mua hoặc mục tiêu để mình tính theo lịch thu chi. "
+                    "Nếu nói về trả góp, mình cần điều khoản thực tế trước khi tính số tiền mỗi kỳ."
+                )
+            else:
+                result = agent_text_turn(body, session)
+        if answer is not None:
+            if not agent_turn_limiter.allow(session.id):
+                raise HTTPException(status_code=429, detail="too many agent turns; slow down")
+            result = {
+                "schema_version": 1, "session_id": session.id, "turn_id": _next_turn_id(session.id),
+                "snapshot_id": profile["snapshot_id"], "assistant_text": answer, "events": [],
+                "workflow_id": None, "workflow_revision": None, "workflow": None,
+            }
+        with engine.begin() as connection:
+            current = _owned_conversation(connection, session.id, conversation_id)
+            connection.execute(conversations.update().where(
+                conversations.c.id == current.id, conversations.c.session_id == session.id
+            ).values(state_json=state))
+            connection.execute(conversation_messages.insert(), [
+                {"id": str(uuid4()), "session_id": session.id, "conversation_id": conversation_id,
+                 "role": role, "text": value, "sequence": sequence}
+                for role, value, sequence in (
+                    ("user", body.input_text, count),
+                    ("assistant", result["assistant_text"], count + 1),
+                )
+            ])
+        return result
 
     return app
 

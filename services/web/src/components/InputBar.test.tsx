@@ -22,6 +22,7 @@ function makeVoice(): MicDemoController {
 
 function renderComposer() {
   const onSubmitText = vi.fn();
+  const onToggleUtility = vi.fn();
   render(
     <InputBar
       voice={makeVoice()}
@@ -31,25 +32,25 @@ function renderComposer() {
       onStartVoice={vi.fn().mockResolvedValue(false)}
       onStopVoice={vi.fn()}
       voiceFallbackNotice={null}
+      utilityOpen={false}
+      onToggleUtility={onToggleUtility}
     />,
   );
-  return { onSubmitText };
+  return { onSubmitText, onToggleUtility };
 }
 
-it("keeps recording and output semantics clear and offers deterministic insert prompts", async () => {
+it("keeps voice separate and opens the utility from its grid button", async () => {
   const user = userEvent.setup();
-  renderComposer();
+  const { onToggleUtility } = renderComposer();
 
   expect(screen.getByRole("button", { name: "Bắt đầu nói" }).getAttribute("title")).toBe("Bắt đầu nói");
   expect(screen.queryByRole("button", { name: /tắt tiếng|bật tiếng/i })).toBeNull();
 
-  await user.click(screen.getByRole("button", { name: "Mở menu chèn" }));
-  expect(screen.getByRole("menu", { name: "Nội dung có thể chèn" })).toBeTruthy();
-  await user.click(screen.getByRole("menuitem", { name: /Gợi ý mức chi an toàn/ }));
-
-  expect((screen.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" }) as HTMLTextAreaElement).value).toBe(
-    "Mức chi an toàn tháng này là bao nhiêu?",
-  );
+  const utility = screen.getByRole("button", { name: "Mở tiện ích" });
+  expect(utility.getAttribute("aria-expanded")).toBe("false");
+  await user.click(utility);
+  expect(onToggleUtility).toHaveBeenCalledOnce();
+  expect(screen.getByRole("button", { name: "Bắt đầu nói" })).toBeTruthy();
 });
 
 it("uses a growing textarea and submits Enter while keeping Shift+Enter for a new line", async () => {

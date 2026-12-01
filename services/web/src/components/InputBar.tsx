@@ -12,6 +12,8 @@ interface InputBarProps {
   onStopVoice: () => Promise<void>;
   /** Honest "voice fell back to text" status line; null when there is nothing to report. */
   voiceFallbackNotice: string | null;
+  utilityOpen: boolean;
+  onToggleUtility: () => void;
 }
 
 const STATE_LABEL: Record<string, string> = {
@@ -25,8 +27,8 @@ const STATE_LABEL: Record<string, string> = {
  * Text/mic composer. When realtime voice is unavailable, a typed question
  * still uses the regular text gateway and the status line says so. The composer uses a native
  * textarea so mobile browsers open their own keyboard and the field grows
- * upward for longer questions. The insert menu only adds deterministic demo
- * prompts; it does not imply CSV/file ingestion. Mic, insert and send
+ * upward for longer questions. The utility launcher is separate from voice.
+ * Mic, utility and send
  * controls meet the >=44x44px tap target floor (F02.4).
  */
 export default function InputBar({
@@ -37,13 +39,13 @@ export default function InputBar({
   onStartVoice,
   onStopVoice,
   voiceFallbackNotice,
+  utilityOpen,
+  onToggleUtility,
 }: InputBarProps) {
   const [text, setText] = useState("");
   const [focused, setFocused] = useState(false);
-  const [insertOpen, setInsertOpen] = useState(false);
   const inputId = useId();
   const statusId = useId();
-  const insertMenuId = useId();
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
@@ -70,12 +72,6 @@ export default function InputBar({
     void onStartVoice(typed).then((consumedTypedText) => {
       if (consumedTypedText) setText((current) => (current === typed ? "" : current));
     });
-  }
-
-  function insertPrompt(prompt: string) {
-    setText(prompt);
-    setInsertOpen(false);
-    window.setTimeout(() => textareaRef.current?.focus(), 0);
   }
 
   function requestNativeKeyboard() {
@@ -105,13 +101,14 @@ export default function InputBar({
       <div className="input-bar-row">
         <button
           type="button"
-          className="icon-button insert-button"
-          aria-label="Mở menu chèn"
-          aria-expanded={insertOpen}
-          aria-controls={insertMenuId}
-          onClick={() => setInsertOpen((open) => !open)}
+          id="utility-toggle"
+          className="icon-button utility-button"
+          aria-label="Mở tiện ích"
+          aria-expanded={utilityOpen}
+          aria-controls="chat-utility-sheet"
+          onClick={onToggleUtility}
         >
-          <PlusIcon />
+          <GridIcon />
         </button>
         <div className="composer-field">
           <SparkleIcon />
@@ -169,18 +166,7 @@ export default function InputBar({
           <MicIcon />
         </button>
       </div>
-      {insertOpen && (
-        <div id={insertMenuId} className="insert-menu" role="menu" aria-label="Nội dung có thể chèn">
-          <p>Chèn nhanh vào câu hỏi</p>
-          <button type="button" role="menuitem" onClick={() => insertPrompt("Mức chi an toàn tháng này là bao nhiêu?")}>
-            <span aria-hidden="true">📅</span> Gợi ý mức chi an toàn
-          </button>
-          <button type="button" role="menuitem" onClick={() => insertPrompt("Mô phỏng một khoản chi lớn giúp mình.")}>
-            <span aria-hidden="true">🧮</span> Mô phỏng một khoản chi
-          </button>
-        </div>
-      )}
-      <p id={statusId} className="voice-status" role="status">
+      <p id={statusId} className={"voice-status" + (voice.voiceState === "idle" && !voiceFallbackNotice && voice.permission !== "denied" && voice.permission !== "unavailable" ? " voice-status--quiet" : "")} role="status">
         {STATE_LABEL[voice.voiceState]}
         {voice.permission === "denied" && !voiceFallbackNotice && " · Trình duyệt từ chối quyền dùng mic — hãy nhập câu hỏi bằng văn bản."}
         {voice.permission === "unavailable" && !voiceFallbackNotice && " · Thiết bị này không hỗ trợ mic — hãy nhập câu hỏi bằng văn bản."}
@@ -190,10 +176,13 @@ export default function InputBar({
   );
 }
 
-function PlusIcon() {
+function GridIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d="M12 5v14M5 12h14" />
+      <rect x="3" y="3" width="7" height="7" rx="1.6" />
+      <rect x="14" y="3" width="7" height="7" rx="1.6" />
+      <rect x="3" y="14" width="7" height="7" rx="1.6" />
+      <rect x="14" y="14" width="7" height="7" rx="1.6" />
     </svg>
   );
 }

@@ -8,6 +8,7 @@ import type { Session } from "../../api";
 import MonthlyMetricPanel from "./MonthlyMetricPanel";
 
 interface WorkspaceAreaProps {
+  mode: "results" | "tools";
   /** Events already accepted by the session/turn/snapshot reducer. */
   events: UiEventEnvelope[];
   sessionId: string | null;
@@ -20,14 +21,14 @@ interface WorkspaceAreaProps {
 }
 
 /** Closed registry rendering for current-turn server events and plan drafts. */
-export default function WorkspaceArea({ events, sessionId, session, profile, token, plans, refetch, onPlanCommitted }: WorkspaceAreaProps) {
+export default function WorkspaceArea({ mode, events, sessionId, session, profile, token, plans, refetch, onPlanCommitted }: WorkspaceAreaProps) {
   const draftEvent = events.find((event) => event.type === "ui.draft");
   const agentDraft = draftEvent && isPlanDraftPayload(draftEvent.payload) ? draftEvent.payload : null;
   const renderableEvents = events.filter((event) => event.type !== "ui.draft");
 
   return (
-    <section className="workspace" aria-label="Không gian làm việc">
-      {renderableEvents.map((event, index) => {
+    <section className="workspace" aria-label={mode === "results" ? "Kết quả tài chính" : "Công cụ tài chính"}>
+      {mode === "results" && renderableEvents.map((event, index) => {
         const rendered = renderUiComponentEvent({
           type: event.type,
           payload: event.payload,
@@ -35,7 +36,7 @@ export default function WorkspaceArea({ events, sessionId, session, profile, tok
         });
         return rendered.accepted ? rendered.rendered : null;
       })}
-      <PlanDraftFlow
+      {mode === "tools" && <><PlanDraftFlow
         token={token}
         sessionId={sessionId}
         profile={profile}
@@ -47,7 +48,7 @@ export default function WorkspaceArea({ events, sessionId, session, profile, tok
       />
       <BillSplitFlow token={token} session={session} profile={profile} refetch={refetch} />
       <ReconciliationFlow token={token} session={session} profile={profile} refetch={refetch} />
-      <MonthlyMetricPanel token={token} session={session} profile={profile} refetch={refetch} />
+      <MonthlyMetricPanel token={token} session={session} profile={profile} refetch={refetch} /></>}
     </section>
   );
 }

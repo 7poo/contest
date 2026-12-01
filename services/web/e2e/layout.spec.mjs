@@ -52,6 +52,8 @@ try {
     ]);
 
     if (await greeting.isVisible().catch(() => false)) {
+      await page.getByRole("button", { name: "Mở tiện ích" }).click();
+      await page.getByRole("dialog", { name: "Tiện ích" }).waitFor();
       const reconciliationSummary = page.locator(".reconciliation-flow summary");
       await reconciliationSummary.waitFor({ timeout: 8000 });
       const summaryBox = await reconciliationSummary.boundingBox();
@@ -73,19 +75,43 @@ try {
         workspaceTargets.every((target) => target.width >= 44 && target.height >= 44),
         "classic workspace target below 44px at " + width + "px: " + JSON.stringify(workspaceTargets.filter((target) => target.width < 44 || target.height < 44)),
       );
+      await page.locator(".utility-close").click();
 
-      const chipCount = await page.getByRole("group", { name: "Gợi ý câu hỏi" }).getByRole("button").count();
-      assert.ok(chipCount > 0, "missing suggestion chips");
-
-      await page.getByRole("group", { name: "Gợi ý câu hỏi" }).getByRole("button").first().focus();
-      await page.keyboard.press("Enter");
+      await page.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" }).fill("Mức chi an toàn trong 30 ngày tới?");
+      await page.getByRole("button", { name: "Gửi" }).click();
       await page.getByText("đ", { exact: false }).first().waitFor({ timeout: 8000 });
+      await page.locator(".transcript .chat-row--assistant").first().waitFor({ timeout: 15000 });
+
+      const scrollLayout = await page.evaluate(() => {
+        const content = document.querySelector(".app-content");
+        const transcript = document.querySelector(".transcript");
+        const assistantRow = transcript?.querySelector(".chat-row--assistant");
+        if (!content || !transcript || !assistantRow) return null;
+        for (let i = 0; i < 12; i += 1) transcript.appendChild(assistantRow.cloneNode(true));
+        transcript.lastElementChild?.scrollIntoView({ block: "end" });
+        const screen = document.querySelector(".phone-frame-screen")?.getBoundingClientRect();
+        const header = document.querySelector(".header")?.getBoundingClientRect();
+        const composer = document.querySelector(".input-bar")?.getBoundingClientRect();
+        const last = transcript.lastElementChild?.getBoundingClientRect();
+        return {
+          scrollTop: content.scrollTop,
+          headerTop: header?.top,
+          screenTop: screen?.top,
+          lastBottom: last?.bottom,
+          composerTop: composer?.top,
+          scrollbarGutter: content.offsetWidth - content.clientWidth,
+        };
+      });
+      assert.ok(scrollLayout && scrollLayout.scrollTop > 0, "long chat did not scroll inside transcript area");
+      assert.ok(scrollLayout.headerTop >= scrollLayout.screenTop + (width >= 900 ? 48 : 0), "header overlaps the phone status area");
+      assert.ok(scrollLayout.lastBottom <= scrollLayout.composerTop, "latest message is hidden behind composer");
+      assert.equal(scrollLayout.scrollbarGutter, 0, "chat scrollbar consumes visible width");
 
       const overflowAfterAnswer = await page.evaluate(() => document.documentElement.scrollWidth);
       assert.ok(overflowAfterAnswer <= width, "horizontal overflow after answering at " + width + "px");
 
       const targets = await page.evaluate(() =>
-        Array.from(document.querySelectorAll("button")).map((button) => {
+        Array.from(document.querySelectorAll("button")).filter((button) => button.getClientRects().length > 0).map((button) => {
           const rect = button.getBoundingClientRect();
           return { width: rect.width, height: rect.height };
         }),
@@ -95,6 +121,11 @@ try {
         targets.every((button) => button.width >= 44 && button.height >= 44),
         "touch target below 44px at " + width + "px",
       );
+      await page.getByRole("button", { name: "Mở tiện ích" }).click();
+      await page.locator(".utility-history button").first().waitFor({ timeout: 8000 });
+      assert.equal(await page.locator(".utility-sheet .voice-button").count(), 0, "voice must stay outside the utility");
+      await page.getByRole("dialog", { name: "Tiện ích" }).getByRole("button", { name: "+ Phiên mới" }).click();
+      await greeting.waitFor({ timeout: 8000 });
       console.log(width + "px: no overflow; greeting->answer flow OK; " + targets.length + " target(s) >= 44px");
     } else {
       console.log(width + "px: backend unreachable from this run, checked splash layout only");
