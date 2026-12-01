@@ -140,6 +140,39 @@ const PLANNING_COMPARISON_PAYLOAD = {
   ],
 };
 
+const VERIFIED_PLANNING_COMPARISON = {
+  ...PLANNING_COMPARISON_PAYLOAD,
+  allocation_deltas: [{
+    goal_id: "goal-1", name: "Quỹ dự phòng", baseline_option_vnd: 10_000_000,
+    changed_priority_option_vnd: 7_000_000, delta_vnd: -3_000_000,
+  }],
+  options: PLANNING_COMPARISON_PAYLOAD.options.map((option, index) => {
+    const baseline = { minimum_balance_vnd: 18_000_000, minimum_balance_date: "2026-12-01", reserve_shortfall_vnd: 0 };
+    const allocated = option.result.allocation["goal-1"];
+    return {
+      ...option,
+      planning_output: {
+        allocation_timing: "goal_deadline_lump_sum",
+        goals: [{
+          goal_id: "goal-1", name: "Quỹ dự phòng", deadline: "2027-09-01",
+          target_vnd: 20_000_000, already_funded_vnd: 5_000_000,
+          new_allocation_vnd: allocated, funded_at_deadline_vnd: 5_000_000 + allocated,
+          remaining_gap_vnd: 15_000_000 - allocated,
+        }],
+        planned: {
+          before_allocation: baseline,
+          after_allocation: { ...baseline, minimum_balance_vnd: 16_000_000, minimum_balance_date: "2027-09-01" },
+        },
+        stress: {
+          forecast_month_start: "2026-12-01", before_allocation: baseline,
+          after_allocation: index === 0 ? baseline : { ...baseline, minimum_balance_vnd: 14_000_000, reserve_shortfall_vnd: 1_000_000 },
+        },
+        draft_eligible: index === 0,
+      },
+    };
+  }),
+};
+
 describe("F04.4 ui.comparison table", () => {
   it("renders total fees, minimum balance and the reserve-violation warning for a cash vs installment comparison", () => {
     render(<ComparisonTable payload={PURCHASE_COMPARISON_PAYLOAD} />);
@@ -173,6 +206,26 @@ describe("F04.4 ui.comparison table", () => {
     expect(provenance.textContent).toContain("2026-08, 2026-09, 2026-10");
     expect(provenance.textContent).toContain("chưa được hiệu chỉnh bằng dữ liệu thực");
     expect(screen.queryByText("internal-scenario-a", { exact: false })).toBeNull();
+  });
+
+  it("renders after-allocation balance, goal outcomes and stress independently", () => {
+    render(<ComparisonTable payload={VERIFIED_PLANNING_COMPARISON} />);
+    expect(screen.getByText("Giữ ưu tiên hiện tại")).toBeTruthy();
+    expect(screen.getByText("Đổi ưu tiên")).toBeTruthy();
+    const changedRow = screen.getAllByRole("row")[2].textContent;
+    expect(changedRow).toContain("16.000.000 đ ngày 2027-09-01");
+    expect(changedRow).toContain("12.000.000 đ / 20.000.000 đ");
+    expect(changedRow).toContain("Lịch dự kiến: đủ dự phòng");
+    expect(changedRow).toContain("Stress: thiếu 1.000.000 đ ngày 2026-12-01");
+    expect(changedRow).toContain("Chưa thể tạo bản nháp");
+    expect(screen.getByText(/Quỹ dự phòng −3\.000\.000 đ/)).toBeTruthy();
+  });
+
+  it("rejects invalid planning comparison fields at the render boundary", () => {
+    render(<ComparisonTable payload={{ ...VERIFIED_PLANNING_COMPARISON, allocation_deltas: [
+      { ...VERIFIED_PLANNING_COMPARISON.allocation_deltas[0], delta_vnd: "3000000" },
+    ] }} />);
+    expect(screen.getByRole("alert")).toBeTruthy();
   });
 
   it("rejects planning comparison provenance outside the typed forecast shape", () => {

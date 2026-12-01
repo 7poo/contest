@@ -120,6 +120,55 @@ def test_planning_comparison_revisions_stale_options_draft_confirm_replay_and_re
     assert event["payload"]["workflow_id"] == comparison["workflow_id"]
     assert event["payload"]["workflow_revision"] == comparison["workflow_revision"]
     assert len(event["payload"]["options"]) == 2
+    assert len(event["payload"]["allocation_deltas"]) == len(profile["goals"])
+    assert "không phải mức góp hàng tháng" in comparison["assistant_text"]
+    assert "stress tháng" in comparison["assistant_text"]
+
+    profile_goals = {goal["id"]: goal for goal in profile["goals"]}
+    for option in event["payload"]["options"]:
+        output = option["planning_output"]
+        assert output["allocation_timing"] == "goal_deadline_lump_sum"
+        assert isinstance(output["draft_eligible"], bool)
+        assert {goal["goal_id"] for goal in output["goals"]} == set(profile_goals)
+        for goal in output["goals"]:
+            profile_goal = profile_goals[goal["goal_id"]]
+            assert goal["funded_at_deadline_vnd"] == (
+                goal["already_funded_vnd"] + goal["new_allocation_vnd"]
+            )
+            assert goal["remaining_gap_vnd"] == (
+                profile_goal["target_vnd"] - goal["funded_at_deadline_vnd"]
+            )
+            assert goal["deadline"] == profile_goal["deadline"]
+        for path in ("planned", "stress"):
+            assert set(output[path]) == {"before_allocation", "after_allocation"} | (
+                {"forecast_month_start"} if path == "stress" else set()
+            )
+            before = output[path]["before_allocation"]
+            after = output[path]["after_allocation"]
+            for summary in (before, after):
+                assert date.fromisoformat(summary["minimum_balance_date"])
+                assert summary["reserve_shortfall_vnd"] == max(
+                    0, profile["reserve_vnd"] - summary["minimum_balance_vnd"]
+                )
+            assert after["minimum_balance_vnd"] <= before["minimum_balance_vnd"]
+        assert option["result"]["forecast_stress_breach"] is (
+            output["stress"]["before_allocation"]["reserve_shortfall_vnd"] > 0
+        )
+        assert output["draft_eligible"] is (
+            option["result"]["feasible"]
+            and output["planned"]["after_allocation"]["reserve_shortfall_vnd"] == 0
+            and output["stress"]["after_allocation"]["reserve_shortfall_vnd"] == 0
+        )
+
+    deltas = {item["goal_id"]: item for item in event["payload"]["allocation_deltas"]}
+    options_by_goal = [
+        {goal["goal_id"]: goal["new_allocation_vnd"] for goal in option["planning_output"]["goals"]}
+        for option in event["payload"]["options"]
+    ]
+    for goal_id, delta in deltas.items():
+        assert delta["baseline_option_vnd"] == options_by_goal[0][goal_id]
+        assert delta["changed_priority_option_vnd"] == options_by_goal[1][goal_id]
+        assert delta["delta_vnd"] == options_by_goal[1][goal_id] - options_by_goal[0][goal_id]
 
     forecast = comparison["workflow"]["forecast"]
     expected_risk_month_start = (
@@ -157,6 +206,18 @@ def test_planning_comparison_revisions_stale_options_draft_confirm_replay_and_re
         comparison["workflow"]["scenario_ids"]
     )
     assert [event["type"] for event in changed_body["events"]] == ["ui.comparison"]
+    changed_comparison = changed_body["events"][0]["payload"]
+    changed_options_by_goal = [
+        {goal["goal_id"]: goal["new_allocation_vnd"] for goal in option["planning_output"]["goals"]}
+        for option in changed_comparison["options"]
+    ]
+    for delta in changed_comparison["allocation_deltas"]:
+        assert delta["delta_vnd"] == (
+            changed_options_by_goal[1][delta["goal_id"]]
+            - changed_options_by_goal[0][delta["goal_id"]]
+        )
+    assert "PA 1 dòng tiền dự kiến" in changed_body["assistant_text"]
+    assert "PA 2 stress tháng" in changed_body["assistant_text"]
 
     stale_draft = api.post(
         "/plans/drafts",

@@ -1,6 +1,10 @@
 # Kế hoạch release — Role AI, voice và tool orchestration
 
-**Trạng thái code hiện tại:** `/agent/turns` là deterministic Vietnamese gateway, có LLM fallback DeepSeek (v0.9) chỉ dùng khi parser không hiểu câu; model trả JSON intent trong schema đóng chứ không tự gọi function tools. Nó xử lý câu hỏi mức chi an toàn, tổng chi một tháng, mô phỏng mua hàng và workflow planning nhiều lượt. Planning có thể hỏi goal/horizon, so hai phương án, đổi ưu tiên, tạo draft; chỉ click UI mới xác nhận. WebRTC nhận transcript theo lượt rồi chuyển vào cùng `/agent/turns`; backend giữ key. Câu trả lời có thể được đọc bằng giọng cục bộ. Transport mô phỏng và Chromium fallback đã được kiểm; provider thật, độ trễ, tiếng Việt và HTTPS trên thiết bị thứ hai còn chờ nghiệm thu. Các bước bên dưới là kế hoạch cho phần provider delegation/eval còn lại. [Cách bật local](../README.md#bật-thử-webrtc-local) · [Hợp đồng WebRTC](api-contract.md#realtime-webrtc)
+Demo đề xuất dùng một cuộc trò chuyện rảnh tay với Bình từ lúc hỏi đến khi tạo nháp, gồm chen lời, hỏi nguồn số liệu và đổi ưu tiên. Biểu đồ hỗ trợ đối chiếu. Lưu chính thức cần xác nhận trên UI. [Lời thoại từng lượt và tiêu chí nghiệm thu](planning-demo-spec.md)
+
+`/agent/turns` xử lý mức chi an toàn, tổng chi một tháng, mô phỏng mua hàng và hoạch định nhiều lượt theo mẫu định sẵn. Với tiền tố `Tra cứu:` và DeepSeek đã bật, model dùng semantic catalog để chọn phép đếm, liệt kê giao dịch, chỉ số hoặc forecast. Backend kiểm tra kế hoạch và tính số. Planning vẫn xác nhận dự thảo bằng click UI. [Hợp đồng tra cứu](api-contract.md#tra-cứu-ledger-qua-semantic-layer)
+
+WebRTC gửi transcript vào cùng `/agent/turns`, giữ key tại backend và có thể đọc kết quả bằng giọng cục bộ. Transport mô phỏng và Chromium fallback đã được kiểm. Nghiệm thu provider voice thật, độ trễ, tiếng Việt và HTTPS trên thiết bị thứ hai còn mở. [Cách bật local](../README.md#bật-thử-webrtc-local) · [Hợp đồng WebRTC](api-contract.md#realtime-webrtc)
 
 **Phụ trách:** AI sở hữu services/api/fintwin/agent/, prompts, provider adapter, tool schema, evals/ và kiểm thử voice. BE sở hữu xác thực, DB, finance engine, Dockerfile.api/Compose; FE sở hữu WebRTC browser, transcript và reducer. Đổi interface phải cập nhật [API contract](api-contract.md) trước khi các role triển khai song song.
 

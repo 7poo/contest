@@ -6,7 +6,7 @@ FinTwin Live hướng tới workspace tài chính đa phương thức. MVP của
 | --- | --- | --- |
 | L1 · **Hoàn tất MVP** | Backend tạo bốn bộ dữ liệu tài chính giả lập, xác định và gắn với phiên | Vision/OCR và import là ngoài phạm vi; không cần thêm ingest để chốt L1 |
 | L2 · **Hoàn tất MVP** | Schema, snapshot, ledger, lưu trạng thái demo theo phiên và migration hiện có | Backup/restore và kiểm đối soát DWH không phải điều kiện hoàn thành demo |
-| L3 | Năm metric typed, thu/chi theo tháng; seed và dữ liệu L6 đã xác nhận có nguồn riêng | Fact tổng hợp và thêm các chiều/metric |
+| L3 | Semantic graph, đếm và liệt kê giao dịch, năm chỉ số ledger, bộ lọc kỳ/loại thu chi/danh mục theo phép truy vấn | Thêm chỉ số khi có câu hỏi demo cần đến |
 | L4 | Trung vị ba tháng và backtest; theo dõi chi tiêu cá nhân và dùng tổng tiền thực ra để stress | Phân loại, phát hiện bất thường và cache |
 | L5 | Bốn hồ sơ người giả lập có dữ liệu riêng; chọn nhân vật khi tạo phiên; planning đọc snapshot, goal, reserve và ưu tiên/receipt | Học thói quen dài hạn và hồ sơ bền vững là ngoài phạm vi |
 | L6 | Mô phỏng, goal planning và chia bill theo món cho nhóm bốn người giả lập; preview/confirm/receipt | Chuyển tiền thật, tài khoản chung và thanh toán liên người không thuộc demo |
@@ -146,16 +146,12 @@ Dimension chính: `dim_date`, `dim_user`, `dim_category`, `dim_account`; thêm `
 
 ### L3 — Financial Semantic Layer
 
-**Mục đích:** Agent hỏi dữ liệu bằng ngôn ngữ tự nhiên nhưng không tự sinh SQL hoặc tự tính metric. Mở rộng `query_metric` hiện có thành interface có cấu trúc.
+L3 trả lời câu hỏi về dữ liệu đã ghi nhận. Semantic graph v2 mô tả đơn vị của dữ liệu, các quan hệ, cách tính chỉ số và ranh giới với hoạch định. Đơn vị của ledger là một dòng dịch chuyển tiền theo phiên và dataset. Một chuyển nội bộ có hai dòng ledger. Backend giới hạn đọc theo phiên. [Hợp đồng truy vấn](api-contract.md#tra-cứu-ledger-qua-semantic-layer)
 
 ```text
-Metric Registry + Dimension Registry
-              ↓
-Validate metric, dimensions, source, period, filters
-              ↓
-Resolve allowed SQL template / joins + inject owner scope
-              ↓
-Execute against analytics views → structured result
+Câu hỏi → DeepSeek + semantic catalog → kế hoạch truy vấn JSON
+Kế hoạch → kiểm tra phép đọc, kỳ, nhóm và bộ lọc → SQL có tham số
+Ledger của phiên → backend tính và trả kết quả
 ```
 
 | Metric | Định nghĩa |
@@ -164,26 +160,42 @@ Execute against analytics views → structured result
 | `actual_expense` | Chi phí thực tế của người dùng sau điều chỉnh hoàn tiền |
 | `net_cashflow` | Tổng dòng tiền bên ngoài vào trừ ra, trong phạm vi toàn người dùng |
 | `savings_rate` | (Thu nhập − chi phí) / thu nhập theo định nghĩa nghiệp vụ; không đồng nhất với net cashflow |
-| `budget_utilization` | Actual / Budget cùng kỳ, danh mục và phạm vi |
-| `goal_progress` | Giá trị đã phân bổ / mục tiêu |
-| `emergency_runway` | Quỹ dự phòng / chi phí thiết yếu hàng tháng |
+| `cash_outflow` | Tổng tiền ra ngoài gồm trả gốc và chi hộ, bỏ chuyển nội bộ, giữ nguyên khi có hoàn tiền |
+| `count` | Số dòng giao dịch nguồn và dòng đối soát đã xác nhận trong kỳ đủ dữ liệu, có thể nhóm theo ngày, tháng hoặc danh mục |
 
-Hỗ trợ tổng hợp, lọc, breakdown theo danh mục, trend theo ngày/tháng, ranking và so sánh kỳ. Mẫu số bằng 0 hoặc thiếu dữ liệu trả `null` khi không xác định; không biến dữ kiện chưa biết thành 0.
+| Chiều | Phép dùng trong MVP |
+| --- | --- |
+| Ngày và tháng | Lọc theo khoảng ngày, nhóm số đếm theo ngày hoặc tháng. |
+| Danh mục | Lọc `count`, `list` và `actual_expense`. Nhóm `count` hoặc `actual_expense` theo danh mục. |
+| Chiều tiền `direction` | Lọc dòng vào hoặc dòng ra cho `count` và `list`. |
+| Loại nghiệp vụ `transaction_type` | Lọc `count` và `list` theo chi tiêu, hoàn tiền, chuyển nội bộ, chi hộ hoặc mã nghiệp vụ khác trong catalog. |
 
-Ví dụ thiết kế mở rộng để Agent hỏi chi phí ăn uống ba tháng hoàn chỉnh gần nhất:
+`list` trả tối đa 20 dòng. Tỷ lệ tiết kiệm trả `null` khi thu nhập bằng 0. Truy vấn ngoài kỳ có dữ liệu trả lỗi. `forecast` chuyển sang L4 và trả kỳ, cutoff cùng phiên bản phương pháp.
+
+Ví dụ truy vấn số giao dịch ăn uống tháng 10/2026:
 
 ```json
 {
-  "metric": "actual_expense",
-  "source": "ledger",
-  "dimensions": ["transaction_date"],
-  "time_grain": "month",
-  "filters": {"category": "food"},
-  "period": "last_3_complete_months"
+  "operation": "count",
+  "start_date": "2026-10-01",
+  "end_date": "2026-10-31",
+  "category": "food",
+  "transaction_type": "expense"
 }
 ```
 
-Backend xác định phạm vi người dùng từ bearer, chỉ cho phép metric/dimension/filter trong allowlist và bind giá trị bằng tham số SQL. `source` phải tường minh để không nhầm ledger với planned. Kết quả trả `rows`, `unit`, `period`, `source`, `data_version` và metadata cần thiết cho UI.
+Backend xác định phiên từ bearer, kiểm tra snapshot và dùng tham số SQL cho các bộ lọc. DeepSeek nhận danh mục phép đọc, ngày snapshot và câu hỏi. API có cấu trúc chạy trực tiếp với cùng phép đọc khi không bật DeepSeek.
+
+#### Quan hệ phục vụ hoạch định và chia bill
+
+| Quan hệ trong graph | Câu hỏi hoặc tác vụ hỗ trợ |
+| --- | --- |
+| Phiên → snapshot → lịch thu chi / mục tiêu | Đọc số dư, sàn dự phòng, khoản đến hạn và số tiền đã dành. Lịch thu chi có ngày đến hạn và có thể lặp theo tháng. |
+| Ledger thực tế → baseline tháng | Kiểm tra rủi ro dựa trên ba tháng hoàn chỉnh. Stress dùng baseline thay lịch thu chi trong tháng thử, tránh cộng trùng các khoản đã lên lịch. |
+| Snapshot → phương án → phân bổ theo mục tiêu | So tiền dự kiến đạt vào hạn, phần còn thiếu, ngày số dư thấp nhất và mức thiếu dự phòng. Workflow tính hai phương án cùng snapshot và ngày kết thúc. |
+| Hóa đơn → món → phần chia → yêu cầu theo người nhận | Đề xuất cho luồng ảnh bill. Một yêu cầu gom phần chia của một người trong bill. Quan hệ với ledger gốc chỉ cần khi muốn cập nhật số liệu chi tiêu. Luồng hiện có vẫn chia từ giao dịch gốc. |
+
+Các kết quả hoạch định thuộc workflow có cấu trúc. `minimum_balance_vnd` dùng giá trị thấp nhất trên đường số dư, `reserve_shortfall_vnd` dùng phần thiếu so với sàn, và chênh phân bổ là phương án đổi ưu tiên trừ phương án giữ ưu tiên theo từng mục tiêu. L6 dùng một khoản phân bổ tại hạn mục tiêu. Hộp thư yêu cầu thanh toán, OCR ảnh bill và trạng thái đã trả là phạm vi đề xuất. [Kiến trúc hoạch định](architecture.md#3-hoạch-định-qua-hội-thoại)
 
 API hiện hành dùng `metric`, `source`, `period`, `filters` và `group_by` theo _date_ hoặc _category_ cho chi tiêu ledger. Ví dụ `{"metric":"actual_expense","source":"ledger","period":"2026-10-01:2026-10-31","group_by":"category"}` trả `value` và `groups[]`. Trên fixture standard, tổng các nhóm và scalar đều là 18.000.000 VND. [Hợp đồng metric](api-contract.md#v05--metric-và-baseline-từ-mock-ledger-đã-triển-khai)
 
@@ -199,6 +211,8 @@ API hiện hành dùng `metric`, `source`, `period`, `filters` và `group_by` th
 | Bất thường/phân loại | Rules, merchant mapping; MAD nếu đủ mẫu (P1) |
 
 Baseline hiện đọc `ledger_transactions` của phiên, lấy trung vị thu và chi trên ba tháng hoàn chỉnh. Artifact giữ kỳ, cutoff và seed/model version. Planning dùng số này như một tháng điển hình cho stress **chi đầu tháng, thu cuối tháng**. Thiếu lịch sử để chạy stress thì workflow báo thiếu dữ liệu. Draft tối ưu yêu cầu qua kiểm tra planned và stress. [Hợp đồng forecast và planning](api-contract.md#v05--metric-và-baseline-từ-mock-ledger-đã-triển-khai)
+
+Dự báo được tính khi đọc. Mỗi kết quả thuộc một kỳ dự báo và cutoff nên tách khỏi fact giao dịch có một dòng cho mỗi dịch chuyển tiền. Nếu sau demo cần lưu lịch sử các lần chạy, dùng fact dự báo riêng theo lần chạy, kỳ và chỉ số. DWH PostgreSQL hiện giữ bản sao ledger seed phục vụ QA.
 
 Không cộng trùng thu nhập/chi phí định kỳ nếu chúng đã nằm trong forecast tổng. Dự báo dài hạn là projection theo giả định, không phải kết quả đã được kiểm chứng nhiều năm. Ridge Regression, LightGBM, Isolation Forest, MLflow và Feature Store nằm ngoài phạm vi bắt buộc. Bốn profile synthetic/365 ngày chỉ chứng minh pipeline và kiểm thử thuật toán, không chứng minh độ chính xác trên người thật. Không đưa ra xác suất thành công khi chưa hiệu chuẩn.
 
