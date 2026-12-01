@@ -42,6 +42,7 @@ from sqlalchemy import Engine, and_, create_engine, select
 from sqlalchemy.engine import Connection, Row
 
 from .agent.insights import (
+    CompareInputs,
     compare_inputs_text,
     compare_missing_text,
     compare_request_data,
@@ -79,7 +80,6 @@ from .agent.semantic_planner import (
     plan_semantic_question,
     semantic_planner_configured,
 )
-
 from .agent.text_router import (
     MetricArguments,
     PurchaseArguments,
@@ -3656,6 +3656,56 @@ def create_app(
             raise HTTPException(status_code=409, detail="generated UI event is stale")
         return echo + compare_result_text(comparison["options"]), [asdict(event)]
 
+    def _proactive_purchase_advice(
+        amount_vnd: int, session: Row, profile: dict[str, Any], turn_id: int, as_of: date
+    ) -> tuple[str, list[dict[str, Any]]]:
+        """Compare safe defaults so a budget question receives advice, not a form."""
+        inputs = CompareInputs(
+            options=("cash", "installment"),
+            amount_vnd=amount_vnd,
+            purchase_date=as_of,
+            horizon_date=_add_months(as_of, 6),
+            term_months=6,
+            total_fees_vnd=0,
+            first_due_date=_add_months(as_of, 1),
+            defer_date=None,
+            assumed=(),
+        )
+        scenario_ids: list[str] = []
+        for option in inputs.options:
+            scenario, invalid_reason = _simulate_for_turn(compare_request_data(inputs, option), session)
+            if scenario is None:
+                return f"Mình chưa thể đưa ra phương án an toàn: {invalid_reason}. Chưa tạo bản nháp nào.", []
+            if scenario["snapshot_id"] != profile["snapshot_id"]:
+                raise HTTPException(status_code=409, detail="snapshot changed before purchase advice")
+            scenario_ids.append(scenario["scenario_id"])
+        comparison = compare_options(
+            CompareOptionsRequest(scenario_ids=scenario_ids, horizon_date=inputs.horizon_date), session
+        )
+        event = UiEvent(
+            schema_version=1,
+            session_id=session.id,
+            turn_id=turn_id,
+            tool_call_id=str(uuid4()),
+            snapshot_id=profile["snapshot_id"],
+            type="ui.comparison",
+            payload=comparison,
+        )
+        if not accept_event(
+            event, session_id=session.id, active_turn=turn_id, snapshot_id=profile["snapshot_id"]
+        ):
+            raise HTTPException(status_code=409, detail="generated UI event is stale")
+        intro = (
+            f"Với ngân sách {amount_vnd:,} VND, mình đã tự so sánh hai phương án theo hồ sơ hiện tại. "
+            f"Giả định minh bạch: mua hôm nay ({as_of.isoformat()}), trả góp 6 tháng, phí 0 VND, "
+            f"kỳ đầu {_add_months(as_of, 1).isoformat()}, và xem dòng tiền đến {_add_months(as_of, 6).isoformat()}. "
+        )
+        outro = (
+            "Bạn có thể đổi giả định bằng câu tự nhiên, ví dụ: “so sánh trả góp 12 tháng, phí 300 nghìn”; "
+            "mình chưa tạo bản nháp hay lưu kế hoạch nào."
+        )
+        return intro + compare_result_text(comparison["options"]) + " " + outro, [asdict(event)]
+
     @app.post("/agent/turns")
     def agent_text_turn(
         body: AgentTurnRequest, session: Annotated[Row, Depends(current_session)]
@@ -3715,6 +3765,39 @@ def create_app(
                 )
             if interpretation is not None and interpretation.intent is not None:
                 intent = merge_with_rules(intent, interpretation.intent, body.input_text)
+        # A stated budget with no payment method is an advice request. Give a
+        # profile-backed comparison with explicit assumptions instead of
+        # making the person fill a purchase form. Explicit purchase terms and
+        # draft requests continue through the validation path below.
+        if (
+            intent.kind == "purchase"
+            and intent.purchase is not None
+            and intent.purchase.amount_vnd is not None
+            and intent.purchase.payment_type is None
+            and not intent.create_draft
+        ):
+            assistant_text, advice_events = _proactive_purchase_advice(
+                intent.purchase.amount_vnd, session, profile, turn_id, as_of
+            )
+            with db() as connection:
+                latest_profile = _load_profile(connection, session.id)
+            if latest_profile["snapshot_id"] != profile["snapshot_id"]:
+                raise HTTPException(
+                    status_code=409,
+                    detail="snapshot changed while processing the turn; retry with current profile",
+                )
+            return {
+                "schema_version": 1,
+                "session_id": session.id,
+                "turn_id": turn_id,
+                "snapshot_id": profile["snapshot_id"],
+                "assistant_text": assistant_text,
+                "events": advice_events,
+                "workflow_id": None,
+                "workflow_revision": None,
+                "workflow": None,
+            }
+
         events: list[dict[str, Any]] = []
         assistant_text: str
 

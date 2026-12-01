@@ -1,5 +1,18 @@
 # Handoff log
 
+## 2026-12-01 — Compact mobile chat layout
+
+Updated `services/web/src/styles/app.css` for the 390 px phone frame and narrow real-phone viewports: app body text is compact, chat bubbles use a fixed 14 px type size with smaller padding/gaps, and workspace cards/header use less vertical space. Interactive controls retain their 44 px minimum tap targets.
+
+- `npm run build` in `services/web` → pass (`tsc --noEmit` + Vite build). Vite reports its existing 753 kB minified JS chunk-size warning; it does not block the build.
+
+## 2026-12-01 — Proactive purchase advice in `/agent/turns`
+
+For a purchase/budget request that states an amount but no payment method, `services/api/fintwin/app.py` now produces a real profile-backed comparison rather than returning a list of required form fields. It compares cash with a transparent demo assumption of six monthly installments at zero fee, emits the existing allowlisted `ui.comparison` event, and never creates a draft or commits a plan. `tests/test_agent_text.py` covers the advice response, generated scenarios, and the no-draft/no-plan invariant.
+
+- `uv run --frozen --extra dev python -m pytest tests/test_agent_text.py -q` → 18 passed, 1 known Starlette/httpx deprecation warning. `uv run --frozen --extra dev ruff check services/api/fintwin/app.py tests/test_agent_text.py` → pass. Local API restarted; manual `POST /agent/turns` smoke test returned `ui.comparison` for a 5,000,000 VND phone-budget request.
+- Known limitation: the first proactive recommendation uses fixed transparent assumptions (six months, 0 VND fee). A persisted multi-turn selection workflow that lets “phương án 2” become a saveable draft is still not implemented.
+
 Newest entry on top. See `AGENTS.md` ("Handoff log") for what belongs here. Each entry: what changed, the exact test/lint command you ran and its result, what's left or blocked. <!-- header -->
 
 ## 2026-12-01 — Nối các tool đọc vào hội thoại `/agent/turns` (nhánh `feat/deepseek-planner`)
