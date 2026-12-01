@@ -58,3 +58,21 @@ Baseline GĐ0 trên `origin/main` (90edcef): `uv run --frozen --extra dev python
 - **Q9 — Parser chỉ đáng tin với câu mua hàng đơn giản.** Đo cho thấy mọi lỗi baseline do parser đọc sai câu phức tạp; khi model được hỏi, model thay cách đọc purchase của parser.
 - **Q10 — Số tiền phải được câu chứng minh.** Mơ hồ thật của đầu vào (số chữ không dấu, câu tự sửa không ổn định) được hỏi lại thay vì đoán; giá phải trả là thêm một lượt hỏi ở các câu hiếm này.
 - **Q11 — Mỗi vòng sửa đo trên một bộ sinh mới.** Bộ đã đọc lỗi thì thành bộ sửa; chỉ bộ chạy sau khi chốt code mới là bằng chứng.
+
+
+## Nối các tool còn lại vào hội thoại (yêu cầu 2026-12-01: thêm hết tool, tự test, tự sửa)
+
+| GĐ | Nội dung | Trạng thái |
+| --- | --- | --- |
+| 12 | Intent đọc dữ liệu: metric ledger (danh mục, so kỳ trước, theo danh mục, thu nhập, dòng tiền ròng, tỷ lệ tiết kiệm, nhiều tháng), dự báo số dư, dự báo chi tiêu tháng, đọc hồ sơ | Xong |
+| 13 | So sánh cách trả cho một món (`simulate-purchase` từng cách rồi `compare-options`, phát `ui.comparison`) | Xong |
+| 14 | Yêu cầu ghi chỉ làm qua UI (chia bill, đối soát, sửa hồ sơ, chuyển tiền) → hướng tới luồng UI, không ghi | Xong |
+| 15 | Eval: runner ghi tool được gọi; bộ dev, generator held-out, bộ câu tay; vòng đo → sửa → đo bộ mới | Xong |
+| 16 | Kiểm tra toàn dự án: pytest, ruff, typecheck, vitest, 4 bộ E2E trình duyệt, kiểm tra tool mới trên trình duyệt với DeepSeek | Xong |
+
+- **Q12 — Không cho model tự gọi tool.** Giữ kiểu schema đóng: model chỉ trích tham số, server gọi tool. Lý do như Q3: bất biến "LLM không tính tiền, không chọn ID", một lần gọi model mỗi lượt, đo được.
+- **Q13 — Cập nhật hồ sơ bằng lời nói chưa làm.** Cần một loại `ui.draft` mới cho profile và thẻ xác nhận ở web (bộ lọc event hiện chỉ nhận plan draft); đó là phần giao diện và hợp đồng event của người khác. Câu sửa hồ sơ được hướng tới mục Hồ sơ trên màn hình.
+- **Q14 — Chia bill, đối soát qua lời nói chưa làm.** Cần chọn đúng giao dịch (ID) và phần của từng người; model không được chọn ID. Hướng tới luồng UI sẵn có.
+- **Q15 — So sánh cách trả tự điền ngày, có nói rõ.** Ngày mua (hôm nay), kỳ góp đầu (sau một tháng), mốc tính đến (≥ 3 tháng, hết kỳ góp) chỉ cần để hai cách có cùng cửa sổ; câu trả lời ghi "Mình tạm giả định…". Số tiền, kỳ hạn, phí, ngày hoãn vẫn phải do người dùng nói.
+- **Q16 — Tổng chi tiêu không có danh mục luôn hỏi model.** Bộ luật chỉ biết một danh sách từ danh mục ngắn; eval cho thấy nó trả tổng khi câu nhắc danh mục lạ ("đi chơi"), tức là sai im lặng.
+

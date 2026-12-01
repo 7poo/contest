@@ -41,6 +41,18 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from sqlalchemy import Engine, and_, create_engine, select
 from sqlalchemy.engine import Connection, Row
 
+from .agent.insights import (
+    compare_inputs_text,
+    compare_missing_text,
+    compare_request_data,
+    compare_result_text,
+    metric_answer_text,
+    parse_insight_intent,
+    period_label,
+    previous_period,
+    resolve_compare_inputs,
+    ui_only_text,
+)
 from .agent.llm_client import client_from_env
 from .agent.llm_nlu import (
     Interpretation,
@@ -63,6 +75,7 @@ from .agent.read_tools import (
     bind_authenticated_read_context,
 )
 from .agent.text_router import (
+    MetricArguments,
     PurchaseArguments,
     TextIntent,
     missing_purchase_fields,
@@ -3138,6 +3151,197 @@ def create_app(
             assistant_text=_planning_missing_text(current),
         )
 
+    def _read_registry_metric(
+        session: Row, profile: dict[str, Any], arguments: dict[str, Any]
+    ) -> Any:
+        with db() as connection:
+            read_context = bind_authenticated_read_context(
+                connection,
+                authenticated_session_id=session.id,
+                expected_snapshot_id=profile["snapshot_id"],
+            )
+            return ReadToolRegistry(read_context).execute(ReadToolRegistry.METRIC, arguments)
+
+    def _metric_turn_text(intent: TextIntent, session: Row, profile: dict[str, Any]) -> str:
+        """Answer a ledger metric question from the read-only metric tool."""
+        arguments = intent.metric
+        if intent.kind == "historical_expense" and intent.period and not intent.invalid_fields:
+            start_text, end_text = intent.period.split(":")
+            arguments = MetricArguments(
+                metric="actual_expense",
+                period_start=date.fromisoformat(start_text),
+                period_end=date.fromisoformat(end_text),
+            )
+        if arguments is None or arguments.period_start is None or arguments.period_end is None:
+            return "Hãy nêu rõ một tháng và năm, ví dụ tháng 10/2026, để tra tổng chi tiêu thực tế."
+
+        def query(start: date, end: date, **extra: Any) -> Any:
+            call: dict[str, Any] = {
+                "metric": arguments.metric,
+                "source": "ledger",
+                "period": f"{start.isoformat()}:{end.isoformat()}",
+                "metric_version": "v2" if arguments.metric == "savings_rate" else "v1",
+                **extra,
+            }
+            if arguments.category is not None:
+                call["filters"] = {"category": arguments.category}
+            return _read_registry_metric(session, profile, call)
+
+        try:
+            if arguments.breakdown:
+                result = query(arguments.period_start, arguments.period_end, group_by="category")
+            else:
+                result = query(arguments.period_start, arguments.period_end)
+        except StaleReadSnapshot as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except LedgerDatasetNotFound:
+            return (
+                "Phiên này không có lịch sử giao dịch tổng hợp. Tôi chưa có số liệu "
+                "thực tế để trả lời."
+            )
+        except LedgerPeriodNotCovered as exc:
+            return (
+                "Kỳ bạn hỏi nằm ngoài phạm vi dữ liệu giao dịch tổng hợp hiện có "
+                f"({exc.covered_start.isoformat()} đến {exc.covered_end.isoformat()}). "
+                "Tôi chưa có số liệu cho kỳ này."
+            )
+        except SemanticLayerError:
+            return "Không thể đọc dữ liệu giao dịch tổng hợp cho kỳ này."
+        previous = None
+        extra_text = ""
+        if arguments.compare_previous:
+            prev_start, prev_end = previous_period(arguments.period_start, arguments.period_end)
+            try:
+                prev_result = query(prev_start, prev_end)
+            except StaleReadSnapshot as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            except (LedgerPeriodNotCovered, SemanticLayerError):
+                extra_text = (
+                    f" Kỳ trước ({period_label(prev_start, prev_end)}) nằm ngoài dữ liệu hiện có "
+                    "nên mình chưa so sánh được."
+                )
+            else:
+                previous = (prev_start, prev_end, prev_result.value)
+        groups = (
+            [(group.key, group.value) for group in result.groups]
+            if arguments.breakdown and result.groups is not None
+            else None
+        )
+        return metric_answer_text(arguments, result.value, previous=previous, groups=groups) + extra_text
+
+    def _balance_forecast_text(intent: TextIntent, session: Row, as_of: date) -> str:
+        """Projected balance on a date, with the synthetic uncertainty band."""
+        horizon = intent.horizon_date
+        if horizon is None or intent.invalid_fields or horizon < as_of:
+            return "Bạn muốn xem số dư dự kiến đến ngày nào? Hãy nêu một ngày từ ngày hồ sơ trở đi."
+        result = forecast_cashflow_route(ForecastCashflowRequest(horizon_date=horizon), session)
+        points = [point for point in result["series"] if point["date"] <= horizon.isoformat()]
+        if not points:
+            return "Mình chưa có điểm dự báo nào cho ngày này."
+        point = points[-1]
+        return (
+            f"Theo các khoản thu chi trong hồ sơ, số dư dự kiến đến {horizon.isoformat()} khoảng "
+            f"{point['median_vnd']:,} VND (dải giả lập từ {point['p10_vnd']:,} đến "
+            f"{point['p90_vnd']:,} VND). Đây là ước tính, không phải số dư thật."
+        )
+
+    def _spending_forecast_text(intent: TextIntent, session: Row, profile: dict[str, Any]) -> str:
+        """Monthly income/expense forecast from the ledger baseline."""
+        try:
+            with db() as connection:
+                read_context = bind_authenticated_read_context(
+                    connection,
+                    authenticated_session_id=session.id,
+                    expected_snapshot_id=profile["snapshot_id"],
+                )
+                forecast = ReadToolRegistry(read_context).execute(ReadToolRegistry.MONTHLY_FORECAST, {})
+        except StaleReadSnapshot as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except (LedgerDatasetNotFoundError, LedgerDatasetNotFound):
+            return "Phiên này không có lịch sử giao dịch tổng hợp nên mình chưa dự báo được."
+        except (InsufficientLedgerHistoryError, LedgerForecastError):
+            return "Lịch sử giao dịch chưa đủ ba tháng trọn vẹn nên mình chưa dự báo được."
+        assert isinstance(forecast, MonthlyForecastReadResult)
+        year, month = forecast.forecast_month.split("-")
+        label = f"{month}/{year}"
+        training = ", ".join(
+            f"{value.split('-')[1]}/{value.split('-')[0]}" for value in forecast.provenance.training_months
+        )
+        prefix = ""
+        if intent.period is not None and intent.period != forecast.forecast_month:
+            prefix = f"Mình chỉ có dự báo cho tháng {label}. "
+        return (
+            f"{prefix}Dự báo tháng {label}, lấy trung vị ba tháng {training} của dữ liệu giao dịch "
+            f"tổng hợp mô phỏng: thu nhập khoảng {forecast.predicted_income_vnd:,} VND, chi tiêu khoảng "
+            f"{forecast.predicted_expense_vnd:,} VND, còn dư khoảng {forecast.predicted_net_vnd:,} VND."
+        )
+
+    def _profile_text(profile: dict[str, Any]) -> str:
+        """Read the current profile back; every figure is copied from the snapshot."""
+        text = (
+            f"Hồ sơ ngày {profile['as_of']}: số dư {profile['balance_vnd']:,} VND, quỹ dự trữ "
+            f"{profile['reserve_vnd']:,} VND."
+        )
+        items = profile.get("items") or []
+        if items:
+            listed = "; ".join(
+                f"{'thu' if item['kind'] == 'income' else 'chi'} {item['label']} {item['amount_vnd']:,} VND"
+                f"{' mỗi tháng' if item.get('recurrence') == 'monthly' else ''}"
+                for item in items
+            )
+            text += f" Các khoản thu chi: {listed}."
+        goals = profile.get("goals") or []
+        if goals:
+            listed = "; ".join(
+                f"{goal['name']} (đã có {goal['funded_vnd']:,}/{goal['target_vnd']:,} VND, hạn {goal['deadline']})"
+                for goal in goals
+            )
+            text += f" Mục tiêu: {listed}."
+        else:
+            text += " Chưa có mục tiêu nào."
+        return text
+
+    def _compare_payment_turn(
+        intent: TextIntent, session: Row, profile: dict[str, Any], turn_id: int, as_of: date
+    ) -> tuple[str, list[dict[str, Any]]]:
+        """Simulate each payment option for one purchase and compare the stored scenarios."""
+        inputs, missing = resolve_compare_inputs(intent, as_of=as_of)
+        if inputs is None:
+            return compare_missing_text(missing), []
+        echo = compare_inputs_text(inputs)
+        scenario_ids: list[str] = []
+        for option in inputs.options:
+            scenario, invalid_reason = _simulate_for_turn(compare_request_data(inputs, option), session)
+            if scenario is None:
+                return (
+                    echo + f"Mình chưa mô phỏng được vì dữ kiện chưa hợp lệ: {invalid_reason}. "
+                    "Bạn kiểm tra lại số tiền và các ngày giúp mình. Tôi chưa tạo bản nháp.",
+                    [],
+                )
+            if scenario["snapshot_id"] != profile["snapshot_id"]:
+                raise HTTPException(
+                    status_code=409,
+                    detail="snapshot changed before simulation; retry with current profile",
+                )
+            scenario_ids.append(scenario["scenario_id"])
+        comparison = compare_options(
+            CompareOptionsRequest(scenario_ids=scenario_ids, horizon_date=inputs.horizon_date), session
+        )
+        event = UiEvent(
+            schema_version=1,
+            session_id=session.id,
+            turn_id=turn_id,
+            tool_call_id=str(uuid4()),
+            snapshot_id=profile["snapshot_id"],
+            type="ui.comparison",
+            payload=comparison,
+        )
+        if not accept_event(
+            event, session_id=session.id, active_turn=turn_id, snapshot_id=profile["snapshot_id"]
+        ):
+            raise HTTPException(status_code=409, detail="generated UI event is stale")
+        return echo + compare_result_text(comparison["options"]), [asdict(event)]
+
     @app.post("/agent/turns")
     def agent_text_turn(
         body: AgentTurnRequest, session: Annotated[Row, Depends(current_session)]
@@ -3167,7 +3371,9 @@ def create_app(
         planning_response = _agent_planning_turn(body, session, profile, turn_id)
         if planning_response is not None:
             return planning_response
-        intent = parse_text_intent(body.input_text, as_of=as_of)
+        intent = parse_insight_intent(body.input_text, as_of=as_of) or parse_text_intent(
+            body.input_text, as_of=as_of
+        )
         # Echo purchase inputs whenever they did not come from a confident rule
         # reading (model reading, or a doubtful rule reading kept because the
         # model was unavailable), so a misread amount or date is visible.
@@ -3186,7 +3392,7 @@ def create_app(
                     body, session, profile, turn_id, start_hints=interpretation.planning
                 )
             if interpretation is not None and interpretation.intent is not None:
-                intent = merge_with_rules(intent, interpretation.intent)
+                intent = merge_with_rules(intent, interpretation.intent, body.input_text)
         events: list[dict[str, Any]] = []
         assistant_text: str
 
@@ -3242,49 +3448,19 @@ def create_app(
                     f"Theo phép tính trên hồ sơ hiện tại {when}, mức có thể chi an toàn là "
                     f"{result['available_vnd']:,} VND; dự trữ là {result['reserve_vnd']:,} VND."
                 )
-        elif intent.kind == "historical_expense":
-            if intent.period is None or intent.invalid_fields:
-                assistant_text = (
-                    "Hãy nêu rõ một tháng và năm, ví dụ tháng 10/2026, để tra tổng chi tiêu thực tế."
-                )
-            else:
-                try:
-                    with db() as connection:
-                        read_context = bind_authenticated_read_context(
-                            connection,
-                            authenticated_session_id=session.id,
-                            expected_snapshot_id=profile["snapshot_id"],
-                        )
-                        metric = ReadToolRegistry(read_context).execute(
-                            ReadToolRegistry.METRIC,
-                            {
-                                "metric": "actual_expense",
-                                "source": "ledger",
-                                "period": intent.period,
-                            },
-                        )
-                except StaleReadSnapshot as exc:
-                    raise HTTPException(status_code=409, detail=str(exc)) from exc
-                except LedgerDatasetNotFound:
-                    assistant_text = (
-                        "Phiên này không có lịch sử giao dịch tổng hợp. Tôi chưa có số liệu "
-                        "thực tế để trả lời."
-                    )
-                except LedgerPeriodNotCovered as exc:
-                    assistant_text = (
-                        "Tháng bạn hỏi nằm ngoài phạm vi dữ liệu giao dịch tổng hợp hiện có "
-                        f"({exc.covered_start.isoformat()} đến {exc.covered_end.isoformat()}). "
-                        "Tôi chưa có số liệu cho kỳ này."
-                    )
-                except SemanticLayerError:
-                    assistant_text = "Không thể đọc dữ liệu giao dịch tổng hợp cho tháng này."
-                else:
-                    month = date.fromisoformat(metric.period_start)
-                    month_label = f"{month.month:02d}/{month.year}"
-                    assistant_text = (
-                        f"Trong tháng {month_label}, tổng chi tiêu thực tế ghi nhận trong dữ liệu "
-                        f"giao dịch tổng hợp mô phỏng là {metric.value:,} VND."
-                    )
+        elif intent.kind in ("historical_expense", "metric"):
+            assistant_text = _metric_turn_text(intent, session, profile)
+        elif intent.kind == "balance_forecast":
+            assistant_text = _balance_forecast_text(intent, session, as_of)
+        elif intent.kind == "spending_forecast":
+            assistant_text = _spending_forecast_text(intent, session, profile)
+        elif intent.kind == "profile":
+            assistant_text = _profile_text(profile)
+        elif intent.kind == "ui_only":
+            assistant_text = ui_only_text(intent.ui_action)
+        elif intent.kind == "compare_payment":
+            assistant_text, compare_events = _compare_payment_turn(intent, session, profile, turn_id, as_of)
+            events.extend(compare_events)
         elif intent.kind == "purchase":
             missing = missing_purchase_fields(intent)
             if missing:
@@ -3402,8 +3578,9 @@ def create_app(
                         assistant_text = _understood_purchase_text(purchase) + assistant_text
         else:
             assistant_text = (
-                "Tôi chưa nhận diện được yêu cầu. Bạn có thể hỏi số tiền an toàn để chi "
-                "hoặc mô tả mô phỏng mua hàng với số tiền, cách thanh toán và các ngày liên quan."
+                "Tôi chưa nhận diện được yêu cầu. Bạn có thể hỏi số tiền an toàn để chi, chi tiêu "
+                "hoặc thu nhập của một tháng đã qua, dự báo số dư hay chi tiêu, xem lại hồ sơ, mô phỏng "
+                "hoặc so sánh cách trả khi mua một món, hay lập kế hoạch cho mục tiêu."
             )
 
         with db() as connection:

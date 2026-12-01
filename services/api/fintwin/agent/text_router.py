@@ -83,14 +83,49 @@ class PurchaseArguments:
     first_due_date: date | None
 
 
+MetricName = Literal["actual_expense", "total_income", "net_cashflow", "savings_rate", "cash_outflow"]
+PaymentType = Literal["cash", "installment", "defer"]
+UiAction = Literal["bill_split", "reconciliation", "profile_edit", "money_transfer"]
+IntentKind = Literal[
+    "summary",
+    "historical_expense",
+    "purchase",
+    "metric",
+    "balance_forecast",
+    "spending_forecast",
+    "profile",
+    "compare_payment",
+    "ui_only",
+    "unknown",
+]
+
+
+@dataclass(frozen=True)
+class MetricArguments:
+    """A ledger metric question; the period is whole calendar months."""
+
+    metric: MetricName
+    period_start: date | None
+    period_end: date | None
+    category: str | None = None
+    compare_previous: bool = False
+    breakdown: bool = False
+
+
 @dataclass(frozen=True)
 class TextIntent:
-    kind: Literal["summary", "historical_expense", "purchase", "unknown"]
+    kind: IntentKind
     horizon_date: date | None = None
     period: str | None = None
     purchase: PurchaseArguments | None = None
     create_draft: bool = False
     invalid_fields: tuple[str, ...] = ()
+    metric: MetricArguments | None = None
+    # compare_payment: the payment types to compare and the later purchase
+    # date a "defer" option uses. Shared fields live in ``purchase``.
+    options: tuple[PaymentType, ...] = ()
+    defer_date: date | None = None
+    ui_action: UiAction | None = None
 
 
 def _fold(value: str) -> str:

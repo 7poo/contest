@@ -2,6 +2,16 @@
 
 Newest entry on top. See `AGENTS.md` ("Handoff log") for what belongs here. Each entry: what changed, the exact test/lint command you ran and its result, what's left or blocked. <!-- header -->
 
+## 2026-12-01 — Nối các tool đọc vào hội thoại `/agent/turns` (nhánh `feat/deepseek-planner`)
+
+Thêm `agent/insights.py` và mở rộng `TextIntent`, schema/prompt của `llm_nlu.py`, các nhánh trong `app.py`. Người dùng giờ hỏi được bằng lời: chi tiêu/thu nhập/dòng tiền ròng/tỷ lệ tiết kiệm của tháng hoặc nhiều tháng, theo danh mục, so với kỳ trước, chia theo danh mục; số dư dự kiến tới một ngày; dự báo thu chi tháng; đọc lại hồ sơ; so sánh trả thẳng/trả góp/hoãn cho một món (phát `ui.comparison`, chỉ ghi scenarios). Yêu cầu chia bill, đối soát, sửa hồ sơ, chuyển tiền được hướng tới luồng UI, không ghi gì. Hợp đồng: `docs/api-contract.md` v0.10. Request/response không đổi; web không đổi.
+
+- `uv run --frozen --extra dev python -m pytest -q` → 358 passed, 9 skipped (thêm `tests/test_agent_tools.py`). `ruff check .` → pass.
+- Web: `npm run typecheck` pass; `npx vitest run` → 72 passed (chạy từ đường dẫn `D:\...` chữ hoa; từ `d:\...` chữ thường vitest báo "failed to find the current suite" ở mọi file, lỗi môi trường Windows có sẵn). `npm run test:e2e` trên API/web riêng (cổng 8010/5180, DB tạm, LLM tắt) → 4/4 pass. Kiểm tra trình duyệt với DeepSeek bật: 6 câu tool đọc + 1 câu so sánh hiển thị đúng, có thẻ so sánh, không có nút xác nhận plan.
+- Eval DeepSeek thật: held-out sinh sau khi chốt code `cases_tools_7303` 180/180, câu tay `cases_tools_final` lần đầu 87/90 (0 sai im lặng); hồi quy `cases_dev` 108/108, `cases_final6` 180/180. Chi tiết `evals/llm_nlu/README.md`.
+
+Còn mở: cập nhật hồ sơ bằng lời nói cần thêm `ui.draft` loại profile và thẻ xác nhận ở web (đề xuất trong v0.10); bảng so sánh trên màn hình hẹp 390 px khá chật (component web sẵn có); câu so sánh dài khi đọc bằng giọng.
+
 ## 2026-12-01 — Đánh giá và tối ưu LLM fallback (nhánh `feat/deepseek-planner`)
 
 Thêm bộ đánh giá `evals/llm_nlu/`: runner qua route thật với DeepSeek thật, chấm theo dữ liệu server (`correct` / `miss` / `silent_wrong` / `unsafe`), bộ dev viết tay và generator held-out có seed. Lặp đo → sửa theo quy tắc chung → đo trên bộ mới chưa thấy, 6 vòng. Các thay đổi hành vi:

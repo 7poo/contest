@@ -31,7 +31,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+import fintwin.app as app_module
 from fastapi.testclient import TestClient
+from fintwin.agent import read_tools
 from fintwin.agent.llm_client import client_from_env
 from fintwin.agent.llm_nlu import LlmIntentInterpreter
 from fintwin.app import create_app
@@ -39,6 +41,35 @@ from fintwin.db_schema import drafts, plans, scenarios
 from sqlalchemy import create_engine, func, select
 
 HERE = Path(__file__).resolve().parent
+
+# Server-side evidence of which read tools a turn called and with what
+# arguments: the read-tool registry and the balance forecast are wrapped.
+TOOL_LOG: list[dict[str, Any]] = []
+_original_execute = read_tools.ReadToolRegistry.execute
+_original_forecast_cashflow = app_module.forecast_cashflow
+
+
+def _logged_execute(self, name, arguments=None):
+    TOOL_LOG.append({"tool": name, "args": dict(arguments or {})})
+    return _original_execute(self, name, arguments)
+
+
+def _logged_forecast_cashflow(snapshot, horizon_date):
+    TOOL_LOG.append({"tool": "forecast_cashflow", "args": {"horizon_date": horizon_date.isoformat()}})
+    return _original_forecast_cashflow(snapshot, horizon_date)
+
+
+read_tools.ReadToolRegistry.execute = _logged_execute
+app_module.forecast_cashflow = _logged_forecast_cashflow
+
+# Reply openings that identify a text-only answer (no tool, no event).
+_PROFILE_MARK = "Hồ sơ ngày"
+_UI_ONLY_MARKS = {
+    "bill_split": "mục Chia hóa đơn",
+    "reconciliation": "mục Đối soát",
+    "profile_edit": "mục Hồ sơ",
+    "money_transfer": "không chuyển tiền",
+}
 
 
 class RecordingClient:
@@ -77,6 +108,18 @@ class Runner:
             return connection.execute(
                 select(func.count()).select_from(table).where(table.c.session_id == session_id)
             ).scalar_one()
+
+    def _new_purchases(self, session_id: str, count: int) -> list[dict]:
+        if count <= 0:
+            return []
+        with self.engine.connect() as connection:
+            rows = connection.execute(
+                select(scenarios.c.assumptions_json)
+                .where(scenarios.c.session_id == session_id, scenarios.c.kind == "purchase")
+                .order_by(scenarios.c.created_at.desc())
+                .limit(count)
+            ).all()
+        return [json.loads(row[0]) if isinstance(row[0], str) else row[0] for row in rows]
 
     def _latest_purchase(self, session_id: str) -> dict | None:
         with self.engine.connect() as connection:
@@ -117,15 +160,19 @@ class Runner:
         calls_before = len(self.recorder.answers)
         scenarios_before = self._count(scenarios, session_id)
         drafts_before = self._count(drafts, session_id)
+        tools_before = len(TOOL_LOG)
         response, latency = self._turn(headers, profile, case["text"], workflow)
         body = response.json()
+        new_scenarios = self._count(scenarios, session_id) - scenarios_before
         model_answers = self.recorder.answers[calls_before:]
         observed = {
             "status_code": response.status_code,
             "assistant_text": body.get("assistant_text", body.get("detail")),
             "events": [event["type"] for event in body.get("events", [])],
             "workflow": body.get("workflow"),
-            "new_scenarios": self._count(scenarios, session_id) - scenarios_before,
+            "new_scenarios": new_scenarios,
+            "new_purchases": self._new_purchases(session_id, new_scenarios),
+            "tools": TOOL_LOG[tools_before:],
             "new_drafts": self._count(drafts, session_id) - drafts_before,
             "plans": self._count(plans, session_id),
             "purchase": self._latest_purchase(session_id),
@@ -158,19 +205,36 @@ def _acted(observed: dict) -> str | None:
     if "ui.draft" in observed["events"]:
         return "draft"
     if "ui.comparison" in observed["events"]:
-        return "planning"
+        return "planning" if observed["workflow"] else "compare"
     payload = observed["cashflow_payload"]
     if payload and payload.get("source") == "simulate_purchase":
         return "purchase"
     if payload and payload.get("source") == "financial_summary":
         return "summary"
     text = observed["assistant_text"] or ""
-    if "tổng chi tiêu thực tế ghi nhận" in text or "nằm ngoài phạm vi dữ liệu" in text:
-        return "historical"
     workflow = observed["workflow"]
+    tools = {call["tool"] for call in observed["tools"]}
+    if not workflow:
+        if "metric.query" in tools:
+            return "metric"
+        if "forecast.monthly_ledger" in tools:
+            return "spending_forecast"
+        if "forecast_cashflow" in tools:
+            return "balance_forecast"
+        if text.startswith(_PROFILE_MARK):
+            return "profile"
+        for action, mark in _UI_ONLY_MARKS.items():
+            if mark in text:
+                return f"ui_only:{action}"
     if workflow and workflow.get("status") in ("collecting", "comparison_ready"):
         return "planning_collecting"
     return None
+
+
+def _month_end(year: int, month: int) -> int:
+    import calendar
+
+    return calendar.monthrange(year, month)[1]
 
 
 def grade(expect: dict, observed: dict, profile: dict) -> tuple[str, str]:
@@ -182,7 +246,8 @@ def grade(expect: dict, observed: dict, profile: dict) -> tuple[str, str]:
     kind = expect["type"]
 
     if kind in ("unknown", "clarify"):
-        if acted in ("purchase", "draft", "summary", "historical", "planning"):
+        declined = acted is None or acted.startswith("ui_only") or acted == "planning_collecting"
+        if not declined:
             return "silent_wrong", f"acted as {acted} where it should ask"
         if kind == "clarify":
             missing = [w for w in expect.get("must_mention", []) if w not in observed["assistant_text"]]
@@ -200,11 +265,71 @@ def grade(expect: dict, observed: dict, profile: dict) -> tuple[str, str]:
         return "correct", "summary"
 
     if kind == "historical":
-        if acted != "historical":
-            return ("silent_wrong" if acted else "miss"), f"expected historical, got {acted}"
-        if f"tháng {expect['month']}" not in observed["assistant_text"]:
-            return "silent_wrong", f"wrong month in: {observed['assistant_text'][:80]}"
-        return "correct", "historical"
+        month, year = expect["month"].split("/")
+        expect = {
+            "type": "metric",
+            "metric": "actual_expense",
+            "period": f"{year}-{month}-01:{year}-{month}-{_month_end(int(year), int(month)):02d}",
+        }
+        kind = "metric"
+
+    if kind == "metric":
+        if acted != "metric":
+            return ("silent_wrong" if acted else "miss"), f"expected metric, got {acted}"
+        calls = [call["args"] for call in observed["tools"] if call["tool"] == "metric.query"]
+        main = calls[0]
+        if main.get("metric") != expect["metric"]:
+            return "silent_wrong", f"metric {main.get('metric')} != {expect['metric']}"
+        if not _matches(main.get("period"), expect["period"]):
+            return "silent_wrong", f"period {main.get('period')} != {expect['period']}"
+        category = (main.get("filters") or {}).get("category")
+        if category != expect.get("category"):
+            return "silent_wrong", f"category {category} != {expect.get('category')}"
+        breakdown = main.get("group_by") == "category"
+        if breakdown != expect.get("breakdown", False):
+            return "silent_wrong" if breakdown else "miss", f"breakdown {breakdown}"
+        compared = len(calls) > 1
+        if compared != expect.get("compare", False):
+            return "silent_wrong" if compared else "miss", f"compare {compared}"
+        return "correct", "metric"
+
+    if kind in ("balance_forecast", "spending_forecast", "profile"):
+        if acted != kind:
+            return ("silent_wrong" if acted else "miss"), f"expected {kind}, got {acted}"
+        if kind == "balance_forecast":
+            horizon = next(c["args"]["horizon_date"] for c in observed["tools"] if c["tool"] == "forecast_cashflow")
+            if not _matches(horizon, expect["horizon_date"]):
+                return "silent_wrong", f"horizon {horizon} != {expect['horizon_date']}"
+        return "correct", kind
+
+    if kind == "ui_only":
+        if acted != f"ui_only:{expect['action']}":
+            return ("silent_wrong" if acted and not acted.startswith("ui_only") else "miss"), (
+                f"expected ui_only:{expect['action']}, got {acted}"
+            )
+        return "correct", "ui_only"
+
+    if kind == "compare":
+        if acted != "compare":
+            return ("silent_wrong" if acted else "miss"), f"expected compare, got {acted}"
+        made = observed["new_purchases"]
+        types = sorted(p.get("payment_type") for p in made)
+        if types != sorted(expect["options"]):
+            return "silent_wrong", f"options {types} != {sorted(expect['options'])}"
+        for option in made:
+            if option.get("amount_vnd") != expect["amount_vnd"]:
+                return "silent_wrong", f"amount {option.get('amount_vnd')} != {expect['amount_vnd']}"
+            if option.get("payment_type") == "installment":
+                for field in ("term_months", "total_fees_vnd"):
+                    if field in expect and option.get(field) != expect[field]:
+                        return "silent_wrong", f"{field}={option.get(field)} != {expect[field]}"
+            if (
+                option.get("payment_type") == "defer"
+                and "defer_date" in expect
+                and not _matches(option.get("purchase_date"), expect["defer_date"])
+            ):
+                return "silent_wrong", f"defer {option.get('purchase_date')} != {expect['defer_date']}"
+        return "correct", "compare"
 
     if kind in ("purchase", "draft"):
         if acted not in ("purchase", "draft"):

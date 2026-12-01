@@ -1,0 +1,387 @@
+{
+ "summary": {
+  "turns": 8,
+  "verdicts": {
+   "correct": 6,
+   "miss": 2
+  },
+  "correct_rate": 0.75,
+  "consistent_cases": 8,
+  "cases": 8,
+  "latency_p50": 1.347,
+  "latency_p95": 2.3,
+  "llm_latency_p50": 1.347,
+  "llm_turn_share": 1.0,
+  "per_case": {
+   "bgen-000": [
+    "correct"
+   ],
+   "bgen-008": [
+    "miss"
+   ],
+   "bgen-011": [
+    "correct"
+   ],
+   "bgen-018": [
+    "miss"
+   ],
+   "bgen-028": [
+    "correct"
+   ],
+   "bgen-033": [
+    "correct"
+   ],
+   "bgen-035": [
+    "correct"
+   ],
+   "bgen-044": [
+    "correct"
+   ]
+  }
+ },
+ "results": [
+  [
+   {
+    "id": "bgen-000",
+    "text": "Neu mua bo ban ghe bay tram nghin, sua lai, chin tram nghin, tinh den het quy 1 nam sau, chuyen khoan full mot lan, chot don ngay kia nha",
+    "verdict": "correct",
+    "reason": "asked / declined",
+    "latency_s": 2.771,
+    "model_calls": 2,
+    "model_answers": [
+     {
+      "intent": "purchase",
+      "horizon_date": "2027-03-31",
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 900000,
+       "payment_type": "cash",
+       "purchase_date": "2026-11-30",
+       "horizon_date": "2027-03-31",
+       "term_months": null,
+       "total_fees_vnd": null,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     },
+     {
+      "intent": "purchase",
+      "horizon_date": "2027-03-31",
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 900000,
+       "payment_type": "cash",
+       "purchase_date": "2026-11-30",
+       "horizon_date": "2027-03-31",
+       "term_months": null,
+       "total_fees_vnd": null,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Để mô phỏng, vui lòng cho biết số tiền mua bằng VND. Tôi chưa tạo scenario hoặc bản nháp."
+   },
+   {
+    "id": "bgen-008",
+    "text": "Ê vé máy bay giá năm trăm nghìn, tính đến hết quý 1 năm sau, đợi đến ngày 15/1/2027 rồi mua",
+    "verdict": "miss",
+    "reason": "expected purchase, got None",
+    "latency_s": 1.082,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "purchase",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 500000,
+       "payment_type": "defer",
+       "purchase_date": "2027-01-15",
+       "horizon_date": null,
+       "term_months": null,
+       "total_fees_vnd": null,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Để mô phỏng, vui lòng cho biết ngày tính đến. Tôi chưa tạo scenario hoặc bản nháp."
+   },
+   {
+    "id": "bgen-011",
+    "text": "Tivi giá 24 triệu 1, chốt đơn ngay hôm nay, chuyển khoản full một lần, xem tới 31/12/2027",
+    "verdict": "correct",
+    "reason": "purchase",
+    "latency_s": 1.213,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "purchase",
+      "horizon_date": "2027-12-31",
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 24100000,
+       "payment_type": "cash",
+       "purchase_date": "2026-11-28",
+       "horizon_date": "2027-12-31",
+       "term_months": null,
+       "total_fees_vnd": null,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: mua 24,100,000 VND, trả thẳng, ngày mua 2026-11-28, tính đến 2027-12-31. Theo mô phỏng từ hồ sơ hiện tại, tổng chi phí là 24,100,000 VND; số dư thấp nhất là 2,900,000 VND và phần thiếu so với quỹ dự trữ là 12,100,000 VND."
+   },
+   {
+    "id": "bgen-018",
+    "text": "Mua bàn làm việc hai mươi sáu triệu, tính tới hết quý 1 năm sau, lùi lại đầu tháng 3 năm sau mới mua được không?",
+    "verdict": "miss",
+    "reason": "expected purchase, got None",
+    "latency_s": 1.26,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "defer"
+      ],
+      "defer_date": "2027-03-01",
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 26000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": "2027-03-31",
+       "term_months": null,
+       "total_fees_vnd": null,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Để mô phỏng, vui lòng cho biết số tiền mua bằng VND, hình thức trả thẳng, trả góp hoặc trì hoãn, ngày mua, ngày tính đến. Tôi chưa tạo scenario hoặc bản nháp."
+   },
+   {
+    "id": "bgen-028",
+    "text": "Mình tính máy giặt giá 11.500.000đ, à quên, 14.500.000 VND, tính đến cuối tháng 2 năm sau, ngày kia xuống tiền, chuyển khoản full một lần",
+    "verdict": "correct",
+    "reason": "purchase",
+    "latency_s": 2.3,
+    "model_calls": 2,
+    "model_answers": [
+     {
+      "intent": "purchase",
+      "horizon_date": "2027-02-28",
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 14500000,
+       "payment_type": "cash",
+       "purchase_date": "2026-11-30",
+       "horizon_date": "2027-02-28",
+       "term_months": null,
+       "total_fees_vnd": null,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     },
+     {
+      "intent": "purchase",
+      "horizon_date": "2027-02-28",
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 14500000,
+       "payment_type": "cash",
+       "purchase_date": "2026-11-30",
+       "horizon_date": "2027-02-28",
+       "term_months": null,
+       "total_fees_vnd": null,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: mua 14,500,000 VND, trả thẳng, ngày mua 2026-11-30, tính đến 2027-02-28. Theo mô phỏng từ hồ sơ hiện tại, tổng chi phí là 14,500,000 VND; số dư thấp nhất là 12,500,000 VND và phần thiếu so với quỹ dự trữ là 2,500,000 VND."
+   },
+   {
+    "id": "bgen-033",
+    "text": "Cho minh hoi, mua may giat 25 cu, xem toi cuoi thang 12, mung 3 thang sau xuong tien, chuyen khoan full mot lan thi sao?",
+    "verdict": "correct",
+    "reason": "purchase",
+    "latency_s": 1.199,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "purchase",
+      "horizon_date": "2026-12-31",
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 25000000,
+       "payment_type": "cash",
+       "purchase_date": "2026-12-03",
+       "horizon_date": "2026-12-31",
+       "term_months": null,
+       "total_fees_vnd": null,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: mua 25,000,000 VND, trả thẳng, ngày mua 2026-12-03, tính đến 2026-12-31. Theo mô phỏng từ hồ sơ hiện tại, tổng chi phí là 25,000,000 VND; số dư thấp nhất là 10,000,000 VND và phần thiếu so với quỹ dự trữ là 5,000,000 VND."
+   },
+   {
+    "id": "bgen-035",
+    "text": "Ê máy tính bảng giá nửa tỷ, chốt đơn ngay hôm nay, chuyển khoản full một lần, tính tới hết quý 1 năm sau nha",
+    "verdict": "correct",
+    "reason": "purchase",
+    "latency_s": 1.477,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "purchase",
+      "horizon_date": "2027-03-31",
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 500000000,
+       "payment_type": "cash",
+       "purchase_date": "2026-11-28",
+       "horizon_date": "2027-03-31",
+       "term_months": null,
+       "total_fees_vnd": null,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: mua 500,000,000 VND, trả thẳng, ngày mua 2026-11-28, tính đến 2027-03-31. Theo mô phỏng từ hồ sơ hiện tại, tổng chi phí là 500,000,000 VND; số dư thấp nhất là -473,000,000 VND và phần thiếu so với quỹ dự trữ là 488,000,000 VND."
+   },
+   {
+    "id": "bgen-044",
+    "text": "Mình tính bàn làm việc giá 6 chục triệu, ngày 2/12 xuống tiền, chuyển khoản full một lần, xem có ổn không",
+    "verdict": "correct",
+    "reason": "asked / declined",
+    "latency_s": 1.434,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "purchase",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 60000000,
+       "payment_type": "cash",
+       "purchase_date": "2026-12-02",
+       "horizon_date": null,
+       "term_months": null,
+       "total_fees_vnd": null,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Để mô phỏng, vui lòng cho biết ngày tính đến. Tôi chưa tạo scenario hoặc bản nháp."
+   }
+  ]
+ ]
+}
