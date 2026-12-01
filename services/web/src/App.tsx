@@ -32,8 +32,8 @@ export default function App() {
             hasSession={session !== null}
             connecting={connection === "connecting"}
             error={error}
-            onStart={() => void createSession()}
-            onStartExpanded={() => void createSession("expanded")}
+            onStart={(profileId) => void createSession(profileId)}
+            onStartExpanded={(profileId) => void createSession(profileId, "expanded")}
             onRetry={refetch}
           />
         )}

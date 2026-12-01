@@ -86,6 +86,8 @@ Lát đầu nhận cấu trúc đã xác nhận bởi người dùng; không nh�
 
 `BillParticipantInput` có một `participant_id` opaque, 1–40 ký tự ASCII chữ/số/`_`/`-`; không truyền hoặc lưu tên, điện thoại, địa chỉ hay ghi chú tự do. `BillItemInput` có `item_id`, integer `amount_vnd > 0` và 1–32 `owner_participant_ids` duy nhất. Mỗi participant phải được dùng bởi ít nhất một item; payer phải nằm trong participants. Tổng item không vượt `MAX_VND` và phải bằng nguyên số tiền của giao dịch nguồn. Không nhận số thực hoặc chuỗi số.
 
+UI demo dùng roster cố định `person_an`, `person_binh`, `person_chi`, `person_dung` thuộc nhóm giả lập `Nhóm bạn Demo`; chọn tối đa bốn người. Tên và quan hệ chỉ dùng để hiển thị. Backend vẫn nhận ID participant opaque và lưu phân bổ theo ID; không lưu danh bạ, tạo tài khoản cho participant hoặc đọc profile của các session khác.
+
 Server chia từng item đều cho các owner theo VND nguyên: `divmod(amount_vnd, owner_count)`, phần dư một đồng phân cho owner theo `participant_id` tăng dần. Preview chứa `items[].shares[]`, tổng share của từng participant, `payer_share_vnd`, `receivable_vnd = total_vnd - payer_share_vnd`, và `cash_movement_added=false`. Mỗi item và toàn bộ bill phải đối soát chính xác; share không âm và không bỏ phần dư. Người dùng xác nhận preview bằng `POST /bills/drafts/{bill_draft_id}/confirm`; receipt thêm `receivable_id`, source transaction, tổng, payer share và phân bổ participant. UI phải dùng đúng thao tác xác nhận tường minh như các draft hiện hữu.
 
 Commit giữ nguyên giao dịch source và tổng gross cash outflow. `ledger_bill_splits` lưu phân bổ item/participant, payer share và phần receivable; chỉ sidecar bill này làm giảm source expense trong metric `actual_expense`, nên expense cá nhân còn đúng payer share. Sidecar không đổi semantics gốc; thu hồi không đổi phân bổ gốc. `ledger_receivables` là nguồn số dư phải thu và collection tiếp tục giảm outstanding theo link hiện có. `bill_split_drafts`, receivable, allocation, source và idempotency đều scope cùng session + dataset; ID thuộc session khác trả 404. Input/ownership/source type/tổng sai hoặc thiếu account assignment trả 422; source đã có receivable, snapshot/version cũ, draft hết hạn/đã commit hoặc idempotency key xung đột trả 409. |
@@ -352,3 +354,36 @@ The top-level response adds `workflow_id`, `workflow_revision` and `workflow` (a
 Statuses are `collecting`, `comparison_ready`, `awaiting_confirmation` and `completed`. `available_goals` and `forecast` are empty until their stage is reached. `workflow_revision` is server-owned and increases once per accepted follow-up; planning `ui.comparison`/`ui.draft` payloads also carry `workflow_id` and `workflow_revision`, in addition to the envelope's current session, turn and snapshot checks. The full forecast object carries model horizon, separately applied stress month, coverage, backtest and holdout metadata from the typed artifact. Today the basis is synthetic and the rolling median is not a calibrated forecast of real users.
 
 Clarification returns HTTP 200 with `events=[]` and updated workflow state. Stale `workflow_id`, `workflow_revision`, snapshot, version or superseded option returns 409. An unavailable ledger/forecast is reported without creating a scenario or draft. `/plans/drafts` continues to revalidate scenario ownership, snapshot, integer allocation and reserve stress; only the explicit UI confirmation endpoint can write the final plan and receipt.
+
+### Kết quả hoạch định theo từng phương án
+
+Mỗi `ui.comparison.payload.options[]` từ workflow có thêm `planning_output`. Endpoint so phương án thông thường giữ hợp đồng hiện có.
+
+| Trường | Ý nghĩa |
+| --- | --- |
+| `allocation_timing` | `goal_deadline_lump_sum`. Mô phỏng một khoản dành vào ngày hạn của mỗi mục tiêu. |
+| `goals[]` | `goal_id`, `name`, `deadline`, `target_vnd`, `already_funded_vnd`, `new_allocation_vnd`, `funded_at_deadline_vnd` và `remaining_gap_vnd`. Tiền vào hạn bằng số đã có cộng phân bổ đề xuất. |
+| `planned`, `stress` | Mỗi nhánh có `before_allocation` và `after_allocation` gồm `minimum_balance_vnd`, `minimum_balance_date` và `reserve_shortfall_vnd`. Chọn ngày sớm nhất nếu số dư thấp nhất lặp lại. `stress.forecast_month_start` là tháng áp dụng giả định stress. |
+| `draft_eligible` | Phương án đạt kiểm tra tối ưu và giữ sàn dự phòng sau phân bổ ở cả lịch dự kiến lẫn stress. Server vẫn kiểm lại khi tạo draft. |
+| `payload.allocation_deltas[]` | Theo từng mục tiêu, `delta_vnd` bằng khoản đề xuất ở phương án đổi ưu tiên trừ khoản đề xuất ở phương án giữ ưu tiên. Hai phương án dùng cùng snapshot và horizon. |
+
+## Tra cứu ledger qua semantic layer
+
+Ba API sau yêu cầu bearer của phiên demo. Backend lấy `session_id` từ bearer và kiểm tra `snapshot_id` của phiên khi chạy truy vấn.
+
+| Method | Route | Hợp đồng |
+| --- | --- | --- |
+| GET | `/tools/semantic-catalog` | Trả graph v2, định nghĩa chỉ số, các phép tra cứu hiện có và ranh giới workflow hoạch định. Đề xuất bill từ ảnh được đánh dấu riêng. |
+| POST | `/tools/semantic-query` | Nhận `{snapshot_id, query}`. `query.operation` là `count`, `list`, `metric` hoặc `forecast`. |
+| POST | `/tools/semantic-ask` | Nhận `{snapshot_id, question}`. DeepSeek chuyển câu hỏi demo thành query có cấu trúc. Trả `{query, result}` nếu hỗ trợ. Dùng chung giới hạn lượt với `/agent/turns`. |
+
+`count`, `list` và `metric` yêu cầu `start_date`, `end_date` theo `YYYY-MM-DD`, tính cả hai đầu. `count` và `list` nhận `category`, `direction` và `transaction_type`. Ví dụ `direction="expense"` lọc dòng tiền ra theo chiều, còn `transaction_type="expense"` lọc đúng loại chi tiêu. `refund`, `internal_transfer`, `paid_on_behalf` và `debt_principal_repayment` là các loại riêng. Các bộ lọc kết hợp theo điều kiện AND. `count` nhóm được theo `date`, `category`, `month` và đếm theo từng dòng, gồm cả hai vế chuyển nội bộ nếu khớp lọc. `list` nhận `limit` tối đa 20. `metric` dùng bộ lọc và cách nhóm của registry v2. `forecast` dùng kỳ và cutoff của baseline L4. Backend giới hạn các phép đọc trong phiên hiện tại.
+
+| Phép đọc | Trường kết quả chính |
+| --- | --- |
+| `count` | `count`, `period`, `source` và `groups: [{key, count}]` khi có nhóm. |
+| `list` | `transactions: [{date, category, type, direction, amount_vnd}]` theo thứ tự ngày mới trước, `count` tổng khớp bộ lọc, `returned`, `limit`, `has_more`, `period`, `source`. |
+| `metric` | `metric`, `value`, `unit`, `period_start`, `period_end`, `groups` nếu có và provenance. |
+| `forecast` | `forecast_month`, tổng thu dự báo, chi tiêu cá nhân, tiền ra, dòng tiền ròng và provenance gồm cutoff, kỳ, seed/model version. |
+
+`/agent/turns` nhận dạng `Tra cứu:` để mở luồng hỏi semantic. Phản hồi chat dùng câu chữ và số do backend dựng. Router hiện hành tiếp tục xử lý các câu hỏi tổng chi, lập kế hoạch và mô phỏng. Snapshot cũ trả 409. API tra cứu trả 422 cho kỳ thiếu dữ liệu hay yêu cầu không hỗ trợ, 404 khi phiên không có ledger và 503 khi provider không khả dụng.

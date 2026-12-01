@@ -9,9 +9,16 @@ import type {
   Profile,
   Session,
 } from "../api";
+import {
+  DEMO_PEOPLE,
+  DEMO_RELATIONSHIP_GROUP,
+  initialParticipants,
+  personForProfile,
+  personName,
+} from "../demo/people";
 
 const STORAGE_KEY_PREFIX = "fintwin.billDraft.";
-const MAX_PARTICIPANTS = 8;
+const MAX_PARTICIPANTS = DEMO_PEOPLE.length;
 const vnd = (amount: number) => new Intl.NumberFormat("vi-VN").format(amount) + " đ";
 
 interface BillFormParticipant {
@@ -175,15 +182,15 @@ export default function BillSplitFlow({ token, session, profile, refetch }: Bill
     receipt: BillSplitReceipt;
     sessionId: string;
     snapshotId: string;
+    payerId: string;
   } | null>(null);
   const [selectedSourceId, setSelectedSourceId] = useState("");
-  const [participants, setParticipants] = useState<BillFormParticipant[]>([
-    { id: "person_1" },
-    { id: "person_2" },
-  ]);
-  const [payerId, setPayerId] = useState("person_1");
+  const [participants, setParticipants] = useState<BillFormParticipant[]>(() =>
+    initialParticipants(session?.profile_id).map((id) => ({ id })),
+  );
+  const [payerId, setPayerId] = useState(() => personForProfile(session?.profile_id).participantId);
   const [items, setItems] = useState<BillFormItem[]>([
-    { id: "item_1", amount: "", owners: ["person_1", "person_2"] },
+    { id: "item_1", amount: "", owners: initialParticipants(session?.profile_id) },
   ]);
   const contextRef = useRef({ sessionId: session?.session_id ?? null, snapshotId: profile?.snapshot_id ?? null, version: profile?.version ?? null });
   const loadGenerationRef = useRef(0);
@@ -257,12 +264,13 @@ export default function BillSplitFlow({ token, session, profile, refetch }: Bill
     setPending(readPendingDraft(nextSessionId));
     setReceiptState(null);
     setSelectedSourceId("");
-    setParticipants([{ id: "person_1" }, { id: "person_2" }]);
-    setPayerId("person_1");
-    setItems([{ id: "item_1", amount: "", owners: ["person_1", "person_2"] }]);
+    const initialIds = initialParticipants(session?.profile_id);
+    setParticipants(initialIds.map((id) => ({ id })));
+    setPayerId(personForProfile(session?.profile_id).participantId);
+    setItems([{ id: "item_1", amount: "", owners: initialIds }]);
     nextItemSequenceRef.current = 1;
     setError("");
-  }, [session?.session_id]);
+  }, [session?.session_id, session?.profile_id]);
 
   useEffect(() => {
     if (!pending || !session || !profile || pending.sessionId !== session.session_id) return;
@@ -283,14 +291,19 @@ export default function BillSplitFlow({ token, session, profile, refetch }: Bill
   const activeToken = token;
 
   function updateParticipantCount(nextCount: number) {
-    const next = Array.from({ length: nextCount }, (_, index) => ({ id: `person_${index + 1}` }));
+    const nextIds = participants.map(({ id }) => id);
+    for (const person of DEMO_PEOPLE) {
+      if (nextIds.length >= nextCount) break;
+      if (!nextIds.includes(person.participantId)) nextIds.push(person.participantId);
+    }
+    const next = nextIds.slice(0, nextCount).map((id) => ({ id }));
     const allowedIds = next.map((participant) => participant.id);
     setParticipants(next);
-    if (!allowedIds.includes(payerId)) setPayerId(allowedIds[0] ?? "person_1");
+    if (!allowedIds.includes(payerId)) setPayerId(allowedIds[0] ?? personForProfile(session?.profile_id).participantId);
     setItems((current) =>
       current.map((item) => {
         const owners = item.owners.filter((owner) => allowedIds.includes(owner));
-        return { ...item, owners: owners.length ? owners : [allowedIds[0] ?? "person_1"] };
+        return { ...item, owners: owners.length ? owners : [allowedIds[0] ?? personForProfile(session?.profile_id).participantId] };
       }),
     );
   }
@@ -422,7 +435,12 @@ export default function BillSplitFlow({ token, session, profile, refetch }: Bill
       }
       removePendingDraft(startedSessionId);
       setPending(null);
-      setReceiptState({ receipt: response, sessionId: startedSessionId, snapshotId: activeProfile.snapshot_id });
+      setReceiptState({
+        receipt: response,
+        sessionId: startedSessionId,
+        snapshotId: activeProfile.snapshot_id,
+        payerId: pending.draft.preview.payer_participant_id,
+      });
       setSelectedSourceId("");
       await refreshEligibleExpenses();
     } catch (cause) {
@@ -465,7 +483,8 @@ export default function BillSplitFlow({ token, session, profile, refetch }: Bill
         <h3>Chia một khoản chi</h3>
         <span className="demo-badge">Dữ liệu demo</span>
       </div>
-      <p>Chọn khoản chi đã ghi nhận, phân công từng món và xem lại phần mỗi người chịu trước khi xác nhận.</p>
+      <p>Chọn khoản chi đã ghi nhận, phân công từng món cho nhóm bạn demo và xem lại phần mỗi người chịu trước khi xác nhận.</p>
+      <p className="bill-help">{DEMO_RELATIONSHIP_GROUP.label}: An, Bình, Chi và Dũng · quan hệ giả lập: bạn bè.</p>
 
       {!pendingIsCurrent ? (
         <>
@@ -497,13 +516,13 @@ export default function BillSplitFlow({ token, session, profile, refetch }: Bill
                 <span>Ai đã thanh toán khoản này?</span>
                 <select aria-label="Người thanh toán" value={payerId} onChange={(event) => setPayerId(event.target.value)}>
                   {participants.map((participant, index) => (
-                    <option key={participant.id} value={participant.id}>Người {index + 1}</option>
+                    <option key={participant.id} value={participant.id}>{personName(participant.id, index)}</option>
                   ))}
                 </select>
               </div>
 
               <div className="bill-participant-controls">
-                <span>Người tham gia: {participants.length}</span>
+                <span>Người tham gia: {participants.length}/{MAX_PARTICIPANTS}</span>
                 <button
                   type="button"
                   className="button-secondary"
@@ -553,7 +572,7 @@ export default function BillSplitFlow({ token, session, profile, refetch }: Bill
                               }))
                             }
                           />
-                          Người {index + 1}
+                          {personName(participant.id, index)}
                         </label>
                       ))}
                     </div>
@@ -602,7 +621,7 @@ export default function BillSplitFlow({ token, session, profile, refetch }: Bill
       {currentReceipt && (
         <div className="bill-receipt" role="status" aria-live="polite" aria-labelledby="bill-receipt-title">
           <h4 id="bill-receipt-title">Đã xác nhận chia hóa đơn</h4>
-          <p>Phần bạn chịu: {vnd(currentReceipt.payer_share_vnd)} · Cần thu lại: {vnd(currentReceipt.receivable_vnd)}</p>
+          <p>Phần {personName(receiptState?.payerId ?? payerId)} chịu: {vnd(currentReceipt.payer_share_vnd)} · Cần thu lại: {vnd(currentReceipt.receivable_vnd)}</p>
           <p>Khoản chi gốc không bị ghi lần hai.</p>
         </div>
       )}
@@ -628,13 +647,13 @@ function BillSplitPreviewCard({ preview, confirming, retry, error, onCancel, onC
       </div>
       <div className="metrics">
         <div><span>Tổng khoản chi</span><strong>{vnd(preview.total_vnd)}</strong></div>
-        <div><span>Người thanh toán chịu</span><strong>{vnd(preview.payer_share_vnd)}</strong></div>
+        <div><span>{personName(preview.payer_participant_id)} chịu</span><strong>{vnd(preview.payer_share_vnd)}</strong></div>
         <div><span>Cần thu lại</span><strong>{vnd(preview.receivable_vnd)}</strong></div>
       </div>
       <h5>Phần mỗi người</h5>
       <ul className="bill-share-list">
         {preview.participants.map((participant, index) => (
-          <li key={participant.participant_id}><span>Người {index + 1}</span><strong>{vnd(participant.share_vnd)}</strong></li>
+          <li key={participant.participant_id}><span>{personName(participant.participant_id, index)}</span><strong>{vnd(participant.share_vnd)}</strong></li>
         ))}
       </ul>
       <h5>Phân bổ từng món</h5>
@@ -644,7 +663,7 @@ function BillSplitPreviewCard({ preview, confirming, retry, error, onCancel, onC
             <span>Món {index + 1} · {vnd(item.amount_vnd)}</span>
             <span>{item.shares.map((share) => {
               const participantIndex = preview.participants.findIndex((participant) => participant.participant_id === share.participant_id);
-              return `Người ${participantIndex + 1}: ${vnd(share.share_vnd)}`;
+              return `${personName(share.participant_id, participantIndex)}: ${vnd(share.share_vnd)}`;
             }).join(" · ")}</span>
           </li>
         ))}

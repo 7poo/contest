@@ -109,6 +109,8 @@ button:focus-visible, input:focus-visible, .suggestion-chip:focus-visible {
 .splash h1 { margin: 0; font-size: 1.6rem; }
 .splash p { color: var(--color-body); margin: 0; max-width: 32ch; }
 .splash-status { color: var(--color-body); }
+.splash-profile-field { display: grid; gap: 7px; width: min(100%, 340px); text-align: left; color: var(--color-heading); font-size: .85rem; font-weight: 700; }
+.splash-profile-field select { width: 100%; min-height: 44px; padding: 9px 11px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface); color: var(--color-heading); font: inherit; }
 .splash-error { display: grid; gap: 10px; justify-items: center; }
 
 /* Greeting */

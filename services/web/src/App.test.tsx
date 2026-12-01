@@ -69,7 +69,39 @@ it("offers a retry when the profile request fails, then shows the greeting", asy
   expect(fetchMock).toHaveBeenCalledTimes(5);
 });
 
-it("keeps profile, ledger, seed selection, and manual test controls off the main product surface", async () => {
+it("creates a session from the selected synthetic person's financial profile", async () => {
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        session_id: "s-chi",
+        snapshot_id: "snap-chi",
+        version: 1,
+        token: "secret",
+        profile_id: "variable_income",
+        ledger_variant: "classic",
+      }),
+    })
+    .mockResolvedValueOnce({ ok: true, json: async () => PROFILE_BODY })
+    .mockResolvedValueOnce({ ok: true, json: async () => PLANS_BODY });
+  vi.stubGlobal("fetch", fetchMock);
+  const user = userEvent.setup();
+  render(<App />);
+
+  await user.selectOptions(screen.getByRole("combobox", { name: "Nhân vật demo" }), "variable_income");
+  await user.click(screen.getByRole("button", { name: "Tạo phiên demo" }));
+  await screen.findByText("Chào bạn, mình có thể giúp gì về tài chính hôm nay?");
+
+  const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+  expect(url).toContain("/demo/session");
+  expect(JSON.parse(String(init.body))).toEqual({
+    profile_id: "variable_income",
+    ledger_variant: "classic",
+  });
+});
+
+it("keeps raw profile editing, ledger history, and QA controls off the active workspace", async () => {
   const fetchMock = vi
     .fn()
     .mockResolvedValueOnce({

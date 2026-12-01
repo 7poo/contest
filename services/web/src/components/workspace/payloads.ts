@@ -159,11 +159,50 @@ export interface OptimizationOptionResult {
   unmet_goals: OptimizationUnmetGoal[];
 }
 
+interface PlanningBalance {
+  minimum_balance_vnd: number;
+  minimum_balance_date: string;
+  reserve_shortfall_vnd: number;
+}
+
+interface PlanningGoalOutcome {
+  goal_id: string;
+  name: string;
+  deadline: string;
+  target_vnd: number;
+  already_funded_vnd: number;
+  new_allocation_vnd: number;
+  funded_at_deadline_vnd: number;
+  remaining_gap_vnd: number;
+}
+
+interface PlanningAllocationDelta {
+  goal_id: string;
+  name: string;
+  baseline_option_vnd: number;
+  changed_priority_option_vnd: number;
+  delta_vnd: number;
+}
+
+interface PlanningBalanceComparison {
+  before_allocation: PlanningBalance;
+  after_allocation: PlanningBalance;
+}
+
+interface PlanningOptionOutput {
+  allocation_timing: "goal_deadline_lump_sum";
+  goals: PlanningGoalOutcome[];
+  planned: PlanningBalanceComparison;
+  stress: PlanningBalanceComparison & { forecast_month_start: string };
+  draft_eligible: boolean;
+}
+
 export interface CompareOptionsEventOption {
   scenario_id: string;
   assumptions: Record<string, unknown>;
   result: PurchaseOptionResult | OptimizationOptionResult;
   created_at: string;
+  planning_output?: PlanningOptionOutput;
 }
 
 export interface CompareOptionsEventPayload {
@@ -174,6 +213,7 @@ export interface CompareOptionsEventPayload {
   /** Present for a server-owned multi-turn planning comparison. */
   workflow_id?: string;
   workflow_revision?: number;
+  allocation_deltas?: PlanningAllocationDelta[];
 }
 
 /** Runtime boundary for the typed forecast artifact carried by planning options. */
@@ -244,6 +284,45 @@ export function isOptimizationOptionResult(value: unknown): value is Optimizatio
   return Array.isArray(result.unmet_goals) && result.unmet_goals.every(isOptimizationUnmetGoal);
 }
 
+function isPlanningRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isNonnegativeVnd(value: unknown): value is number {
+  return isFiniteNumber(value) && value >= 0;
+}
+
+function isPlanningBalance(value: unknown): value is PlanningBalance {
+  return isPlanningRecord(value) && isFiniteNumber(value.minimum_balance_vnd) &&
+    isIsoDateString(value.minimum_balance_date) && isNonnegativeVnd(value.reserve_shortfall_vnd);
+}
+
+function isPlanningBalanceComparison(value: unknown): value is PlanningBalanceComparison {
+  return isPlanningRecord(value) && isPlanningBalance(value.before_allocation) &&
+    isPlanningBalance(value.after_allocation);
+}
+
+function isPlanningGoalOutcome(value: unknown): value is PlanningGoalOutcome {
+  return isPlanningRecord(value) && typeof value.goal_id === "string" && typeof value.name === "string" &&
+    isIsoDateString(value.deadline) && isNonnegativeVnd(value.target_vnd) &&
+    isNonnegativeVnd(value.already_funded_vnd) && isNonnegativeVnd(value.new_allocation_vnd) &&
+    isNonnegativeVnd(value.funded_at_deadline_vnd) && isNonnegativeVnd(value.remaining_gap_vnd);
+}
+
+function isPlanningOptionOutput(value: unknown): value is PlanningOptionOutput {
+  return isPlanningRecord(value) && value.allocation_timing === "goal_deadline_lump_sum" &&
+    typeof value.draft_eligible === "boolean" && Array.isArray(value.goals) &&
+    value.goals.every(isPlanningGoalOutcome) && isPlanningBalanceComparison(value.planned) &&
+    isPlanningRecord(value.stress) && isIsoDateString(value.stress.forecast_month_start) &&
+    isPlanningBalanceComparison(value.stress);
+}
+
+function isPlanningAllocationDelta(value: unknown): value is PlanningAllocationDelta {
+  return isPlanningRecord(value) && typeof value.goal_id === "string" && typeof value.name === "string" &&
+    isNonnegativeVnd(value.baseline_option_vnd) && isNonnegativeVnd(value.changed_priority_option_vnd) &&
+    isFiniteNumber(value.delta_vnd);
+}
+
 function isCompareOptionsEventOption(value: unknown): value is CompareOptionsEventOption {
   if (typeof value !== "object" || value === null) return false;
   const option = value as Record<string, unknown>;
@@ -252,6 +331,8 @@ function isCompareOptionsEventOption(value: unknown): value is CompareOptionsEve
   const assumptions = option.assumptions as Record<string, unknown>;
   if (assumptions.forecast !== undefined && !isAgentWorkflowForecast(assumptions.forecast)) return false;
   if (typeof option.created_at !== "string") return false;
+  if (option.planning_output !== undefined &&
+    (!isOptimizationOptionResult(option.result) || !isPlanningOptionOutput(option.planning_output))) return false;
   return isPurchaseOptionResult(option.result) || isOptimizationOptionResult(option.result);
 }
 
@@ -280,5 +361,12 @@ export function isCompareOptionsEventPayload(value: unknown): value is CompareOp
     return false;
   }
   if (!Array.isArray(payload.options) || payload.options.length < 2 || payload.options.length > 5) return false;
-  return payload.options.every(isCompareOptionsEventOption);
+  if (!payload.options.every(isCompareOptionsEventOption)) return false;
+  const hasPlanningOutput = payload.options.some((option) => option.planning_output !== undefined);
+  if (hasPlanningOutput || payload.allocation_deltas !== undefined) {
+    return hasWorkflowId && payload.options.length === 2 &&
+      payload.options.every((option) => option.planning_output !== undefined) &&
+      Array.isArray(payload.allocation_deltas) && payload.allocation_deltas.every(isPlanningAllocationDelta);
+  }
+  return true;
 }

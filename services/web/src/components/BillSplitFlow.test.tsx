@@ -55,21 +55,21 @@ function draft() {
       source_transaction_date: "2026-11-20",
       source_category: "food",
       total_vnd: 1200,
-      payer_participant_id: "person_1",
+      payer_participant_id: "person_an",
       payer_share_vnd: 600,
       receivable_vnd: 600,
       cash_movement_added: false,
       participants: [
-        { participant_id: "person_1", share_vnd: 600 },
-        { participant_id: "person_2", share_vnd: 600 },
+        { participant_id: "person_an", share_vnd: 600 },
+        { participant_id: "person_binh", share_vnd: 600 },
       ],
       items: [
         {
           item_id: "item_1",
           amount_vnd: 1200,
           shares: [
-            { participant_id: "person_1", share_vnd: 600 },
-            { participant_id: "person_2", share_vnd: 600 },
+            { participant_id: "person_an", share_vnd: 600 },
+            { participant_id: "person_binh", share_vnd: 600 },
           ],
         },
       ],
@@ -89,8 +89,8 @@ function receipt() {
     receivable_vnd: 600,
     cash_movement_added: false,
     participants: [
-      { participant_id: "person_1", share_vnd: 600 },
-      { participant_id: "person_2", share_vnd: 600 },
+      { participant_id: "person_an", share_vnd: 600 },
+      { participant_id: "person_binh", share_vnd: 600 },
     ],
     items: [],
     committed_at: "2026-11-30T00:00:00Z",
@@ -119,6 +119,7 @@ it("keeps a bill preview pending until an explicit click and retries uncertain c
   await screen.findByRole("heading", { name: "Xem trước phân bổ" });
   expect(screen.getAllByText("600 đ").length).toBeGreaterThan(1);
   expect(screen.getByText("1.200 đ")).toBeTruthy();
+  expect(screen.getByText("An chịu")).toBeTruthy();
   expect(screen.queryByText(SOURCE_ID)).toBeNull();
   expect(fetchMock).toHaveBeenCalledTimes(2);
 
@@ -145,6 +146,7 @@ it("keeps a bill preview pending until an explicit click and retries uncertain c
   await user.click(screen.getByRole("button", { name: "Thử lại cùng mã xác nhận" }));
 
   await screen.findByRole("heading", { name: "Đã xác nhận chia hóa đơn" });
+  expect(screen.getByText(/Phần An chịu: 600 đ/)).toBeTruthy();
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(6));
   const confirmCalls = fetchMock.mock.calls.filter(([url]) => String(url).includes("/bills/drafts/bill-draft-1/confirm"));
   expect(confirmCalls).toHaveLength(2);
@@ -153,6 +155,33 @@ it("keeps a bill preview pending until an explicit click and retries uncertain c
   expect(firstHeaders["Idempotency-Key"]).toBe(saved.idempotencyKey);
   expect(retryHeaders["Idempotency-Key"]).toBe(saved.idempotencyKey);
   expect(refetch).not.toHaveBeenCalled(); // bill split does not change the profile snapshot/version
+});
+
+it("uses the selected demo persona as payer and limits the friend group to its four named members", async () => {
+  const fetchMock = vi.fn().mockResolvedValueOnce(ok(eligible()));
+  vi.stubGlobal("fetch", fetchMock);
+  const user = userEvent.setup();
+  render(
+    <BillSplitFlow
+      token={SESSION.token}
+      session={{ ...SESSION, profile_id: "variable_income" }}
+      profile={PROFILE}
+      refetch={vi.fn()}
+    />,
+  );
+
+  expect(await screen.findByText(/Nhóm bạn Demo/)).toBeTruthy();
+  await user.selectOptions(await screen.findByRole("combobox", { name: "Khoản chi" }), SOURCE_ID);
+  const payer = screen.getByRole("combobox", { name: "Người thanh toán" }) as HTMLSelectElement;
+  expect(payer.value).toBe("person_chi");
+  expect([...payer.options].map((option) => option.textContent)).toEqual(["Chi", "An"]);
+
+  await user.click(screen.getByRole("button", { name: "Thêm người" }));
+  await user.click(screen.getByRole("button", { name: "Thêm người" }));
+
+  expect(screen.getByText("Người tham gia: 4/4")).toBeTruthy();
+  expect(screen.getByRole("checkbox", { name: "Dũng" })).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Thêm người" }) as HTMLButtonElement).disabled).toBe(true);
 });
 
 it("uses unique server-safe item IDs after an item is removed and another is added", async () => {

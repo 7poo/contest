@@ -2,6 +2,57 @@
 
 Newest entry on top. See `AGENTS.md` ("Handoff log") for what belongs here. Each entry: what changed, the exact test/lint command you ran and its result, what's left or blocked. <!-- header -->
 
+## 2026-12-01 — Định hướng hội thoại rảnh tay cho Bình
+
+Cập nhật `docs/planning-demo-spec.md` và `docs/release-plan-ai.md` với kịch bản hỏi, ngắt lời, giải thích số liệu và tạo nháp bằng tiếng Việt. Đây là đặc tả. Còn triển khai, đo trên thiết bị thật và chốt cơ chế ủy quyền nếu mở rộng đến lưu chính thức bằng tiếng nói. `uv run --frozen --extra dev python -m pytest -q` cho 320 passed, 15 skipped, 1 cảnh báo deprecation. `uv run --frozen --extra dev ruff check .` đạt.
+
+## 2026-12-01 — Đặc tả demo hoạch định của Bình
+
+Thêm `docs/planning-demo-spec.md` và liên kết từ `docs/release-plan-ai.md`. Đặc tả đề xuất lời trả lời, biểu đồ, guardrail và ca nghiệm thu. Phần triển khai và kiểm thử UI mới còn ở bước kế hoạch. `uv run --frozen --extra dev python -m pytest -q` cho 320 passed, 15 skipped, 1 cảnh báo deprecation. `uv run --frozen --extra dev ruff check .` đạt.
+
+## 2026-12-01 — Review semantic graph v2 và đầu ra hoạch định
+
+Ba agent Luna Max cập nhật truy vấn ledger, semantic graph và workflow hoạch định. Root review đối chiếu công thức và trạng thái hỗ trợ trong graph với API, rồi nối bảng workspace với payload đã kiểm kiểu. Ledger lọc `count`/`list` theo `transaction_type` canonical. Planner DeepSeek nhận catalog phép đọc. Graph tách nguồn lịch sử, lịch dự kiến, forecast, phương án và phân bổ mục tiêu. So sánh trả kết quả tại hạn, đáy số dư trước/sau phân bổ theo lịch và stress, mức thiếu dự phòng và chênh lệch phân bổ. Contract và codemap ghi các trường mới để Backend, Finance và Frontend dùng chung.
+
+- `uv run --frozen --extra dev alembic -c alembic.ini upgrade head` → pass trên PostgreSQL 16 test riêng.
+- `uv run --frozen --extra dev python -m pytest -q` với PostgreSQL test và DeepSeek live → 335 passed, một cảnh báo deprecation TestClient/httpx. Có ca kiểm DeepSeek chọn bộ lọc loại hoàn tiền.
+- `uv run --frozen --extra dev python -m pytest -q tests/test_semantic_graph.py tests/test_semantic_planner.py tests/test_semantic_query.py` sau lượt sửa mô tả graph → 24 passed.
+- `uv run --frozen --extra dev ruff check .` và `git -c core.safecrlf=false diff --check` → pass.
+- Trong `services/web`, `npm test` → 74 passed, `npm run typecheck` → pass. `$env:WEB_URL='http://127.0.0.1:15173/'; npm run test:e2e:planning` → pass với API demo riêng, gồm kiểm hiển thị số liệu hoạch định, tạo draft, xác nhận và reload.
+
+Giới hạn: phân bổ hiện mô phỏng một khoản tại hạn mục tiêu. Luồng bill từ ảnh, tìm người ở backend và gửi yêu cầu thanh toán được ghi là đề xuất trong graph và docs. Workspace hiện vẫn chia các khoản đã có trong ledger.
+
+## 2026-11-30 — Semantic graph và tra cứu ledger
+
+Ba agent Luna Max triển khai catalog, truy vấn và planner DeepSeek. Review tích hợp chốt khóa phiên, từ chối redirect provider, đồng bộ contract với registry v2 và dùng cùng câu SQL cho số đếm và dữ liệu của truy vấn nhóm hoặc danh sách. API mới có catalog, query có cấu trúc và câu hỏi demo. `/agent/turns` nhận tiền tố `Tra cứu:`. API scope giao dịch theo bearer và snapshot và chỉ đếm dòng ledger seed cùng đối soát đã xác nhận. Forecast tính ở L4 theo kỳ và cutoff. README, kiến trúc, API contract, codemap và kế hoạch AI đã cập nhật. AI/finance/backend dùng chung contract mới ở `docs/api-contract.md`.
+
+- `uv run --frozen --extra dev alembic -c alembic.ini upgrade head` → pass trên PostgreSQL 16 test riêng.
+- `uv run --frozen --extra dev python -m pytest -q` với PostgreSQL test và `FINTWIN_TEST_DEEPSEEK_LIVE=1`, credential DeepSeek cấp tạm qua runtime → 328 passed, 1 cảnh báo deprecation từ Starlette TestClient/httpx. Bốn ca live gồm đếm, liệt kê, chỉ số và forecast khớp dữ liệu/backend.
+- `uv run --frozen --extra dev ruff check .`, `git -c core.safecrlf=false diff --check`, `docker compose config --quiet` → pass.
+
+Giới hạn demo: câu hỏi tự nhiên cần cấu hình DeepSeek ở backend và tiền tố trong chat. Danh sách trả tối đa 20 dòng từ mới đến cũ. Mỗi leg của chuyển nội bộ tính là một dòng. Provider được kiểm qua API, còn nghiệm thu voice thuộc luồng riêng.
+
+## 2026-11-30 — Đồng bộ mô tả tool agent
+
+Sửa phần đầu `docs/release-plan-ai.md` đang ghi cũ rằng chưa có planning nhiều lượt. Tài liệu hiện tách rõ 5 typed read tools nội bộ, các intent deterministic `/agent/turns`, tool catalog provider mới chỉ là mục tiêu, và bill/reconciliation là form workspace chứ không phải tool hội thoại.
+
+- `git -c core.safecrlf=false diff --check` → pass.
+- Không chạy test vì lượt này chỉ sửa tài liệu.
+
+Không có code/runtime behavior thay đổi.
+
+## 2026-11-30 — Chốt L1/L2 demo và roster L5/L6
+
+Đánh dấu L1 tạo dữ liệu giả lập và L2 lưu dữ liệu theo session là hoàn tất trong phạm vi demo; backup/restore và đối soát DWH không còn là gate. Màn splash cho chọn An/standard, Bình/steady_salary, Chi/variable_income hoặc Dũng/tight_budget. Bill split dùng nhóm bạn demo cố định, mặc định chọn profile đang mở làm payer, cho chọn 2–4 thành viên và hiện tên thay cho mã participant. Tên/quan hệ là fixture UI; API và DB vẫn xử lý ID, không gộp hồ sơ giữa session. Đồng bộ README, architecture, mock-data, API contract, codemap và release plans/gates.
+
+- `npm test` → 16 files, 72 passed.
+- `npm run typecheck` → pass.
+- `npm run build` → pass; Vite ghi cảnh báo chunk JS 750.79 kB.
+- `npm run test:e2e` → text gateway, planning, mic fallback và L6 workspace pass.
+- `$env:WEB_URL='http://127.0.0.1:5173/'; npm run test:e2e:layout` → 375px và 1280px pass, không tràn ngang, 8 action targets đạt 44px.
+
+Còn ngoài scope demo: không có profile/relationship DB thật hay giao dịch liên người; bốn nhân vật và quan hệ bạn bè chỉ phục vụ trình diễn. Gọi layout E2E cần đặt `WEB_URL` đúng port dev server.
+
 ## 2026-11-30 — Review tích hợp MVP L1–L7
 
 Các agent Luna Max triển khai code. Review cuối sửa qua handoff lại cho agent các lỗi nút mở phiên, retry sau reconnect, version cũ, vùng chạm mobile, tiền ra dùng cho stress và quyền dùng giọng cục bộ. README, kiến trúc, API contract, codemap và release gates phản ánh hành vi đã kiểm.

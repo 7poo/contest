@@ -2,6 +2,8 @@
 
 Workspace local đã qua các luồng text planning, chia bill, đối soát, thu chi theo tháng và mic fallback trên Chromium. Kiểm PostgreSQL dùng database test riêng và migration đến `0009_structured_reconciliation`. [Handoff và lệnh kiểm](../HANDOFF.md)
 
+**Phạm vi demo:** L1 tạo dữ liệu giả lập đã hoàn tất; L2 lưu các hồ sơ/ledger demo theo session đã hoàn tất. Backup/restore và đối soát warehouse không phải gate cho hai layer này. Đối soát dòng thu/chi trong workspace là chức năng L6 riêng.
+
 | Gate | Owner | Bằng chứng yêu cầu | Trạng thái hiện tại |
 | --- | --- | --- | --- |
 | G0 Backend cục bộ | Backend/QA | Cài đặt, test và lint local | `scripts/check.ps1` đạt. Pytest SQLite **292 passed, 9 skipped**, Ruff sạch. Web **70 test đạt**, typecheck và build đạt. |
@@ -24,6 +26,18 @@ Workspace local đã qua các luồng text planning, chia bill, đối soát, th
 | 03/12 | Kiểm tra lại URL đã deploy và quota, đóng gói không có secrets, nộp sớm và lưu biên nhận. |
 
 Không trình bày goal optimizer, giọng nói trực tiếp (live voice), fallback văn bản, hay bản deploy công khai như đã hoàn thành cho đến khi gate tương ứng pass. Nếu lịch bị dồn ép, bỏ CSV/OCR và các tính năng P1 khác trước.
+
+## Bằng chứng đo ngày 01/12/2026 — Semantic graph v2 và hoạch định
+
+- Backend đạt **335 test** với PostgreSQL 16 và DeepSeek live. Kiểm riêng graph, planner và query sau lượt sửa catalog đạt **24 test**. Ruff sạch.
+- Workspace đạt **74 test** và typecheck. Chromium chạy luồng chọn mục tiêu, so số dư sau phân bổ và stress, đổi ưu tiên, chặn phương án cũ, tạo draft, xác nhận và tải lại.
+- DeepSeek live chọn đúng loại `refund` cho câu hỏi đếm hoàn tiền. API đếm loại `expense` khớp giao dịch lịch sử của phiên expanded. [Lệnh và giới hạn](../HANDOFF.md)
+
+## Bằng chứng đo ngày 30/11/2026 — Tra cứu semantic
+
+- Pytest với PostgreSQL 16 và DeepSeek live đạt **328 passed**. Ruff và kiểm tra cấu hình Compose đạt.
+- Bốn câu hỏi tiếng Việt qua DeepSeek được đối chiếu với ledger hoặc baseline. Hồ sơ An có **122 giao dịch** tháng 10/2026, trong đó **46** dòng chi ăn uống. Yêu cầu liệt kê ba dòng trả đúng ba dòng. Tổng chi tháng là **18.000.000 VND**. Forecast tháng **2026-11** khớp API baseline.
+- Test API xác nhận bearer thiếu trả 401, snapshot sai phiên hoặc đổi trong lúc chờ model trả 409. Các ca này kiểm luồng tra cứu văn bản. [Handoff và lệnh kiểm](../HANDOFF.md)
 
 ## Bằng chứng đo ngày 28/11/2026 — Docker demo slice
 

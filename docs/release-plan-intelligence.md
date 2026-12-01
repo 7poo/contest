@@ -6,12 +6,13 @@ Luồng chính là hoạch định theo mục tiêu có sẵn qua hội thoại 
 
 | Mốc | Hành vi đang chạy | Điểm kiểm tra |
 | --- | --- | --- |
-| L1–L2 | Seed theo phiên, kiểm và xác nhận dòng đối soát giả lập. Ledger seed giữ nguyên để đối soát DWH. | `tests/test_mock_ledger.py`, `tests/test_reconciliation.py`, `tests/test_postgres_dwh.py` |
+| L1 · **Hoàn tất** | Tạo bốn bộ dữ liệu tài chính giả lập, xác định; mỗi phiên có snapshot và lịch sử riêng. Không cần thêm import/OCR. | `tests/test_mock_ledger.py` |
+| L2 · **Hoàn tất demo** | Schema và migration lưu snapshot, ledger, draft/plan theo session; SQLite local và PostgreSQL integration. Backup/restore và đối soát DWH không phải gate của demo. | `tests/test_db.py`, `tests/test_postgres_schema.py`, `tests/test_postgres_dwh.py` |
 | IL01 · L3 | Năm metric typed và thu/chi theo tháng. Phạm vi nguồn trả riêng cho seed và dữ liệu đã đối soát. | `tests/test_semantic_ledger.py`, `tests/test_grouped_ledger_metrics.py` |
 | IL02 · L4 | Trung vị ba tháng hoàn chỉnh, cutoff, basis/seed version và backtest. Stress dùng gross outflow và giữ đúng sàn khi chia bill. | `tests/test_ledger_forecast.py`, `tests/test_forecast_risk.py` |
-| IL04 · L5 | Tool kiểm goal/horizon cho planning, đọc reserve và ưu tiên khai báo, hint từ plan receipt đã xác nhận. | `tests/test_agent_read_tools.py`, `tests/test_personalization.py` |
+| IL04 · L5 | Bốn nhân vật giả lập ánh xạ tới bốn profile; chọn một nhân vật cho mỗi session. Tool planning đọc goal/horizon, reserve, ưu tiên khai báo và hint từ receipt của đúng session. | `tests/test_agent_read_tools.py`, `tests/test_personalization.py`, `services/web/src/App.test.tsx` |
 | L6.1 · L7.1 | Text hỏi dữ kiện còn thiếu, so hai phương án, đổi ưu tiên, từ chối revision cũ, tạo draft, xác nhận và kiểm tra kế hoạch sau reload. | `tests/test_agent_planning.py`, Playwright Chromium qua FastAPI/Vite, [HANDOFF](../HANDOFF.md) |
-| L6.2 | Workspace chia bill expanded và đối soát. Confirm có receipt, retry cùng khóa, phiếu cũ mất hiệu lực và planning có thể mở lại. | `tests/test_bill_splitting.py`, `services/web/e2e/l6-workspace.spec.mjs` |
+| L6.2 | Workspace chia bill expanded cho 2–4 thành viên `Nhóm bạn Demo`; chọn người trả, gán người dùng từng món, preview/confirm/receipt. Đối soát vẫn là form riêng. | `tests/test_bill_splitting.py`, `services/web/src/components/BillSplitFlow.test.tsx`, `services/web/e2e/l6-workspace.spec.mjs` |
 | L7.2 | WebRTC chép lời theo lượt, transcript vào API hội thoại xác định, đóng call theo quyền sở hữu và giữ text fallback. | `tests/test_realtime_routes.py`, Chromium với transport mô phỏng và API thật |
 
 ## Việc còn mở theo thứ tự

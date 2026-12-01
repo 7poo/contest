@@ -23,8 +23,9 @@ flowchart LR
   C -->|"Receipt"| W
 ```
 
-- Khi mở phiên demo, backend tạo snapshot, lịch thu/chi, goals và ledger từ fixture có phiên bản. Có bốn hồ sơ cho QA. Workspace dùng hồ sơ mặc định. Mỗi phiên có bearer và dữ liệu riêng. [Quy trình mock](mock-data.md)
-- Local dùng SQLite. Docker Compose dùng PostgreSQL và Alembic. Metric và forecast đọc ledger nguồn cùng các dòng đối soát đã xác nhận theo phiên. Star schema `dwh` phục vụ đối soát thủ công trên ledger seed. [Chi tiết lưu trữ](architecture-intelligence-layers.md#l2--financial-data-platform)
+- Khi mở phiên demo, backend tạo snapshot, lịch thu/chi, goals và ledger từ fixture có phiên bản. UI cho chọn một trong bốn nhân vật; mỗi phiên có bearer, profile và dữ liệu riêng. [Quy trình mock](mock-data.md)
+- Local dùng SQLite. Docker Compose dùng PostgreSQL và Alembic. Metric và forecast đọc ledger nguồn cùng các dòng đối soát đã xác nhận theo phiên. Star schema `dwh` giữ vai trò QA; đối soát warehouse không phải điều kiện hoàn thành L2 cho demo. [Chi tiết lưu trữ](architecture-intelligence-layers.md#l2--financial-data-platform)
+- Semantic graph mô tả thực thể, chiều, nguồn và cách tính. API có cấu trúc hỗ trợ đếm, liệt kê, tính chỉ số và đọc forecast. Câu hỏi có tiền tố `Tra cứu:` dùng DeepSeek để chọn kế hoạch JSON từ graph. Backend kiểm tra kế hoạch rồi dựng câu SQL có tham số và áp quyền theo phiên. Forecast do L4 tính riêng. [Hợp đồng tra cứu](api-contract.md#tra-cứu-ledger-qua-semantic-layer)
 - Router hội thoại dùng mẫu xác định và tool typed. Khi bật WebRTC, trình duyệt thu âm một lượt và chờ transcript của item đã chốt từ OpenAI. Transcript đi vào cùng `/agent/turns`. UI đọc kết quả server đã chấp nhận qua giọng cục bộ nếu có. Chromium đã kiểm đường truyền mô phỏng và text fallback. Provider thật và HTTPS vẫn chờ nghiệm thu. [Kế hoạch AI và voice](release-plan-ai.md) · [Release gates](release-gates.md)
 
 ## 3. Hoạch định qua hội thoại
@@ -32,7 +33,8 @@ flowchart LR
 1. Người dùng nói hoặc gõ “Lập kế hoạch tài chính của tôi”. Backend đọc snapshot và danh sách mục tiêu theo phiên, rồi hỏi tên mục tiêu và một ngày ISO. Horizon phải bao gồm các deadline và trọn tháng dùng để stress test.
 2. Backend đọc lịch dự kiến, chỉ số ledger và baseline trung vị ba tháng hoàn chỉnh. Baseline mang nhãn `synthetic`, cutoff và nguồn lịch sử. Engine dùng tháng điển hình để thử **tiền thực ra đầu tháng, thu nhập cuối tháng**. Tiền thực ra vẫn tính đủ khoản chi hộ sau khi chia bill, nên kiểm tra được sàn dự phòng.
 3. Optimizer so ưu tiên hiện tại với phương án nâng ưu tiên mục tiêu mềm đã chọn. Hai phương án dùng cùng snapshot, horizon và giả định stress. Đổi mục tiêu ưu tiên làm tăng workflow revision và khiến phương án cũ hết hiệu lực.
-4. Backend tạo bản nháp từ phương án hiện hành sau khi kiểm lại VND nguyên và reserve trên cả lịch dự kiến lẫn stress. Người dùng nhấn xác nhận trên UI. Server ghi kế hoạch trong một transaction idempotent và trả receipt. [Hợp đồng planning v0.7](api-contract.md#v07--multi-turn-planning-workflow-post-agentturns)
+4. Bảng so sánh hiển thị số tiền từng mục tiêu dự kiến có vào hạn, phần còn thiếu và chênh phân bổ khi đổi ưu tiên. Backend kiểm tra số dư thấp nhất sau phân bổ theo lịch dự kiến và stress riêng. Khoản dành cho mục tiêu được mô phỏng một lần vào ngày hạn.
+5. Backend tạo bản nháp từ phương án hiện hành sau khi kiểm lại VND nguyên và reserve trên cả lịch dự kiến lẫn stress. Người dùng nhấn xác nhận trên UI. Server ghi kế hoạch trong một transaction idempotent và trả receipt. [Hợp đồng kết quả hoạch định](api-contract.md#kết-quả-hoạch-định-theo-từng-phương-án)
 
 ```mermaid
 sequenceDiagram
@@ -68,7 +70,9 @@ Kịch bản QA dùng `steady_salary` vì có hai mục tiêu. Mở phiên test 
 
 ## 4. Chia hóa đơn và đối soát
 
-Workspace chia một khoản chi đã có trong ledger expanded. Backend kiểm tổng, chia VND nguyên và tạo preview theo từng món và từng người. Click xác nhận lưu phân bổ và phải thu gắn với khoản chi gốc. Ví dụ hóa đơn 1.200.000 VND có phần cá nhân 225.000 VND thì tiền ra vẫn là 1.200.000 VND và phần phải thu là 975.000 VND. [Hợp đồng chia bill](api-contract.md#chia-hóa-đơn-có-cấu-trúc)
+Workspace chia một khoản chi đã có trong ledger expanded cho nhóm bạn demo gồm An, Bình, Chi và Dũng. Có thể chọn 2–4 người, người trả và người dùng từng món; quan hệ nhóm và tên là fixture giao diện. Backend kiểm tổng, chia VND nguyên và tạo preview theo từng món/người. Click xác nhận lưu participant ID và khoản phải thu gắn với khoản chi gốc. Ví dụ hóa đơn 1.200.000 VND có phần cá nhân 225.000 VND thì tiền ra vẫn là 1.200.000 VND và phần phải thu là 975.000 VND. [Hợp đồng chia bill](api-contract.md#chia-hóa-đơn-có-cấu-trúc)
+
+Luồng đề xuất bắt đầu từ ảnh: đọc món, kiểm tổng, tìm thành viên demo và gửi một yêu cầu cho mỗi người nhận. Bill có thể tồn tại riêng với ledger. OCR, gửi yêu cầu, hộp thư và đánh dấu đã trả là phần triển khai sau.
 
 Đối soát nhận dòng thu/chi giả lập theo ngày lịch sử. Preview hiển thị thu nhập ghi nhận và chi tiêu cá nhân trước/sau khi thêm dòng. Planned và variance là null vì fixture lịch sử thiếu kế hoạch tại ngày đó. Sau click xác nhận, các dòng mới vào metric và baseline của đúng phiên. Cả chia bill và đối soát đều tăng phiên bản phiên để hết hiệu lực bản nháp và phương án cũ. [Hợp đồng đối soát](api-contract.md#v08--đối-soát-ngày-trên-ledger-giả-lập)
 
