@@ -35,7 +35,17 @@ Mở `http://127.0.0.1:5173/`, chọn nhân vật giả lập rồi bấm **Tạ
 2. Gửi “Tạo bản nháp kế hoạch mua máy tính 10 triệu trả thẳng vào ngày 2026-11-28, tính đến ngày 2026-12-28.” Xem kết quả và bấm **Xác nhận lưu kế hoạch**, rồi tải lại để kiểm tra lịch sử.
 3. Thử “Lập kế hoạch tài chính của tôi”, rồi gửi “Ưu tiên mục tiêu demo emergency top-up, đến ngày 2027-11-28” để xem bảng so sánh. Phương án chỉ tạo được bản nháp khi qua kiểm tra sàn dự phòng. Kịch bản QA đổi ưu tiên và lưu kế hoạch từ hai mục tiêu dùng hồ sơ `steady_salary`. [Lời thoại và sơ đồ planning](docs/architecture.md#3-hoạch-định-qua-hội-thoại)
 
+Bảng hoạch định cho thấy mỗi mục tiêu dự kiến có bao nhiêu tiền vào hạn, số dư thấp nhất sau phân bổ, kết quả dự phòng theo lịch và stress, cùng số tiền từng mục tiêu tăng hoặc giảm khi đổi ưu tiên.
+
 Để thử chia bill, chọn nhân vật rồi bấm **Bắt đầu demo chia hóa đơn**. Màn chia bill dùng nhóm giả lập gồm An, Bình, Chi và Dũng; chọn 2–4 người, người trả, nhập số tiền từng món và chọn ai dùng món nào. Sau xác nhận, workspace hiển thị phần từng người và khoản phải thu. Có thể mở mục **Đối soát giao dịch trong dữ liệu demo** để thêm dòng thu/chi giả lập và dùng **Xu hướng thu chi theo tháng** để xem số đã cập nhật. [Kiến trúc chia bill và đối soát](docs/architecture.md#4-chia-hóa-đơn-và-đối-soát)
+
+### Tra cứu giao dịch giả lập
+
+Từ Swagger, lấy `snapshot_id` qua `GET /profile`. Gọi `POST /tools/semantic-query` với cùng bearer và body `{"snapshot_id":"<snapshot>","query":{"operation":"count","start_date":"2026-10-01","end_date":"2026-10-31"}}`. Phiên mới của An (`standard`) có **122 giao dịch** trong kỳ này. `GET /tools/semantic-catalog` mô tả các phép đọc và bộ lọc.
+
+Để hỏi bằng tiếng Việt, cấp `FINTWIN_DEEPSEEK_API_KEY` qua môi trường chạy API. Trong workspace, thử “Tra cứu: Tháng 10/2026 có bao nhiêu giao dịch?” hoặc “Tra cứu: Liệt kê 3 giao dịch chi ăn uống tháng 10/2026”. Dùng câu hỏi giả lập vì nội dung sau `Tra cứu:` được gửi đến DeepSeek. [Hợp đồng truy vấn](docs/api-contract.md#tra-cứu-ledger-qua-semantic-layer)
+
+Để chỉ đếm các khoản tiêu dùng, thêm `"transaction_type":"expense"` vào query. Có thể thay bằng `refund` hoặc `internal_transfer` để kiểm loại giao dịch khác.
 
 ## Chạy Docker Compose với PostgreSQL
 

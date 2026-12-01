@@ -90,6 +90,8 @@ export default function ComparisonTable({ payload }: ComparisonTableProps) {
     );
   }
   const forecastProvenance = payload.options.length > 0 ? forecastProvenanceText(payload.options[0]) : null;
+  const hasPlanningOutput = payload.options.some((option) => option.planning_output !== undefined);
+  const changedGoals = payload.allocation_deltas?.filter((goal) => goal.delta_vnd !== 0) ?? [];
 
   return (
     <div className="panel workspace-card workspace-comparison" data-snapshot-id={payload.snapshot_id}>
@@ -112,25 +114,42 @@ export default function ComparisonTable({ payload }: ComparisonTableProps) {
               <th scope="col">Tổng phí</th>
               <th scope="col">Số dư thấp nhất</th>
               <th scope="col">Vi phạm sàn dự phòng</th>
-              <th scope="col">Mục tiêu chưa đạt</th>
+              <th scope="col">{hasPlanningOutput ? "Tiến độ mục tiêu vào hạn" : "Mục tiêu chưa đạt"}</th>
               <th scope="col">Giả định &amp; nguồn dữ liệu</th>
             </tr>
           </thead>
           <tbody>
-            {payload.options.map((option) => {
+            {payload.options.map((option, index) => {
               const purchase = isPurchaseOptionResult(option.result) ? option.result : null;
               const optimization = purchase ? null : (option.result as OptimizationOptionResult);
+              const planning = option.planning_output;
+              const planned = planning?.planned.after_allocation;
+              const stress = planning?.stress.after_allocation;
               const violatesReserve = purchase
                 ? purchase.reserve_shortfall_vnd > 0
-                : optimization !== null && !optimization.feasible;
+                : planned && stress
+                  ? planned.reserve_shortfall_vnd > 0 || stress.reserve_shortfall_vnd > 0
+                  : optimization !== null && !optimization.feasible;
               const minimumBalance = purchase ? purchase.minimum_balance_vnd : (optimization as OptimizationOptionResult).minimum_balance_vnd;
               return (
                 <tr key={option.scenario_id}>
-                  <td>{optionLabel(option.result)}</td>
+                  <td>{planning
+                    ? (index === 0 ? "Giữ ưu tiên hiện tại" : "Đổi ưu tiên")
+                    : optionLabel(option.result)}</td>
                   <td>{purchase ? vnd(purchase.fees_vnd) : "–"}</td>
-                  <td>{vnd(minimumBalance)}</td>
+                  <td>{planned
+                    ? vnd(planned.minimum_balance_vnd) + " ngày " + planned.minimum_balance_date
+                    : vnd(minimumBalance)}</td>
                   <td className={violatesReserve ? "warning" : undefined}>
-                    {purchase
+                    {planning && planned && stress ? (
+                      <>
+                        <div>Lịch dự kiến: {planned.reserve_shortfall_vnd > 0 ? "thiếu " + vnd(planned.reserve_shortfall_vnd) : "đủ dự phòng"}</div>
+                        <div>Stress: {stress.reserve_shortfall_vnd > 0
+                          ? "thiếu " + vnd(stress.reserve_shortfall_vnd) + " ngày " + stress.minimum_balance_date
+                          : "đủ dự phòng"}</div>
+                        {!planning.draft_eligible && <div>Chưa thể tạo bản nháp</div>}
+                      </>
+                    ) : purchase
                       ? violatesReserve
                         ? `Thiếu ${vnd(purchase.reserve_shortfall_vnd)}`
                         : "Không"
@@ -139,7 +158,12 @@ export default function ComparisonTable({ payload }: ComparisonTableProps) {
                         : "Không"}
                   </td>
                   <td>
-                    {optimization
+                    {planning ? planning.goals.map((goal) => (
+                      <div key={goal.goal_id}>
+                        {goal.name}: {vnd(goal.funded_at_deadline_vnd)} / {vnd(goal.target_vnd)} đến {goal.deadline}.
+                        {goal.remaining_gap_vnd > 0 ? " Thiếu " + vnd(goal.remaining_gap_vnd) + "." : " Đủ mục tiêu."}
+                      </div>
+                    )) : optimization
                       ? optimization.unmet_goals.length === 0
                         ? "Không"
                         : optimization.unmet_goals
@@ -156,6 +180,16 @@ export default function ComparisonTable({ payload }: ComparisonTableProps) {
           </tbody>
         </table>
       </div>
+      {hasPlanningOutput && (
+        <p>
+          <small>
+            {changedGoals.length ? "Chênh lệch phân bổ khi đổi ưu tiên: " + changedGoals.map((goal) =>
+              goal.name + " " + (goal.delta_vnd > 0 ? "+" : "−") + vnd(Math.abs(goal.delta_vnd))
+            ).join(", ") + "." : "Hai phương án dành cùng số tiền cho các mục tiêu."}
+            {" Phương án mô phỏng khoản dành một lần vào hạn từng mục tiêu."}
+          </small>
+        </p>
+      )}
       <p>
         <small>{payload.assumptions_note}</small>
       </p>

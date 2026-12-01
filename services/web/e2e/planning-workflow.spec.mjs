@@ -167,6 +167,16 @@ try {
   assert.equal(comparison.payload.workflow_id, clarified.body.workflow_id);
   assert.equal(comparison.payload.workflow_revision, clarified.body.workflow_revision);
   assert.equal(comparison.payload.options.length, 2);
+  for (const option of comparison.payload.options) {
+    const output = option.planning_output;
+    assert.equal(output.allocation_timing, "goal_deadline_lump_sum");
+    assert.equal(output.goals.length, profile.goals.length);
+    assert.match(output.planned.after_allocation.minimum_balance_date, /^\d{4}-\d{2}-\d{2}$/);
+    assert.ok(Number.isSafeInteger(output.stress.after_allocation.reserve_shortfall_vnd));
+  }
+  await page.getByRole("columnheader", { name: "Tiến độ mục tiêu vào hạn" }).waitFor();
+  await page.getByText("Giữ ưu tiên hiện tại", { exact: true }).waitFor();
+  await page.getByText("Đổi ưu tiên", { exact: true }).waitFor();
   const oldScenarioId = comparison.payload.options[0].scenario_id;
   const forecast = clarified.body.workflow.forecast;
   assert.equal(forecast.source, "ledger_transactions");

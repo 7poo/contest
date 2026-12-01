@@ -38,6 +38,7 @@ services:
       target: runtime
     environment:
       FINTWIN_POSTGRES_URL: postgresql+psycopg://fintwin:${FINTWIN_DEV_DB_PASSWORD}@db:5432/fintwin
+      FINTWIN_DEEPSEEK_API_KEY: ${FINTWIN_DEEPSEEK_API_KEY:-}
     depends_on:
       migrate:
         condition: service_completed_successfully

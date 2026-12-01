@@ -54,6 +54,11 @@ from .agent.read_tools import (
     assess_task_completeness,
     bind_authenticated_read_context,
 )
+from .agent.semantic_planner import (
+    SemanticPlannerUnavailable,
+    plan_semantic_question,
+    semantic_planner_configured,
+)
 from .agent.text_router import missing_purchase_fields, parse_text_intent
 from .agent.workflows import (
     ActiveWorkflowExists,
@@ -136,6 +141,8 @@ from .seed import (
     seed_demo_session,
     spending_vnd,
 )
+from .semantic.graph import semantic_catalog
+from .semantic.query import SemanticQuery, execute_semantic_query
 from .semantic.registry import LedgerDatasetNotFound, SemanticLayerError, query_metric
 
 PROFILE_DRAFT_TTL = timedelta(minutes=30)
@@ -276,6 +283,85 @@ class QueryMetricRequest(BaseModel):
 
 class ForecastCashflowRequest(BaseModel):
     horizon_date: date
+
+
+class SemanticQueryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    snapshot_id: str = Field(min_length=1, max_length=36)
+    query: SemanticQuery
+
+
+class SemanticAskRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    snapshot_id: str = Field(min_length=1, max_length=36)
+    question: str = Field(min_length=1, max_length=500)
+
+
+def _semantic_answer(result: dict[str, Any], query: dict[str, Any]) -> str:
+    operation = result["operation"]
+    filters = []
+    if query.get("category"):
+        filters.append(f"danh mục {query['category']}")
+    if query.get("direction"):
+        filters.append("giao dịch thu" if query["direction"] == "income" else "giao dịch chi")
+    transaction_type = query.get("transaction_type")
+    if transaction_type:
+        labels = {
+            "expense": "chi tiêu",
+            "internal_transfer": "chuyển nội bộ",
+            "refund": "hoàn tiền",
+            "debt_principal_repayment": "trả gốc nợ",
+            "paid_on_behalf": "chi hộ",
+            "receivable": "thu hồi phải thu",
+            "salary_income": "lương",
+            "freelance_income": "thu nhập tự do",
+            "allowance_income": "trợ cấp",
+        }
+        filters.append(f"loại {labels.get(transaction_type, transaction_type)}")
+    filter_note = f" ({', '.join(filters)})" if filters else ""
+    if operation == "forecast":
+        return (
+            f"Dự báo giả lập tháng {result['forecast_month']}: "
+            f"thu nhập {result['predicted_income_vnd']:,} VND, "
+            f"chi tiêu cá nhân {result['predicted_expense_vnd']:,} VND, "
+            f"tiền ra {result['predicted_cash_outflow_vnd']:,} VND."
+        )
+    if operation == "metric":
+        labels = {
+            "total_income": "Tổng thu nhập",
+            "actual_expense": "Chi tiêu thực tế",
+            "cash_outflow": "Tiền ra",
+            "net_cashflow": "Dòng tiền ròng",
+            "savings_rate": "Tỷ lệ tiết kiệm",
+        }
+        value = result["value"]
+        if value is None:
+            return "Kỳ này không có thu nhập để tính tỷ lệ tiết kiệm."
+        amount = f"{value:.1%}" if result["unit"] == "ratio" else f"{value:,} VND"
+        groups = result.get("groups") or []
+        breakdown = "\n".join(f"{group['key']}: {group['value']:,} VND" for group in groups)
+        return (
+            f"{labels[result['metric']]} trong dữ liệu demo từ {result['period_start']} "
+            f"đến {result['period_end']}{filter_note}: {amount}."
+            + (f"\n{breakdown}" if breakdown else "")
+        )
+    period = result["period"]
+    scope = f"trong dữ liệu demo từ {period['start_date']} đến {period['end_date']}{filter_note}"
+    if operation == "count":
+        groups = result.get("groups") or []
+        breakdown = "\n".join(f"{group['key']}: {group['count']}" for group in groups)
+        return f"Có {result['count']} giao dịch {scope}." + (f"\n{breakdown}" if breakdown else "")
+    rows = result["transactions"]
+    if not rows:
+        return f"Không có giao dịch khớp bộ lọc {scope}."
+    lines = "\n".join(
+        f"{row['date']} · {row['category']} · "
+        f"{'Thu' if row['direction'] == 'income' else 'Chi'} {row['amount_vnd']:,} VND"
+        for row in rows
+    )
+    return f"Hiển thị {len(rows)} trên {result['count']} giao dịch {scope}.\n{lines}"
 
 
 class AgentTurnRequest(BaseModel):
@@ -1483,6 +1569,51 @@ def create_app(database_url: str | None = None) -> FastAPI:
             "created_at": scenario.created_at,
         }
 
+    @app.get("/tools/semantic-catalog")
+    def semantic_catalog_route(_session: Annotated[Row, Depends(current_session)]):
+        return semantic_catalog()
+
+    @app.post("/tools/semantic-query")
+    def semantic_query_route(
+        body: SemanticQueryRequest, session: Annotated[Row, Depends(current_session)]
+    ):
+        try:
+            with db() as connection:
+                return execute_semantic_query(connection, session.id, body.snapshot_id, body.query)
+        except StaleReadSnapshot as exc:
+            raise HTTPException(status_code=409, detail="snapshot_id is stale") from exc
+        except (LedgerDatasetNotFound, LedgerDatasetNotFoundError) as exc:
+            raise HTTPException(status_code=404, detail="Phiên này chưa có ledger.") from exc
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail="Không truy vấn được kỳ hoặc bộ lọc này trong dữ liệu demo của phiên.",
+            ) from exc
+
+    def _semantic_ask(question: str, snapshot_id: str, session: Row, profile: dict[str, Any]):
+        if snapshot_id != profile["snapshot_id"]:
+            raise HTTPException(status_code=409, detail="snapshot_id is stale")
+        if not 1 <= len(question) <= 500:
+            raise HTTPException(status_code=422, detail="Hãy nhập câu tra cứu từ 1 đến 500 ký tự.")
+        try:
+            query = plan_semantic_question(question, as_of=date.fromisoformat(profile["as_of"]))
+        except SemanticPlannerUnavailable as exc:
+            raise HTTPException(status_code=503, detail="DeepSeek chưa phản hồi được.") from exc
+        if query is None:
+            if not semantic_planner_configured():
+                raise HTTPException(status_code=503, detail="Cần bật DeepSeek để tra cứu qua chat.")
+            raise HTTPException(status_code=422, detail="Chưa có truy vấn phù hợp cho câu hỏi này.")
+        result = semantic_query_route(SemanticQueryRequest(snapshot_id=snapshot_id, query=query), session)
+        return {"query": query.model_dump(mode="json", exclude_none=True), "result": result}
+
+    @app.post("/tools/semantic-ask")
+    def semantic_ask_route(body: SemanticAskRequest, session: Annotated[Row, Depends(current_session)]):
+        if not agent_turn_limiter.allow(session.id):
+            raise HTTPException(status_code=429, detail="too many agent turns; slow down")
+        with db() as connection:
+            profile = _load_profile(connection, session.id)
+        return _semantic_ask(body.question, body.snapshot_id, session, profile)
+
     @app.post("/tools/query-metric")
     def query_metric_route(
         request: QueryMetricRequest, session: Annotated[Row, Depends(current_session)]
@@ -2271,6 +2402,168 @@ def create_app(database_url: str | None = None) -> FastAPI:
             )
         return None
 
+    def _planning_cashflow_summary(snapshot: Snapshot, horizon_date: date) -> dict[str, Any]:
+        """Summarize the lowest existing cashflow checkpoint and reserve gap."""
+        result = safe_to_spend(snapshot, horizon_date)
+        minimum_point = min(
+            result["series"],
+            key=lambda point: (point["balance_vnd"], point["date"]),
+        )
+        return {
+            "minimum_balance_vnd": result["minimum_balance_vnd"],
+            "minimum_balance_date": minimum_point["date"],
+            "reserve_shortfall_vnd": result["shortfall_vnd"],
+        }
+
+    def _planning_option_output(
+        *,
+        snapshot: Snapshot,
+        stress_snapshot: Snapshot,
+        horizon_date: date,
+        goals: list[GoalSpec],
+        result: dict[str, Any],
+        planned_before: dict[str, Any],
+        stress_before: dict[str, Any],
+        forecast_month_start: date,
+    ) -> dict[str, Any]:
+        allocation = result["allocation"]
+        allocation_items = tuple(
+            CashItem(goal.deadline, -allocation[goal.goal_id], f"goal allocation {goal.goal_id}")
+            for goal in goals
+            if allocation[goal.goal_id] > 0
+        )
+        planned_after_snapshot = replace(
+            snapshot, items=snapshot.items + allocation_items
+        )
+        stress_after_snapshot = replace(
+            stress_snapshot, items=stress_snapshot.items + allocation_items
+        )
+        planned_after = _planning_cashflow_summary(planned_after_snapshot, horizon_date)
+        stress_after = _planning_cashflow_summary(stress_after_snapshot, horizon_date)
+        goal_funding = []
+        for goal in goals:
+            new_allocation = allocation[goal.goal_id]
+            funded_at_deadline = goal.funded_vnd + new_allocation
+            goal_funding.append(
+                {
+                    "goal_id": goal.goal_id,
+                    "name": goal.name,
+                    "deadline": goal.deadline.isoformat(),
+                    "target_vnd": goal.target_vnd,
+                    "already_funded_vnd": goal.funded_vnd,
+                    "new_allocation_vnd": new_allocation,
+                    "funded_at_deadline_vnd": funded_at_deadline,
+                    "remaining_gap_vnd": goal.target_vnd - funded_at_deadline,
+                }
+            )
+        draft_eligible = (
+            result.get("feasible") is True
+            and planned_after["reserve_shortfall_vnd"] == 0
+            and stress_after["reserve_shortfall_vnd"] == 0
+        )
+        return {
+            "allocation_timing": "goal_deadline_lump_sum",
+            "goals": goal_funding,
+            "planned": {
+                "before_allocation": planned_before,
+                "after_allocation": planned_after,
+            },
+            "stress": {
+                "forecast_month_start": forecast_month_start.isoformat(),
+                "before_allocation": stress_before,
+                "after_allocation": stress_after,
+            },
+            "draft_eligible": draft_eligible,
+        }
+
+    def _allocation_deltas(options: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if len(options) != 2:
+            return []
+        baseline = {goal["goal_id"]: goal for goal in options[0]["planning_output"]["goals"]}
+        changed = {goal["goal_id"]: goal for goal in options[1]["planning_output"]["goals"]}
+        return [
+            {
+                "goal_id": goal_id,
+                "name": baseline[goal_id]["name"],
+                "baseline_option_vnd": baseline[goal_id]["new_allocation_vnd"],
+                "changed_priority_option_vnd": changed[goal_id]["new_allocation_vnd"],
+                "delta_vnd": (
+                    changed[goal_id]["new_allocation_vnd"]
+                    - baseline[goal_id]["new_allocation_vnd"]
+                ),
+            }
+            for goal_id in baseline
+        ]
+
+    def _planning_comparison_text(
+        deltas: list[dict[str, Any]],
+        options: list[dict[str, Any]],
+        priority_goal_name: str,
+    ) -> str:
+        def money(amount: int) -> str:
+            return f"{amount:,}".replace(",", ".")
+
+        gains = [item for item in deltas if item["delta_vnd"] > 0]
+        losses = [item for item in deltas if item["delta_vnd"] < 0]
+        if gains or losses:
+            changes = []
+            changes.extend(
+                f"{item['name']} tăng {money(item['delta_vnd'])} VND"
+                for item in gains
+            )
+            changes.extend(
+                f"{item['name']} giảm {money(-item['delta_vnd'])} VND"
+                for item in losses
+            )
+            allocation_text = "So với phương án 1, phương án 2: " + "; ".join(changes) + "."
+        else:
+            allocation_text = "Phương án 2 không đổi mức phân bổ cho các mục tiêu so với phương án 1."
+
+        def path_text(number: int, label: str, before: dict[str, Any], after: dict[str, Any]) -> str:
+            after_gap = after["reserve_shortfall_vnd"]
+            reserve_text = (
+                f"thiếu sàn dự trữ {money(after_gap)} VND"
+                if after_gap
+                else "không thiếu sàn dự trữ"
+            )
+            return (
+                f"PA {number} {label}: trước phân bổ đáy {money(before['minimum_balance_vnd'])} VND "
+                f"({before['minimum_balance_date']}), sau phân bổ đáy "
+                f"{money(after['minimum_balance_vnd'])} VND ({after['minimum_balance_date']}), {reserve_text}"
+            )
+
+        reserve_lines = []
+        for number, option in enumerate(options, start=1):
+            output = option["planning_output"]
+            reserve_lines.append(
+                path_text(
+                    number,
+                    "dòng tiền dự kiến",
+                    output["planned"]["before_allocation"],
+                    output["planned"]["after_allocation"],
+                )
+            )
+            reserve_lines.append(
+                path_text(
+                    number,
+                    f"stress tháng {output['stress']['forecast_month_start']}",
+                    output["stress"]["before_allocation"],
+                    output["stress"]["after_allocation"],
+                )
+            )
+        return (
+            f"Đã so sánh phương án hiện tại với phương án ưu tiên {priority_goal_name}. "
+            + allocation_text
+            + " "
+            + " ".join(reserve_lines)
+            + " "
+            + "; ".join(
+                f"PA {number} {'đủ' if option['planning_output']['draft_eligible'] else 'chưa đủ'} điều kiện tạo bản nháp"
+                for number, option in enumerate(options, start=1)
+            )
+            + ". Phân bổ là khoản một lần tại ngày hạn mục tiêu, không phải mức góp hàng tháng."
+        )
+
     def _planning_response(
         *,
         record: WorkflowRecord,
@@ -2444,6 +2737,11 @@ def create_app(database_url: str | None = None) -> FastAPI:
                     }
                 )
                 risk = compare_monthly_forecast_risk(snapshot, monthly_forecast, horizon_date)
+                stress_snapshot = forecast_stress_snapshot(
+                    snapshot, monthly_forecast, horizon_date
+                )
+                planned_before = _planning_cashflow_summary(snapshot, horizon_date)
+                stress_before = _planning_cashflow_summary(stress_snapshot, horizon_date)
                 priority_payload = asdict(preferences)
                 priority_payload["snapshot_id"] = preferences.snapshot_id
                 priority_hint = preferences.confirmed_choices.priority_hint
@@ -2538,12 +2836,27 @@ def create_app(database_url: str | None = None) -> FastAPI:
                             "scenario_id": record.scenario_id,
                             "assumptions": record.assumptions,
                             "result": record.result,
+                            "planning_output": _planning_option_output(
+                                snapshot=snapshot,
+                                stress_snapshot=stress_snapshot,
+                                horizon_date=horizon_date,
+                                goals=goal_specs,
+                                result=record.result,
+                                planned_before=planned_before,
+                                stress_before=stress_before,
+                                forecast_month_start=month_start,
+                            ),
                             "created_at": record.created_at,
                         }
                         for record in compared
                     ],
                 }
-                return updated, comparison, "Đã tính hai phương án từ hồ sơ và dữ liệu giao dịch tổng hợp hiện có."
+                comparison["allocation_deltas"] = _allocation_deltas(comparison["options"])
+                return updated, comparison, _planning_comparison_text(
+                    comparison["allocation_deltas"],
+                    comparison["options"],
+                    selected_goal.name,
+                )
         except StaleWorkflowRevision as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except StaleReadSnapshot as exc:
@@ -2990,13 +3303,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
     def agent_text_turn(
         body: AgentTurnRequest, session: Annotated[Row, Depends(current_session)]
     ):
-        """Text-only deterministic adapter through the existing typed BE routes.
-
-        This route intentionally has no provider/model dependency. It parses a
-        small Vietnamese demo-intent allowlist and delegates every financial
-        number to the existing summary/simulation/draft endpoints. Free text
-        outside that allowlist gets clarification without a tool call.
-        """
+        """Route demo intents to typed tools, with explicit opt-in for semantic questions."""
         if not agent_turn_limiter.allow(session.id):
             raise HTTPException(status_code=429, detail="too many agent turns; slow down")
         with db() as connection:
@@ -3009,14 +3316,26 @@ def create_app(database_url: str | None = None) -> FastAPI:
 
         turn_id = _next_turn_id(session.id)
         as_of = date.fromisoformat(profile["as_of"])
-        planning_response = _agent_planning_turn(body, session, profile, turn_id)
-        if planning_response is not None:
-            return planning_response
-        intent = parse_text_intent(body.input_text, as_of=as_of)
+        prefix, separator, question = body.input_text.partition(":")
+        semantic_request = bool(separator) and prefix.strip().casefold() == "tra cứu"
+        if not semantic_request:
+            planning_response = _agent_planning_turn(body, session, profile, turn_id)
+            if planning_response is not None:
+                return planning_response
+        intent = parse_text_intent("" if semantic_request else body.input_text, as_of=as_of)
         events: list[dict[str, Any]] = []
         assistant_text: str
 
-        if intent.kind == "summary":
+        if semantic_request:
+            try:
+                answer = _semantic_ask(question.strip(), body.snapshot_id, session, profile)
+            except HTTPException as exc:
+                if exc.status_code not in (404, 422, 503):
+                    raise
+                assistant_text = exc.detail
+            else:
+                assistant_text = _semantic_answer(answer["result"], answer["query"])
+        elif intent.kind == "summary":
             if intent.invalid_fields:
                 assistant_text = "Ngày tính đến không hợp lệ. Hãy nêu ngày từ ngày hồ sơ trở đi."
             else:
