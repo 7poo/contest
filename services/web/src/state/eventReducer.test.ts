@@ -89,6 +89,10 @@ function activeState(): EventReducerState {
   return result.state;
 }
 
+function stateWithPlanningComparison(workflowRevision = 2): EventReducerState {
+  return acceptUiEvent(activeState(), validPlanningComparisonEvent("workflow-a", workflowRevision));
+}
+
 describe("F05 event reducer", () => {
   it("accepts schema v1 allowlisted events with the active session, turn, snapshot, and typed payload", () => {
     const state = acceptUiEvent(activeState(), validCashflowEvent());
@@ -181,5 +185,104 @@ describe("F05 event reducer", () => {
     expect(response.accepted).toBe(true);
     expect(response.state.events).toEqual([]);
     expect(response.assistant_text).toBe("Đây là so sánh mới.");
+  });
+
+  it("keeps the current planning comparison through clarification and read-only turns in the same workflow", () => {
+    const original = stateWithPlanningComparison();
+    const comparison = original.events[0];
+    expect(comparison?.type).toBe("ui.comparison");
+
+    const sideRead = beginEventTurn(original, "session-a", "snapshot-a", {
+      workflow_id: "workflow-a",
+      workflow_revision: 2,
+    });
+    expect(sideRead.state.events).toEqual([comparison]);
+    const readResponse = acceptAgentTurnResponse(sideRead.state, sideRead.requestId, {
+      schema_version: 1,
+      session_id: "session-a",
+      turn_id: 2,
+      snapshot_id: "snapshot-a",
+      assistant_text: "Đây là kết quả tra cứu.",
+      workflow_id: null,
+      workflow_revision: null,
+      workflow: null,
+      events: [],
+    });
+    expect(readResponse.accepted).toBe(true);
+    expect(readResponse.state.events).toEqual([comparison]);
+
+    const clarification = beginEventTurn(readResponse.state, "session-a", "snapshot-a", {
+      workflow_id: "workflow-a",
+      workflow_revision: 2,
+    });
+    const clarificationResponse = acceptAgentTurnResponse(clarification.state, clarification.requestId, {
+      schema_version: 1,
+      session_id: "session-a",
+      turn_id: 3,
+      snapshot_id: "snapshot-a",
+      assistant_text: "Bạn muốn ưu tiên mục tiêu nào?",
+      workflow_id: "workflow-a",
+      workflow_revision: 2,
+      workflow: { status: "comparison_ready", snapshot_id: "snapshot-a", base_version: 1 },
+      events: [],
+    });
+    expect(clarificationResponse.accepted).toBe(true);
+    expect(clarificationResponse.state.events).toEqual([comparison]);
+  });
+
+  it("clears a retained comparison when its workflow cursor changes or is absent", () => {
+    const original = stateWithPlanningComparison();
+    const staleRevision = beginEventTurn(original, "session-a", "snapshot-a", {
+      workflow_id: "workflow-a",
+      workflow_revision: 3,
+    });
+    expect(staleRevision.state.events).toEqual([]);
+
+    const noWorkflow = beginEventTurn(original, "session-a", "snapshot-a");
+    expect(noWorkflow.state.events).toEqual([]);
+
+    const started = beginEventTurn(original, "session-a", "snapshot-a", {
+      workflow_id: "workflow-a",
+      workflow_revision: 2,
+    });
+    const changedResponse = acceptAgentTurnResponse(started.state, started.requestId, {
+      schema_version: 1,
+      session_id: "session-a",
+      turn_id: 2,
+      snapshot_id: "snapshot-a",
+      assistant_text: "Đã cập nhật phương án.",
+      workflow_id: "workflow-a",
+      workflow_revision: 3,
+      workflow: { status: "comparison_ready", snapshot_id: "snapshot-a", base_version: 1 },
+      events: [],
+    });
+    expect(changedResponse.state.events).toEqual([]);
+  });
+
+  it("replaces a retained comparison when the same workflow returns a newer comparison", () => {
+    const original = stateWithPlanningComparison();
+    const started = beginEventTurn(original, "session-a", "snapshot-a", {
+      workflow_id: "workflow-a",
+      workflow_revision: 2,
+    });
+    const replacement = validPlanningComparisonEvent("workflow-a", 2);
+    replacement.turn_id = 2;
+    replacement.tool_call_id = "comparison-latest";
+    replacement.payload.assumptions_note = "Updated comparison.";
+    const response = acceptAgentTurnResponse(started.state, started.requestId, {
+      schema_version: 1,
+      session_id: "session-a",
+      turn_id: 2,
+      snapshot_id: "snapshot-a",
+      assistant_text: "Đây là so sánh mới.",
+      workflow_id: "workflow-a",
+      workflow_revision: 2,
+      workflow: { status: "comparison_ready", snapshot_id: "snapshot-a", base_version: 1 },
+      events: [replacement],
+    });
+
+    expect(response.state.events).toHaveLength(1);
+    expect(response.state.events[0]?.tool_call_id).toBe("comparison-latest");
+    expect(response.state.events[0]?.payload.assumptions_note).toBe("Updated comparison.");
   });
 });

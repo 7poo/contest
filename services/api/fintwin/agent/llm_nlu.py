@@ -25,10 +25,12 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from .amount_support import supported_fee_amount, supported_purchase_amount
 from .insights import has_compare_cue, has_other_read_cue
 from .llm_client import JsonChatClient, LlmUnavailable
 from .planning import PlanningCommand, fold_text
 from .read_tools import ProfileGoalReadResult
+from .smalltalk import SmalltalkResult, smalltalk_reply
 from .text_router import (
     MAX_AMOUNT_VND,
     MetricArguments,
@@ -36,6 +38,7 @@ from .text_router import (
     PurchaseArguments,
     TextIntent,
     missing_purchase_fields,
+    read_installment_term,
 )
 
 # Dates the model resolves must stay near the profile date. The typed routes
@@ -475,15 +478,52 @@ def rule_is_confident(intent: TextIntent, text: str) -> bool:
         # so the model reads those.
         assert intent.metric is not None
         return intent.metric.metric != "actual_expense" or intent.metric.category is not None
+    if intent.kind == "compare_payment":
+        assert intent.purchase is not None
+        return (
+            intent.purchase.amount_vnd == supported_purchase_amount(text)
+            and (
+                intent.purchase.total_fees_vnd is None
+                or intent.purchase.total_fees_vnd == supported_fee_amount(text)
+            )
+        )
     if intent.kind != "purchase":
         return True
     assert intent.purchase is not None
+    if intent.purchase.amount_vnd != supported_purchase_amount(text):
+        return False
+    if (
+        intent.purchase.total_fees_vnd is not None
+        and intent.purchase.total_fees_vnd != supported_fee_amount(text)
+    ):
+        return False
     if intent.purchase.payment_type == "installment" or has_compare_cue(text):
         return False
     folded = fold_text(text)
     if _CORRECTION.search(folded) or _COMPOUND_AMOUNT.search(folded):
         return False
     return len(_MONEY_MENTION.findall(folded)) == 1
+
+
+def without_unsupported_rule_amount(intent: TextIntent, text: str) -> TextIntent:
+    """Validate money and explicit installment terms before a purchase runs.
+
+    The gateway applies this after rule/model merging as a final boundary. In
+    particular, a disabled or unavailable model must not cause the original
+    deterministic amount to run after the confidence check requested review.
+    """
+    if intent.kind not in {"purchase", "compare_payment"} or intent.purchase is None:
+        return intent
+    purchase = intent.purchase
+    if purchase.amount_vnd is not None and purchase.amount_vnd != supported_purchase_amount(text):
+        purchase = replace(purchase, amount_vnd=None)
+    if purchase.total_fees_vnd is not None and purchase.total_fees_vnd != supported_fee_amount(text):
+        purchase = replace(purchase, total_fees_vnd=None)
+    if purchase.payment_type == "installment" or "installment" in intent.options:
+        term_mentioned, term = read_installment_term(text)
+        if term_mentioned and term != purchase.term_months:
+            purchase = replace(purchase, term_months=term)
+    return replace(intent, purchase=purchase) if purchase != intent.purchase else intent
 
 
 class LlmIntentInterpreter:
@@ -496,6 +536,10 @@ class LlmIntentInterpreter:
             return LlmUnderstanding.model_validate(raw)
         except (LlmUnavailable, ValidationError):
             return None
+
+    def smalltalk(self, text: str, *, channel: str = "text") -> SmalltalkResult | None:
+        """Guarded free-form reply for a turn no typed route understood."""
+        return smalltalk_reply(self._client, text, channel=channel)
 
     def interpret(
         self,
@@ -559,60 +603,23 @@ def _without_amount(understanding: LlmUnderstanding) -> LlmUnderstanding:
 def _drop_unsupported_amount(understanding: LlmUnderstanding, text: str) -> LlmUnderstanding:
     """Keep the model's amount only when the user's text supports it.
 
-    Supported means either a digit-based money mention in the text parses to
-    exactly that amount, or the text is accented and states an amount in
-    words with a unit ("năm mươi chín triệu", "nửa tỷ"), which is unambiguous.
-    Anything else was guessed: no unit ("mua xe 300"), or spelled numbers
-    typed without diacritics ("sau muoi sau trieu": 66 or 16? "tam": 3 or 8),
-    which evals showed the model silently misreading. Then the gateway asks.
+    The text-side verifier must find one exact, unambiguous purchase amount.
+    It understands a conservative set of digit and accented spoken forms,
+    ignores fee mentions, and honors the final side of a correction. Guessed,
+    partial, unitless, unaccented, ranged, or conflicting values are asked
+    about instead.
     """
     amount = _amount(understanding)
-    if amount is None:
-        return understanding
-    folded = fold_text(text)
-    if amount in _digit_amounts(folded):
-        return understanding
-    if _NON_ASCII.search(text) and _SPELLED_AMOUNT.search(folded):
-        return understanding
-    return _without_amount(understanding)
-
-
-_NON_ASCII = re.compile(r"[^\x00-\x7f]")
-_NUMBER_WORDS = r"(?:mot|hai|ba|bon|tu|nam|lam|sau|bay|tam|chin|muoi|muoi|mot|tram|chuc|ruoi|nua|le|linh)"
-_SPELLED_AMOUNT = re.compile(rf"(?<![a-z]){_NUMBER_WORDS}\s+(?:trieu|ty|ti|nghin|ngan)(?![a-z])")
-_UNIT_SCALE = {
-    "trieu": 1_000_000, "tr": 1_000_000, "cu": 1_000_000,
-    "ty": 1_000_000_000, "ti": 1_000_000_000,
-    "k": 1_000, "nghin": 1_000, "ngan": 1_000,
-    "dong": 1, "d": 1, "vnd": 1,
-}
-_DIGIT_MENTION = re.compile(
-    r"(?P<number>\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(?P<chuc>chuc\s*)?"
-    r"(?P<unit>trieu|tr|cu|ty|ti|k|nghin|ngan|dong|vnd|d)(?![a-z])"
-    r"(?:\s*(?P<tail>\d{1,3})(?!\d)(?![.,]\d)|\s+(?P<half>ruoi)(?![a-z]))?"
-)
-
-
-def _digit_amounts(folded: str) -> set[int]:
-    """Every VND value a digit-based money mention in the text can denote.
-
-    Generous on purpose (a trailing number after "triệu"/"tỷ" is read both as
-    part of the amount and not), because it only decides whether the model's
-    amount is supported, never what the amount is.
-    """
-    values: set[int] = set()
-    for match in _DIGIT_MENTION.finditer(folded):
-        raw, unit, tail = match.group("number"), match.group("unit"), match.group("tail")
-        if re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", raw):
-            number = float(re.sub(r"[.,]", "", raw))
-        else:
-            number = float(raw.replace(",", "."))
-        scale = _UNIT_SCALE[unit] * (10 if match.group("chuc") else 1)
-        base = round(number * scale)
-        values.add(base)
-        if tail and unit in ("trieu", "tr", "cu", "ty", "ti"):
-            step = scale // 10 ** len(tail)
-            values.add(base + int(tail) * step)
-        if match.group("half"):  # "6 triệu rưỡi" = 6.500.000
-            values.add(base + scale // 2)
-    return values
+    result = understanding
+    if amount is not None and amount != supported_purchase_amount(text):
+        result = _without_amount(result)
+    purchase = result.purchase
+    if (
+        purchase is not None
+        and purchase.total_fees_vnd is not None
+        and purchase.total_fees_vnd != supported_fee_amount(text)
+    ):
+        result = result.model_copy(
+            update={"purchase": result.purchase.model_copy(update={"total_fees_vnd": None})}
+        )
+    return result

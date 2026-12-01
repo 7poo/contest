@@ -54,6 +54,7 @@ export class TextFallbackAdapter implements VoiceProviderAdapter {
       {
         input_text: input.text,
         snapshot_id: snapshotId,
+        ...(input.requestId ? { request_id: input.requestId } : {}),
         ...(workflowId && workflowRevision !== undefined
           ? { workflow_id: workflowId, workflow_revision: workflowRevision }
           : {}),

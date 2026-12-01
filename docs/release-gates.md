@@ -6,7 +6,7 @@ Workspace local đã qua các luồng text planning, chia bill, đối soát, th
 
 | Gate | Owner | Bằng chứng yêu cầu | Trạng thái hiện tại |
 | --- | --- | --- | --- |
-| G0 Backend cục bộ | Backend/QA | Cài đặt, test và lint local | `scripts/check.ps1` đạt. Pytest SQLite **292 passed, 9 skipped**, Ruff sạch. Web **70 test đạt**, typecheck và build đạt. |
+| G0 Backend cục bộ | Backend/QA | Cài đặt, test và lint local | Đo ngày 01/12/2026 với bộ nghiệm thu chat: pytest **420 passed, 15 skipped**. Ruff, **80 test web**, typecheck và build đạt. |
 | G1 Lõi tài chính | Finance | Cashflow theo ngày, mô phỏng, goal optimization và reserve | Đạt local. Stress dùng gross outflow. Chia bill đổi chi tiêu cá nhân mà giữ nguyên gross outflow. |
 | G2 Dữ liệu và ghi | Backend | Session isolation, stale guards, draft/confirm, audit và retry | PostgreSQL local **301 passed**. Hai xác nhận đồng thời cùng khóa trả cùng receipt. Hai draft cạnh tranh trả 200/409, version chỉ tăng một lần. Vẫn cần nghiệm thu cấu hình quota/proxy trên build công khai. |
 | G3 Spike giọng nói | Voice | Case tiếng Việt, tool, độ trễ và ngắt lời trên provider thật | Backend và Chromium đã kiểm transport mô phỏng. `evals/voice-results.csv` đánh dấu 10 case provider thật `NOT_RUN` vì thiếu credential. |
@@ -26,6 +26,19 @@ Workspace local đã qua các luồng text planning, chia bill, đối soát, th
 | 03/12 | Kiểm tra lại URL đã deploy và quota, đóng gói không có secrets, nộp sớm và lưu biên nhận. |
 
 Không trình bày goal optimizer, giọng nói trực tiếp (live voice), fallback văn bản, hay bản deploy công khai như đã hoàn thành cho đến khi gate tương ứng pass. Nếu lịch bị dồn ép, bỏ CSV/OCR và các tính năng P1 khác trước.
+
+## Bằng chứng đo ngày 02/12/2026 — Voice qua worker Zipformer và VieNeu
+
+- Chromium đã kiểm bấm để nói, chốt tự động, dừng âm thanh khi chen lời và giải phóng mic với nguồn audio giả lập. Thử đường WebAudio, Zipformer thật, API tài chính thật và VieNeu thật bằng WAV tổng hợp tiếng Việt. Luồng text và các kiểm thử draft/confirm vẫn qua.
+- VieNeu CUDA trên RTX 3050 Ti ghi nhận P50/P95 **159/236 ms** đến PCM có tiếng trong 50 lượt đã làm nóng. Cặp yêu cầu đồng thời đều hoàn thành. Đây là số của worker trên loopback, không phải độ trễ từ mic đến loa.
+- 10/10 tiến trình VieNeu CUDA mới phát được PCM có tiếng ở lần gọi đầu khi weights đã có trên đĩa. Từ lúc gửi HTTP đến mẫu có tiếng đầu, P50 là 11,31 s và max 12,99 s. Hai ca đối chiếu text V01 và V12 qua API trả đúng mức chi trước lương và số kỳ đã sửa.
+- G3 và phần voice của G4 vẫn cần đối chứng với người nói thật, loa ngoài, điện thoại và HTTPS. [Bảng theo dõi VO-0…6](voice-implementation-plan.md#5-bảng-theo-dõi-triển-khai) · [Bộ eval](../evals/voice-results.csv)
+
+## Bằng chứng đo ngày 01/12/2026 — Chat trước khi nối voice
+
+- Bộ API, NLU và semantic theo chủ đề đạt **96 passed, 6 skipped**. Trong ca tra cứu xen giữa planning, semantic API và chat cùng trả tổng chi **18 triệu VND** tháng 10/2026 của An. Test giữ nguyên revision của planning.
+- Chromium qua hai luồng hoạch định, gồm kịch bản tiếng Việt của Bình. Trong ca làm rơi phản hồi tạo nháp, trình duyệt gửi lại cùng UUID và backend trả cùng nháp. Lưu kế hoạch và tải lại qua UI đạt.
+- Chromium xử lý từ chối mic, retry khi mất mạng và khôi phục fallback text. Voice provider thật và thiết bị thứ hai qua HTTPS còn chờ. [Bộ nghiệm thu](planning-demo-spec.md#bộ-kiểm-thử-chat-trước-khi-nối-voice) · [Handoff](../HANDOFF.md)
 
 ## Bằng chứng đo ngày 01/12/2026 — Semantic graph v2 và hoạch định
 

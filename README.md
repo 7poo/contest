@@ -67,6 +67,18 @@ Trong terminal API, đặt `FINTWIN_REALTIME_ENABLED=1` và cấp `FINTWIN_OPENA
 
 Trên localhost hoặc HTTPS, nút mic bắt đầu lượt thu âm và lần bấm tiếp theo chốt transcript. Transcript đi qua cùng API hội thoại như text. Kết quả được đọc bằng giọng Việt cài cục bộ nếu trình duyệt có hỗ trợ. [Luồng WebRTC và kiểm quyền](docs/api-contract.md#realtime-webrtc)
 
+### Chạy demo Zipformer và VieNeu trên Windows
+
+Cài [worker và model](services/voice_call/README.md#worker-audio-riêng-cho-api-fintwin) vào môi trường riêng của `services/voice_call`. Sau đó, chạy lệnh từ thư mục gốc trong PowerShell 7:
+
+```powershell
+.\scripts\start-voice-local.ps1
+```
+
+Mở http://127.0.0.1:5174/. Nút **Nói** bắt đầu hoặc chốt một lượt. Nút hình điện thoại mở hoặc kết thúc cuộc gọi thử nghiệm. Script tải model khi cần và làm nóng bằng một câu giả lập trước khi báo sẵn sàng. Dùng `-TtsEngine turbo-fp32` nếu không có CUDA hoặc `-SkipWarmup` để bỏ qua bước làm nóng. API và worker chạy trên loopback, với DB demo riêng trong thư mục tạm. [Kế hoạch và bảng nghiệm thu](docs/voice-implementation-plan.md)
+
+Khi triển khai qua HTTPS, API kết nối worker trên mạng nội bộ. Với Nginx, mount riêng bản Silero đã tải vào `/usr/share/nginx/html/voice-models/silero_vad.onnx` ở chế độ chỉ đọc. Trình duyệt kiểm hash của model và xử lý phát hiện tiếng nói tại thiết bị. Khi thiếu model, trình duyệt dùng phát hiện theo mức âm lượng. Độ chính xác và hiện tượng vọng âm cần kiểm trên từng thiết bị.
+
 ## Bật LLM DeepSeek cho câu tự nhiên
 
 Đặt `FINTWIN_LLM_ENABLED=1` và `FINTWIN_DEEPSEEK_API_KEY` trong file `.env` đã được Git bỏ qua (mẫu ở `.env.example`), rồi chạy API bằng:
@@ -90,11 +102,15 @@ Trong `services/web`, dùng `npm test` cho unit tests và `npm run typecheck` ch
 
 Để chạy bộ backend test trong container, dùng `docker compose --profile test run --rm --build api-tests`.
 
+[Bộ nghiệm thu chat trước khi nối voice](docs/planning-demo-spec.md#bộ-kiểm-thử-chat-trước-khi-nối-voice) có dữ liệu kiểm thử, kết quả mong đợi và lệnh chạy từ API đến Chromium.
+
 ## Tài liệu
 
 - Kiến trúc đang chạy, sơ đồ planning và ranh giới ghi dữ liệu. [Kiến trúc MVP](docs/architecture.md)
 - Thiết kế từng tầng và các khả năng mở rộng được đề xuất. [Kiến trúc L1–L7](docs/architecture-intelligence-layers.md)
 - Route, payload, lỗi và cách truy vết tới module. [API contract](docs/api-contract.md) · [Codemap](docs/codemap.md)
 - Việc còn mở và cách nghiệm thu theo kịch bản. [Checklist MVP](docs/release-plan-intelligence.md) · [Backend](docs/release-plan-be.md) · [Frontend](docs/release-plan-fe.md) · [Voice](docs/release-plan-ai.md)
+- Cuộc gọi hội thoại 2 chiều theo vai: service độc lập `services/voice_call/`, chưa nối vào API/web. [Voice call](docs/voice-call.md)
+- Các bước nối STT, VieNeu và cuộc gọi hai chiều, kèm ngưỡng và bảng theo dõi. [Kế hoạch triển khai giọng nói](docs/voice-implementation-plan.md)
 
 Mã backend ở `services/api/fintwin/`, frontend ở `services/web/`, kiểm thử backend ở `tests/` và bộ đo voice ở `evals/`. Quy ước làm việc và hook của dự án nằm trong [AGENTS.md](AGENTS.md).

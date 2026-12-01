@@ -37,6 +37,17 @@ def _add_months(day: date, months: int) -> date:
     return date(year, month, min(day.day, last.day))
 
 
+def next_cash_item_date(item: CashItem, on_or_after: date) -> date | None:
+    """Find the next scheduled date using the original monthly anchor."""
+    if item.due_date >= on_or_after:
+        return item.due_date
+    if item.recurrence != "monthly":
+        return None
+    months = (on_or_after.year - item.due_date.year) * 12 + on_or_after.month - item.due_date.month
+    candidate = _add_months(item.due_date, months)
+    return candidate if candidate >= on_or_after else _add_months(item.due_date, months + 1)
+
+
 def _occurrences(item: CashItem, as_of: date, through: date) -> list[date]:
     """Dates `item` actually lands on within `[as_of, through]`.
 

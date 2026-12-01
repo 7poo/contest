@@ -40,10 +40,12 @@ describe("TextFallbackAdapter (F07 fallback path — no real provider involved)"
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toContain("/agent/turns");
     expect(init.headers).toMatchObject({ Authorization: "Bearer secret-token" });
-    expect(JSON.parse(init.body as string)).toEqual({
+    const body = JSON.parse(init.body as string);
+    expect(body).toMatchObject({
       input_text: "Mức chi an toàn 30 ngày tới?",
       snapshot_id: "snapshot-a",
     });
+    expect(body.request_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
   });
 
   it("emits turn.started/transcript.final/tool.completed lifecycle events, never a fabricated transcript", async () => {

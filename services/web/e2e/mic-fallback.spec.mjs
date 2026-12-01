@@ -144,8 +144,11 @@ try {
   await clickMicWithText(page, QUESTION);
   const failedRequest = await failedRequestPromise;
   assert.ok(failedRequest.failure()?.errorText, "offline `/agent/turns` request did not fail at the browser network layer");
-  assert.equal(agentRequests.length, 1, "offline typed fallback did not make exactly one agent request");
   await page.getByRole("alert").getByText("Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.", { exact: true }).waitFor();
+  const offlineAttempts = agentRequests.map((request) => request.postDataJSON());
+  assert.equal(offlineAttempts.length, 3, "offline attempts must stop at the retry limit");
+  assert.ok(offlineAttempts[0].request_id);
+  assert.ok(offlineAttempts.every((request) => request.request_id === offlineAttempts[0].request_id));
   assert.equal(await page.locator(".workspace-cashflow-panel").count(), 0, "offline failure rendered a workspace event");
   assert.ok(!(await status.textContent())?.includes("đã gửi"), "offline failure must not claim the question reached the backend");
 
@@ -195,7 +198,8 @@ try {
     .getByText(new Intl.NumberFormat("vi-VN").format(event.payload.summary.available_vnd) + " đ", { exact: true })
     .waitFor();
   assert.ok(!(await status.textContent())?.includes("đã gửi"), "fallback notice must describe the text path, not claim delivery");
-  assert.equal(agentRequests.length, 2, "the browser should have made one offline and one successful agent request");
+  assert.equal(agentRequests.length, offlineAttempts.length + 1);
+  assert.notEqual(request.request_id, offlineAttempts[0].request_id, "a new submission needs a fresh UUID");
   const micFailures = await page.evaluate(() => window.__fintwinMicFailures.map((failure) => failure.name));
   assert.deepEqual(micFailures, ["NotAllowedError", "NotAllowedError", "NotAllowedError"]);
   assert.equal(pageErrors.length, 0, "Chromium reported an uncaught page exception");

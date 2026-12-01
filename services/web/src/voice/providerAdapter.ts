@@ -47,6 +47,8 @@ export interface VoiceUserTurnInput {
    * it and uses one manually committed microphone turn.
    */
   text: string;
+  /** Client UUID for this logical turn, reused by the API transport on retries. */
+  requestId?: string;
 }
 
 /**
@@ -83,7 +85,7 @@ export type AdapterStatus = "idle" | "connecting" | "connected" | "unavailable" 
  * it cannot proceed — callers use that to decide whether to fall back.
  */
 export interface VoiceProviderAdapter {
-  readonly kind: "realtime-provider" | "text-fallback";
+  readonly kind: "realtime-provider" | "local-stt-provider" | "text-fallback";
   readonly status: AdapterStatus;
   connect(context: AdapterConnectContext): Promise<void>;
   disconnect(): void;

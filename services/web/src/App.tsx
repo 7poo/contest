@@ -116,6 +116,10 @@ export default function App() {
               onSubmitText={(text) => void chat.askFreeText(text)}
               onStartVoice={chat.startVoiceTurn}
               onStopVoice={chat.stopVoiceTurn}
+              onStopSpeech={chat.stopSpeech}
+              callAvailable={chat.callAvailable}
+              callActive={chat.callActive}
+              onToggleCall={chat.toggleCall}
               voiceFallbackNotice={chat.voiceFallbackNotice}
               utilityOpen={utilityOpen}
               onToggleUtility={() => setUtilityOpen(true)}

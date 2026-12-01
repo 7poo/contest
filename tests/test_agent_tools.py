@@ -12,8 +12,10 @@ from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
+from fintwin.agent.amount_support import supported_purchase_amount
 from fintwin.agent.insights import has_compare_cue, parse_insight_intent
 from fintwin.agent.llm_nlu import LlmIntentInterpreter
+from fintwin.agent.vi_format import format_vnd
 from fintwin.app import create_app
 from fintwin.db_schema import drafts, plans, scenarios
 from sqlalchemy import create_engine, func, select
@@ -244,7 +246,7 @@ def test_payment_comparison_stores_scenarios_and_shows_the_comparison(tmp_path):
     assert sorted(o["result"]["payment_type"] for o in payload["options"]) == ["cash", "installment"]
     for option in payload["options"]:
         assert option["assumptions"]["amount_vnd"] == 30_000_000
-        assert f"{option['result']['total_cost_vnd']:,} VND" in turn["assistant_text"]
+        assert format_vnd(option["result"]["total_cost_vnd"], channel="text") in turn["assistant_text"]
     assert "giả định" in turn["assistant_text"]
     assert _count(url, scenarios, session_id) == 2
     assert _count(url, drafts, session_id) == 0
@@ -312,7 +314,4 @@ def test_compare_cue_needs_two_option_families_or_an_explicit_comparison(text, e
     ],
 )
 def test_digit_amount_followed_by_half_supports_the_half_value(text, amount, supported):
-    from fintwin.agent.llm_nlu import _digit_amounts
-    from fintwin.agent.planning import fold_text
-
-    assert (amount in _digit_amounts(fold_text(text))) is supported
+    assert (supported_purchase_amount(text) == amount) is supported

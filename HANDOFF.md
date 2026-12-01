@@ -1,5 +1,208 @@
 # Handoff log
 
+## 2026-12-02 — Tham chiếu phương án và bàn giao bản build
+
+V06, V08, V19 và V20 dùng các kết quả đã được server trả về. Phương án mua được đọc lại từ kho scenario theo bearer, snapshot và version. Planning dùng đúng cặp phương án của revision hiện hành. Chọn mơ hồ thì hỏi số thứ tự. Chọn rõ chỉ tạo một nháp và chờ xác nhận trên UI. Bộ nhớ tham chiếu chỉ giữ ID và thứ tự trong tiến trình API.
+
+- `uv run --frozen --extra dev python -m pytest -q tests/test_agent_conversation_frame.py tests/test_agent_prevoice_acceptance.py` → 30 passed.
+- `.\scripts\check.ps1` → 509 passed, 15 skipped và Ruff đạt. `uv run --frozen --extra dev python -m pytest -q services/voice_call/tests` → 27 passed. `npm --prefix services/web test` → 93 passed, `npm --prefix services/web run build` và `docker compose config --quiet` → pass.
+- Các ca tham chiếu mới chạy ở tầng API bằng text. Nghiệm thu giọng thật, OpenAI đối chứng và điện thoại qua HTTPS còn mở trong [bảng VO](docs/voice-implementation-plan.md#5-bảng-theo-dõi-triển-khai). Khởi động lại bản demo bằng [hướng dẫn local](README.md#chạy-demo-zipformer-và-vieneu-trên-windows).
+
+## 2026-12-02 — Đối chiếu trước kỳ lương, sửa kỳ hạn và đo VieNeu cold
+
+- Dùng lịch lương của hồ sơ để xử lý V01. Trên fixture chuẩn, kỳ lương là 01/12/2026 nên tính tới 30/11/2026 và trả 12.000.000 đồng. Hồ sơ thiếu kỳ lương dùng được thì hỏi ngày.
+- V12 giữ kỳ hạn do người dùng sửa từ 6 sang 12 tháng qua lượt bổ sung phí. Kỳ hạn mơ hồ yêu cầu làm rõ trước khi chạy mô phỏng.
+- `uv run --frozen --extra dev python -m pytest -q tests/test_agent_conversation_frame.py tests/test_agent_prevoice_acceptance.py tests/test_agent_llm.py` → 106 passed. `.\scripts\check.ps1` → 506 passed, 15 skipped và Ruff pass. `uv run --frozen --extra dev ruff check .` và `git diff --check` → pass.
+- `& services/voice_call/.venv/Scripts/python.exe evals/voice_tts_cold.py --engine turbo-gpu --runs 10` → 10/10 tiến trình mới với weights đã tải trả PCM có tiếng. P50 11.312,4 ms và max 12.988,8 ms.
+- Với Vite tại http://127.0.0.1:5177/, API 8013 và worker CUDA 8024, đã đối chiếu V01/V12 qua API. `node services/web/e2e/voice-models.spec.mjs` → pass với WAV tiếng Việt giả lập, chạy cả bấm để nói và `VOICE_E2E_DUPLEX=1`.
+
+Kết quả được ghi trong [bảng VO](docs/voice-implementation-plan.md#5-bảng-theo-dõi-triển-khai). Còn mở bộ đối chiếu đủ 30 ca, đặc biệt các ca tham chiếu phương án. Đối chứng OpenAI thiếu cấu hình key. Phát âm, ba vùng giọng, chen lời và điện thoại qua HTTPS vẫn cần người thử và thiết bị thật.
+
+## 2026-12-02 — Zipformer, VieNeu và gọi hai chiều qua agent tài chính
+
+Các agent Sol làm song song worker audio, thu/chốt mic, player web và hồi quy đếm giao dịch. API nhận PCM hoặc tham chiếu tới lượt đã xác minh qua bearer FinTwin. Worker riêng chạy Zipformer trên CPU và VieNeu trên CUDA hoặc ONNX. Web có bấm để nói và cuộc gọi thử nghiệm với Silero chạy trong trình duyệt, có dự phòng theo mức âm lượng. Cả hai đi qua `/agent/turns`. Thử lại lượt dùng cùng UUID. Lưu vẫn theo nháp, click UI và receipt. Agent đã dùng semantic count cho câu hỏi rõ kỳ và danh mục.
+
+- `uv run --frozen --extra dev python -m pytest -q` → 502 passed, 15 skipped. `uv run --frozen --extra dev python -m pytest -q tests/test_voice_routes.py tests/test_agent_prevoice_acceptance.py` → 9 passed trên các file tích hợp cuối. `uv run --frozen --extra dev python -m pytest services/voice_call/tests -q` → 27 passed. `uv run --frozen --extra dev ruff check .` → pass, có cảnh báo quyền đọc ba thư mục test cũ.
+- `npm --prefix services/web test` → 93 passed. `npm --prefix services/web run build` → pass với cả hai cờ voice bật, cảnh báo kích thước bundle. `npm --prefix services/web run test:e2e` → pass. `docker compose config --quiet` → pass.
+- `WEB_URL=http://127.0.0.1:5174/ node services/web/e2e/local-voice.spec.mjs` → pass với chế độ từng lượt và duplex (`VOICE_E2E_DUPLEX=1`), dùng audio giả lập ở biên provider. `node services/web/e2e/voice-models.spec.mjs` với `WEB_URL=http://127.0.0.1:5175/` và `FINTWIN_VOICE_TEST_WAV` trỏ WAV giả lập “Mức chi an toàn là bao nhiêu?” → pass ở cả hai chế độ với STT/TTS thật.
+- RTX 3050 Ti 4 GB, 50 lần synthesize CUDA warm → first audible PCM P50/P95/max 159/236/328 ms. Cặp yêu cầu đồng thời đều HTTP 200. Cold có lần vượt timeout API và retry sau khi nóng trả audio. Script mới làm nóng trực tiếp worker trước khi in URL và đã chạy thử với CPU.
+
+Demo GPU đang phục vụ tại http://127.0.0.1:5175/ với API 8011, worker 8022 và DB demo riêng. Cập nhật [bảng VO-0…6](docs/voice-implementation-plan.md#5-bảng-theo-dõi-triển-khai), [eval](evals/voice-results.csv) và [bằng chứng release](docs/release-gates.md). Chưa có nhóm người nói Bắc/Trung/Nam, nghe đối chiếu 30 câu, đối chứng OpenAI, số đo ngắt lời trên mic/loa thật hoặc nghiệm thu điện thoại qua HTTPS.
+
+## 2026-12-01 — Kế hoạch triển khai và đo giọng nói
+
+Soạn [kế hoạch voice](docs/voice-implementation-plan.md) và thêm liên kết ở README. Kế hoạch có 7 bước từ đối chiếu chat đến cuộc gọi hai chiều, gồm owner, phụ thuộc, đầu ra, ngưỡng nghiệm thu, mẫu số và bảng theo dõi. Dùng 30 ca voice hiện có, 12 mẫu đối chứng STT và 5 ca luồng bắt buộc.
+
+- Kiểm cấu trúc bằng Node qua PowerShell (`@' … '@ | node`) → 14 liên kết nội bộ hợp lệ, 7 bước có tiêu chí và dòng theo dõi, đủ 12 ca STT và 5 ca luồng, README trỏ đúng tài liệu.
+- `git diff --check -- README.md` → pass. Slice này chỉ soạn tài liệu, nên chưa chạy suite ứng dụng hoặc đo voice mới.
+
+Các chỉ tiêu là mục tiêu đề xuất. Bước triển khai đầu tiên là VO-0, chạy lại chuẩn chat trên build sẽ dùng để đối chiếu rồi ghi kết quả vào bảng.
+
+## 2026-12-01 — Câu hỏi dữ liệu ngoài route: tra semantic trước, trả lời trung thực khi không có
+
+**Lỗi:** "ai là người tôi chuyển khoản nhiều nhất" đi vào nhánh trò chuyện tự do. Model được dặn "không có dữ liệu", nên trả lời sai rằng app chưa có dữ liệu giao dịch.
+
+**Sửa:**
+- Prompt `agent/smalltalk.py` giờ mô tả đúng những gì ledger có và không có (không có tên người nhận, người gửi, cửa hàng).
+- Model trả thêm cờ `data_question`. Khi cờ bật, `_run_agent_turn` thử `_semantic_ask` trước, và chỉ dùng reply của model khi catalog không biểu diễn được câu hỏi.
+
+**Kiểm chứng:**
+- 2 test mới (catalog không hỗ trợ → reply trung thực; catalog hỗ trợ → số lấy từ ledger).
+- `uv run --frozen --extra dev python -m pytest -q` → 499 passed, 15 skipped.
+- `ruff check .` → pass.
+- Đã thử trên API có DeepSeek thật: câu hỏi về người nhận nhận về "Sổ giao dịch của mình không ghi tên người nhận hay người gửi…".
+
+**Còn lại:**
+- "tháng 10 có bao nhiêu giao dịch ăn uống" bị route metric bắt trước. Câu hỏi là *đếm giao dịch*, nhưng agent trả *tổng tiền chi*.
+- Nhánh metric vẫn dùng định dạng `3,500,000 VND`.
+
+## 2026-12-01 — Sửa hook chặn ghi file bảo vệ (theo yêu cầu chủ dự án)
+
+`scripts/harness/block-protected-writes.sh` cũ chặn bất kỳ lệnh nào vừa nhắc `.env`/`fintwin.db`/`uv.lock` vừa có một ký tự `>` ở bất kỳ đâu. Vì vậy lệnh chỉ đọc `uv run --env-file .env … 2>&1` (khởi động API có DeepSeek) cũng bị chặn. Hook giờ chỉ chặn khi **đích ghi** là file bảo vệ: redirect, `tee`, `rm`, `mv`, `cp`, `sed -i`, `truncate`, `dd of=`, và PowerShell `Set-Content`/`Out-File`/`Remove-Item`… Phần chặn git phá huỷ không đổi. Codex dùng chung script qua `.codex/hooks.json`.
+
+- Bộ ca kiểm thử (8 ca được cho qua, 16 ca bị chặn) → 0 sai.
+- API đang chạy với `--env-file .env` (DB demo trong scratchpad). "chao b", câu cảm xúc và câu cảm ơn đều nhận câu trả lời tự nhiên từ DeepSeek, qua guard.
+
+## 2026-12-01 — LLM trò chuyện tự do cho câu không khớp route, có guard
+
+Theo yêu cầu của chủ dự án: không thêm luật nhận diện lời chào hay cảm xúc. Câu nào không khớp route nào thì để LLM trả lời tự nhiên, và câu trả lời phải qua guard.
+
+- **Mới:** `agent/smalltalk.py`. Model chỉ nhận `user_text` và trả `{"reply"}`. Reply phải qua `check_draft` với fact set rỗng, nên không thể chứa số, câu "đã lưu/chuyển" hay lời khuyên đầu tư.
+- **Nối vào code:** thêm `LlmIntentInterpreter.smalltalk()`. Nhánh `else` của `_run_agent_turn` gọi nó, có kèm `llm_call_limiter`.
+- **Câu mẫu dự phòng** đổi thành "Mình chưa hiểu ý bạn lắm…".
+- **Gỡ bỏ:** luật `_is_short_greeting` vừa thêm trước đó.
+- **Test:** thêm `test_unmatched_turn_gets_guarded_model_chat_or_template` với 5 ca (chào, số bịa, câu "đã lưu", khuyên cổ phiếu, thiếu trường `reply`). Test quyền riêng tư giờ kiểm cả lần gọi chat. Ba assertion về câu dự phòng được đổi theo chữ mới.
+- **Kiểm chứng:**
+  - `uv run --frozen --extra dev python -m pytest -q` → 497 passed, 15 skipped.
+  - `ruff check .` → pass.
+- **Còn lại:**
+  - Chưa đo với DeepSeek thật.
+  - Câu "nên mua cổ phiếu nào" vẫn bị luật mua sắm bắt trước, nên chưa tới được nhánh chat.
+  - API đang chạy ở cổng 8000 phải khởi động lại mới có code mới.
+
+## 2026-12-01 — Nối định dạng tiếng Việt và composer vào câu trả lời (Codex gpt-6-luna, effort max)
+
+Codex CLI (`codex exec`, binary trong extension `openai.chatgpt` của VS Code) nối `FactSet` → `compose(draft=None, fallback=…)` và `vi_format` vào các nhánh summary, purchase, compare và tư vấn chủ động trong `app.py`, `insights.py`, `conversation_frame.py`. Câu trả lời giờ viết tiền kiểu "25.000.000 đồng", ngày kiểu "28/11/2026", câu chốt là "Mình chưa tạo bản nháp nào.". UI event payload không đổi. Codex có thêm test đối chiếu số tiền trong câu trả lời với payload `ui.cashflow`.
+
+**Review:**
+- Mình đã chạy lại hội thoại thật (4 kịch bản trong `docs/agent-README.md` mục 8): đều đúng.
+- Sửa câu hỏi phí còn chữ "bằng VND".
+
+**Kiểm chứng:**
+- `uv run --frozen --extra dev python -m pytest -q` → 492 passed, 15 skipped.
+- Sau khi sửa câu chữ: 141 test agent passed.
+- `ruff check .` → pass.
+
+**Cần xử lý tay:** Codex để lại 3 thư mục `UsersAdminDownloadsMOMO-Contest.pytest-tmp-*` ở gốc repo. Chúng có ACL của sandbox Codex nên không xoá được từ shell. Cần xoá bằng quyền admin, và không commit chúng.
+
+## 2026-12-01 — Frame mua sắm nhiều lượt và module guard (bước 1–4 của docs/agent-README.md)
+
+Code được viết bởi hai subagent Claude Sonnet chạy song song trên các file tách biệt. Không dùng được Codex CLI: binary không có trong PATH, và lệnh tìm binary bị chặn bởi quyền. Sau đó mình review, sửa và đánh giá.
+
+**Thay đổi:**
+- **Mới:** `agent/conversation_frame.py` (FrameStore in-process, `merge_followup`, mặc định và hỏi từng câu), `agent/vi_format.py`, `agent/facts.py`, `agent/output_guard.py`, `agent/composer.py`.
+- **`app.py`:** nối frame vào `_run_agent_turn`, hỏi một câu mỗi lượt, nói rõ giả định. "Đồng ý lưu" ngoài workflow giờ nhắc xác nhận trên UI.
+- **Sửa khi review:**
+  - `FactSet` từ chối `turn_id` kiểu int của API.
+  - `text_router` làm rơi "phí 0 đồng" khi câu có cả giá; đây là lỗi có từ trước.
+- **Test:** thêm `test_agent_conversation_frame.py`, `test_agent_vi_format.py`, `test_agent_output_guard.py`. Đổi assertion trong `test_agent_text.py` (hỏi từng câu thay vì hỏi dồn) và `test_agent_llm.py` (câu "xác nhận lưu" giờ nhận lời nhắc UI; vẫn không có event hay row ghi).
+- **Docs:** `api-contract.md` thêm v0.11, `codemap.md` thêm dòng shared state cho frame, `agent-README.md` thêm tiến độ và mục 8 (đánh giá).
+
+**Kiểm chứng:**
+- `uv run --frozen --extra dev python -m pytest -q` → 491 passed, 15 skipped, 1 cảnh báo deprecation Starlette.
+- `uv run --frozen --extra dev ruff check .` → pass.
+
+**Còn lại:**
+- Composer, guard và `vi_format` chưa nối vào câu trả lời thật.
+- Frame chưa vào context LLM.
+- Store process-local.
+- Chưa thử với DeepSeek thật hay giọng nói. Chưa test browser E2E cho thay đổi này.
+
+## 2026-12-01 — Tài liệu thiết kế agent hội thoại (chỉ docs)
+
+Thêm `docs/agent-README.md`: các nguyên tắc rút ra từ 27 nguồn (paper và bài kỹ thuật), kiến trúc lượt hội thoại mục tiêu (context builder, router, orchestrator, tool gateway có tầng rủi ro, facts, composer, output guard), cách nối semantic layer/graph, guardrail nhiều lớp, bộ eval pass^k và lộ trình 7 bước. Đây là **đề xuất**, chưa đổi code hay API contract. Từ bước 2 trở đi phải đề xuất interface `/agent/turns` trong `docs/api-contract.md` trước khi triển khai.
+
+- Không chạy pytest/ruff vì chỉ đổi tài liệu.
+- Còn mở: chưa đo DeepSeek tool calling. Số liệu Spider 2.0 và tầng rủi ro tool của OpenAI được đọc qua nguồn thứ cấp, cần đối chiếu bản gốc trước khi trích dẫn ra ngoài.
+
+## 2026-12-01 — Nhận diện lời chào trong lượt chat
+
+Thêm intent `greeting` ở parser đầu vào cho các lời chào ngắn như `hi`, `hello`, `xin chào`, `alo`. API trả lời bằng câu cố định, không gọi LLM hay công cụ tài chính, không phát UI event. Cập nhật API contract/codemap, kiểm thử API và thêm lượt `hi` vào browser flow. API và web dev server đang chạy ở `127.0.0.1:8000` và `127.0.0.1:5173`; API dùng `.env` và SQLite demo trong `%TEMP%`.
+
+- `uv run --frozen --extra dev python -m pytest -q tests/test_agent_text.py` → 23 passed, 1 cảnh báo deprecation Starlette.
+- `uv run --frozen --extra dev python -m pytest -q` → 428 passed, 15 skipped, 1 cảnh báo deprecation Starlette.
+- `uv run --frozen --extra dev ruff check .` → pass.
+- `node e2e/agent-turns.spec.mjs` → pass: lời chào, summary/horizon, event stale/unsupported, cô lập phiên, draft/confirm.
+
+## 2026-12-01 — Cập nhật main và rà soát nhánh voice
+
+Fetch cho thấy `origin/main` đi từ `af9e966` lên `5355cfa`, gồm PR `feat/voice-call-duplex`. Fast-forward `main`, giữ các thay đổi local bằng stash tạm rồi áp lại; chỉ `HANDOFF.md` xung đột và đã ghép hai mục handoff. Sửa test số tiền cũ còn import `_digit_amounts` sang `supported_purchase_amount()`.
+
+- `uv run --frozen --extra dev python -m pytest -q` → 423 passed, 15 skipped, 1 cảnh báo deprecation Starlette.
+- `uv run --frozen --extra dev python -m pytest services/voice_call/tests -q` → 17 passed, 1 cảnh báo deprecation Starlette.
+- `uv run --frozen --extra dev ruff check .` → pass.
+
+`origin/master` có lịch sử phân nhánh cũ; tree trực tiếp thiếu nhiều phần đang có trên `main`, gồm DeepSeek NLU/eval và service voice-call, nên không nhập nhánh này. Không gộp `feat/voice-input-pipeline`: nhánh có benchmark STT/NLU nhưng đầu nhánh hiện thiếu `/voice/transcribe` mà API client và test của chính nhánh gọi. `services/voice_call/` hiện là prototype độc lập, chưa xác thực bearer, chưa lấy facts qua typed tools và chưa nối web; cần hoàn tất các bước đó trước khi bật cho phiên người dùng. `main` đã khớp `origin/main`; thay đổi chat trước đó vẫn còn local và chưa commit/push.
+
+## 2026-12-01 — Service cuộc gọi 2 chiều theo vai (nhánh `feat/voice-call-duplex`)
+
+Thêm `services/voice_call/`, một service độc lập có `pyproject` riêng. Không sửa file code nào trong `services/api` hay `services/web`.
+
+**Pipeline:**
+- Silero VAD và Zipformer-vi int8 chạy CPU. LLM là DeepSeek stream, dùng lại `FINTWIN_LLM_*`. VieNeu-TTS v3 Turbo chạy GPU, dự phòng CPU int8.
+- Một system prompt ngắn khoảng 1.500 ký tự, gồm luật, vai và facts dạng nói.
+- Lời mở đầu được soạn sẵn cả text lẫn audio khi tạo phiên.
+- Chốt lượt sau 1 s im lặng, có soạn trước từ mốc 0,35 s.
+- Khi người dùng chen ngang (`graceful`), câu đang đọc được đọc hết rồi bot mới trả lời. Chỉ có một hàng phát nên bot không bao giờ chồng tiếng.
+- Câu đệm theo vai có độ dài vừa với khoảng trống.
+- API HTTP/WebSocket `/voice-call/*`. Facts lấy từ seed demo, chỉ đọc qua `FactsProvider`.
+
+**Tài liệu:** thêm `docs/voice-call.md`. Thêm một dòng liên kết vào README, architecture, codemap và release-plan-ai.
+
+**Kiểm tra:**
+- `uv run --frozen --extra dev python -m pytest services/voice_call/tests -q` → 17 passed. Test dùng thành phần giả, không cần GPU hay key.
+  - 5 test là hồi quy sau review, đã xác nhận cả 5 thất bại trên code trước khi sửa.
+  - Các lỗi đã sửa: TTS vẫn sinh tiếp câu đã bị bỏ khi bị chen ngang (giữ GPU, làm chậm câu mới); phiên không kết nối thì không bao giờ hết hạn (dẫn tới lỗi 429 mãi mãi); bộ lọc vọng âm bỏ nhầm câu người dùng nhắc lại lời bot dù bot đã im; LLM lỗi lúc soạn mở đầu thì không mở được cuộc gọi; chế độ `hard` xóa cả audio của câu trả lời khác; WebSocket không giới hạn kích thước tin nhắn.
+  - Sau khi sửa, bước TTS ra audio đầu có p95 giảm từ 606 xuống 136 ms.
+- `uv run --frozen --extra dev ruff check .` → pass.
+- `uv run --frozen --extra dev python -m pytest -q` → bộ test gốc không đổi.
+- Chạy model thật bằng `python -m voice_call.sim --n 3` trên i5-11400H và RTX 3050 4 GB, LLM tạm dùng OpenAI `gpt-5.4-mini` vì chưa có key DeepSeek:
+
+  | Chỉ số | P50 | P95 |
+  |---|---|---|
+  | Người dùng dứt câu → nghe tiếng đầu (đã gồm 1 s chờ im lặng) | 1008 ms | 2819 ms |
+  | Người dùng dứt câu → nghe nội dung | 1864 ms | 2991 ms |
+  | Soạn lời mở đầu | 1,9–2,5 s | |
+
+**Còn mở:**
+- Đo bằng DeepSeek thật.
+- Đo bằng người thật qua micro, trên thiết bị thứ hai qua HTTPS.
+- Xác thực bằng bearer và `ApiFactsProvider` theo session.
+- Adapter web cho chế độ gọi.
+- Xác minh đơn giá và kênh quyên góp của gia vị `quy_doi_cho_di`.
+- Chưa ghi `evals/voice-results.csv` vì chưa có số đo người thật.
+
+## 2026-12-01 — Nghiệm thu chat trước khi nối voice
+
+Ba agent Luna Max sửa đối chiếu số tiền, planning tiếng Việt và giữ kết quả ở web. Root sửa định tuyến semantic, kiểm snapshot/version/revision, thêm UUID cho retry và review tích hợp. API contract và codemap có cập nhật cho Backend, Frontend và Voice. Bộ ca và cách chạy ở `docs/planning-demo-spec.md`, test API ở `tests/test_agent_prevoice_acceptance.py` và test trình duyệt ở `services/web/e2e/`.
+
+- `uv run --frozen --extra dev python -m pytest -q` → 420 passed, 15 skipped, 1 cảnh báo deprecation Starlette. `uv run --frozen --extra dev ruff check .` → pass.
+- `uv run --frozen --extra dev python -m pytest -q tests/test_agent_prevoice_acceptance.py tests/test_agent_llm.py tests/test_semantic_api.py tests/test_semantic_query.py tests/test_semantic_graph.py` → 96 passed, 6 skipped.
+- `npm --prefix services/web test` → 80 passed. `npm --prefix services/web run typecheck` → pass. `npm --prefix services/web run build` → pass, có cảnh báo kích thước chunk Vite.
+- `npm --prefix services/web run test:e2e` → pass trên Chromium localhost với API thật, SQLite riêng. Ca planning làm rơi phản hồi sau khi backend đã tạo nháp và kiểm retry trả cùng nháp. Ca mic fallback kiểm lỗi cấp quyền và mất mạng thật trong trình duyệt. Ghi lại ở `evals/voice-results.csv`.
+
+Voice thật, chen lời và thiết bị thứ hai qua HTTPS còn chờ nghiệm thu. Retry của lượt chat hiện giữ kết quả 10 phút trong cùng tiến trình API. Xác nhận lưu vẫn dùng giao dịch idempotent và biên nhận riêng.
+
+## 2026-12-01 — Đồng bộ nhánh DeepSeek vào main
+
+Gộp `origin/feat/deepseek-planner` vào `main` (merge `863bab4`): thêm fallback NLU DeepSeek tùy chọn, kiểm tra số tiền theo nội dung người dùng, cùng API/docs/eval tương ứng. LLM chỉ trích ý định; backend vẫn gọi typed tools và tính số tiền cuối. Trong lần so sánh ban đầu, `origin/master` không có khác biệt nội dung so với `main` lúc đó; `master` cục bộ và các nhánh `worktree-agent-*` đều cũ. Không gộp `origin/feat/voice-input-pipeline`: merge head không đăng ký `/voice/transcribe` dù client và test gọi route này, đồng thời xóa semantic endpoints và nhiều test hiện có. Cần port/sửa có tương thích trước khi đưa voice vào.
+
+- `uv run --frozen --extra dev python -m pytest -q` → 387 passed, 15 skipped, 1 cảnh báo deprecation.
+- `uv run --frozen --extra dev ruff check .` → pass.
+- Tại `services/web`: `npm test` → 74 passed; `npm run typecheck` → pass.
+
+Đã đẩy `main` lên `origin/main`. Giới hạn: voice pipeline còn chờ sửa và tích hợp riêng; chưa đưa thay đổi voice đó lên `main`.
+
 ## 2026-12-02 — Gộp lịch sử và công cụ vào tiện ích cạnh ô nhập
 
 Thay menu dấu cộng bằng nút lưới màu magenta cạnh composer. `UtilitySheet.tsx` gom lịch sử hội thoại, tạo phiên mới và các công cụ tài chính trong bottom sheet có nhãn, nút đóng, Escape và vòng focus. Voice giữ bên ngoài. `WorkspaceArea` tách kết quả hiển thị trong chat khỏi các công cụ trong sheet; draft cần xác nhận tự mở sheet. Bỏ thanh chọn phiên ở đầu và menu prompt cứng trong composer. Cập nhật `e2e/layout.spec.mjs` kiểm menu, lịch sử, phiên mới, voice riêng và bố cục chat dài.

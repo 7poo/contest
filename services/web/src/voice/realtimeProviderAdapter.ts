@@ -205,7 +205,7 @@ export class RealtimeProviderAdapter implements VoiceProviderAdapter {
     this.listeners.clear();
   }
 
-  async sendUserTurn(_input: VoiceUserTurnInput, signal?: AbortSignal): Promise<VoiceTurnResult> {
+  async sendUserTurn(input: VoiceUserTurnInput, signal?: AbortSignal): Promise<VoiceTurnResult> {
     const context = this.context;
     const channel = this.channel;
     if (!context || this._status !== "connected" || channel?.readyState !== "open") {
@@ -237,6 +237,7 @@ export class RealtimeProviderAdapter implements VoiceProviderAdapter {
       {
         input_text: normalized,
         snapshot_id: context.snapshotId,
+        ...(input.requestId ? { request_id: input.requestId } : {}),
         ...(context.workflowId && context.workflowRevision !== undefined
           ? { workflow_id: context.workflowId, workflow_revision: context.workflowRevision }
           : {}),

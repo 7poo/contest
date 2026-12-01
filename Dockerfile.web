@@ -3,6 +3,8 @@ WORKDIR /app
 COPY services/web/package*.json ./
 RUN npm ci
 COPY services/web/ ./
+ARG VITE_FINTWIN_LOCAL_VOICE_ENABLED=0
+ARG VITE_FINTWIN_DUPLEX_VOICE_ENABLED=0
 RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:stable-alpine

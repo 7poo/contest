@@ -1,0 +1,34 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+# Project RIÊNG của service cuộc gọi: dependency nặng (VieNeu/torch, sherpa-onnx) không đi vào
+# uv.lock / image của API chính. Chạy: `uv sync --project services/voice_call --extra cuda`.
+[project]
+name = "fintwin-voice-call"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "anyio>=4,<5",
+    "fastapi>=0.115,<1",
+    "uvicorn>=0.30,<1",
+    "websockets>=15,<16",
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "soxr>=0.5",
+    "sherpa-onnx>=1.12",
+    "openai>=1.60",
+    "sqlalchemy>=2,<3",        # chỉ để SeedFactsProvider đọc seed demo của API
+    "vieneu>=3.8.4",           # CPU: ONNX Runtime, không cần torch
+]
+
+[project.optional-dependencies]
+cuda = ["vieneu[cuda]>=3.8.4"]   # GPU: PyTorch CUDA (RTX 3050 4 GB đủ, ~1,5 GB VRAM)
+local = ["sounddevice>=0.5"]     # voice_call.cli: mic + loa của máy
+dev = ["pytest>=8,<9", "httpx>=0.27,<1", "ruff>=0.9,<1"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["voice_call"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

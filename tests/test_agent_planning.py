@@ -322,3 +322,104 @@ def test_planning_stale_revision_and_foreign_workflow_are_409_without_side_effec
     assert foreign.status_code == 409
     assert _count(url, scenarios, first["session_id"]) == 0
     assert _count(url, scenarios, second["session_id"]) == 0
+
+
+def test_vietnamese_planning_aliases_default_horizon_repeat_explain_and_pending_confirmation(tmp_path):
+    url = _db_url(tmp_path)
+    api = TestClient(create_app(url))
+    _created, headers = _open_session(api)
+    profile = api.get("/profile", headers=headers).json()
+    horizon = _valid_horizon(profile)
+
+    started = _turn(
+        api,
+        headers,
+        profile,
+        "Lập kế hoạch cho quỹ khẩn cấp và chuyến du lịch của mình.",
+    ).json()
+    assert started["workflow"]["horizon_date"] == horizon
+    assert started["workflow"]["missing_fields"] == ["goal"]
+    assert horizon in started["assistant_text"]
+    assert "stress" in started["assistant_text"]
+
+    emergency = _turn(
+        api, headers, profile, "Ưu tiên quỹ khẩn cấp trước.", workflow=started
+    ).json()
+    assert emergency["workflow"]["status"] == "comparison_ready"
+    assert "quỹ khẩn cấp" in emergency["assistant_text"]
+    assert "PA 2 stress tháng" in emergency["assistant_text"]
+
+    repeated = _turn(api, headers, profile, "Nhắc lại.", workflow=emergency).json()
+    assert repeated["assistant_text"] == emergency["assistant_text"]
+    assert repeated["workflow_revision"] == emergency["workflow_revision"]
+    assert repeated["events"] == []
+
+    explained = _turn(
+        api, headers, profile, "Số đó tính thế nào?", workflow=emergency
+    ).json()
+    assert "phân bổ" in explained["assistant_text"]
+    assert "dự phòng" in explained["assistant_text"]
+    allocation_explained = _turn(
+        api, headers, profile, "Khoản phân bổ tính thế nào?", workflow=explained
+    ).json()
+    assert "PA2 trừ PA1" in allocation_explained["assistant_text"]
+    assert allocation_explained["workflow_revision"] == emergency["workflow_revision"]
+    reserve_explained = _turn(
+        api, headers, profile, "Dự phòng tính thế nào?", workflow=allocation_explained
+    ).json()
+    assert "Thiếu sàn bằng mức dự trữ" in reserve_explained["assistant_text"]
+    assert reserve_explained["workflow_revision"] == emergency["workflow_revision"]
+    horizon_mention = _turn(
+        api,
+        headers,
+        profile,
+        f"Tính đến ngày kết thúc {horizon}",
+        workflow=reserve_explained,
+    ).json()
+    assert "dừng" not in horizon_mention["assistant_text"].casefold()
+    assert explained["workflow_revision"] == emergency["workflow_revision"]
+    assert explained["events"] == []
+
+    travel = _turn(
+        api, headers, profile, "Khoan, nếu ưu tiên du lịch thì sao?", workflow=emergency
+    ).json()
+    assert travel["workflow"]["selected_goal_id"] != emergency["workflow"]["selected_goal_id"]
+    assert "du lịch" in travel["assistant_text"]
+
+    option_two = travel["events"][0]["payload"]["options"][1]
+    named_draft = _turn(
+        api,
+        headers,
+        profile,
+        "Lấy phương án ưu tiên du lịch, tạo nháp giúp mình.",
+        workflow=travel,
+    )
+    assert named_draft.status_code == 200
+    draft_body = named_draft.json()
+    if option_two["planning_output"]["draft_eligible"]:
+        assert draft_body["workflow"]["status"] == "awaiting_confirmation"
+        assert [event["type"] for event in draft_body["events"]] == ["ui.draft"]
+    else:
+        assert draft_body["workflow"]["status"] == "comparison_ready"
+        assert "PA 2" in draft_body["assistant_text"]
+        draft_body = _turn(
+            api, headers, profile, "Tạo bản nháp phương án 1.", workflow=draft_body
+        ).json()
+        assert draft_body["workflow"]["status"] == "awaiting_confirmation"
+
+    draft_id = draft_body["events"][0]["payload"]["draft_id"]
+    spoken_confirm = _turn(
+        api, headers, profile, "Đồng ý, lưu luôn.", workflow=draft_body
+    ).json()
+    assert "chưa lưu kế hoạch" in spoken_confirm["assistant_text"].casefold()
+    assert spoken_confirm["workflow"]["status"] == "awaiting_confirmation"
+    assert spoken_confirm["workflow"]["draft_id"] == draft_id
+    assert spoken_confirm["events"] == []
+    assert api.get("/plans", headers=headers).json()["plans"] == []
+
+    stopped = _turn(
+        api, headers, profile, "Dừng ở đây.", workflow=spoken_confirm
+    ).json()
+    assert "chờ bạn xác nhận" in stopped["assistant_text"]
+    assert stopped["workflow"]["draft_id"] == draft_id
+    assert stopped["workflow"]["status"] == "awaiting_confirmation"

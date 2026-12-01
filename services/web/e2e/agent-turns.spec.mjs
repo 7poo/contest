@@ -172,7 +172,11 @@ try {
     summaryEvent.payload.series.at(-1)?.date <= expectedHorizon,
     "cashflow event points must not extend beyond the selected horizon",
   );
-  assert.ok(summary.body.assistant_text.includes(expectedHorizon), "assistant answer must state the selected horizon");
+  const localizedHorizon = expectedHorizon.split("-").reverse().join("/");
+  assert.ok(
+    summary.body.assistant_text.includes(localizedHorizon),
+    "assistant answer must state the selected horizon using the Vietnamese date format",
+  );
 
   const authorization = (await summary.response.request().allHeaders()).authorization;
   assert.ok(authorization?.startsWith("Bearer "), "text turns must use the app session bearer");
@@ -313,6 +317,11 @@ try {
   const plansB = await plansBResponse.json();
   assert.equal(plansB.plans.length, 0, "session B must not read session A's committed plan");
   assert.equal(await pageB.locator(".plan-history-item strong").filter({ hasText: "Trả thẳng" }).count(), 0);
+
+  const greeting = await submitText(pageB, "hi");
+  assert.equal(greeting.response.status(), 200, "greeting did not reach the backend successfully");
+  assert.equal(greeting.body.events.length, 0, "greeting must not trigger financial tools");
+  assert.ok(greeting.body.assistant_text.startsWith("Chào bạn!"), "greeting was not recognized");
 
   // Unsupported natural language returns a clarification with no tool event
   // and no financial/plan side effects.

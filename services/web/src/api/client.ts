@@ -73,6 +73,7 @@ export interface RequestOptions {
   method?: "GET" | "POST" | "PATCH";
   token?: string;
   body?: unknown;
+  rawBody?: ArrayBuffer;
   idempotencyKey?: string;
   signal?: AbortSignal;
   timeoutMs?: number;
@@ -122,32 +123,35 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   const controller = new AbortController();
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const abort = () => controller.abort();
   if (options.signal) {
-    if (options.signal.aborted) controller.abort();
-    else options.signal.addEventListener("abort", () => controller.abort(), { once: true });
+    if (options.signal.aborted) abort();
+    else options.signal.addEventListener("abort", abort, { once: true });
   }
 
   const headers: Record<string, string> = {};
   if (options.token) headers.Authorization = "Bearer " + options.token;
-  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  if (options.rawBody !== undefined) headers["Content-Type"] = "application/octet-stream";
+  else if (options.body !== undefined) headers["Content-Type"] = "application/json";
   if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
 
   let response: Response;
   try {
     response = await fetch(API_BASE_URL + path, {
-      method: options.method ?? (options.body === undefined ? "GET" : "POST"),
+      method: options.method ?? (options.body === undefined && options.rawBody === undefined ? "GET" : "POST"),
       headers,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body: options.rawBody ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
       signal: controller.signal,
     });
   } catch (cause) {
-    clearTimeout(timer);
     const aborted = controller.signal.aborted && !(options.signal?.aborted);
     const code: ApiErrorCode = aborted ? "timeout" : "network_error";
     // Never include request headers/body (bearer, personal finance inputs) in the thrown error.
     throw new ApiError(0, code, friendlyMessage(code, 0));
+  } finally {
+    clearTimeout(timer);
+    options.signal?.removeEventListener("abort", abort);
   }
-  clearTimeout(timer);
 
   if (!response.ok) {
     const code = codeForStatus(response.status);

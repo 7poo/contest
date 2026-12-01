@@ -19,6 +19,7 @@ from calendar import monthrange
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from ..semantic.query import SemanticQuery
 from .planning import fold_text
 from .text_router import (
     MetricArguments,
@@ -28,6 +29,7 @@ from .text_router import (
     TextIntent,
     UiAction,
 )
+from .vi_format import format_date, format_vnd
 
 LEDGER_EXPENSE_CATEGORIES = (
     "housing",
@@ -121,12 +123,19 @@ _BREAKDOWN = re.compile(
 _MONTH_YEAR = re.compile(
     r"thang\s+(?P<month>0?[1-9]|1[0-2])\s*(?:[/.-]\s*|\s+nam\s+)(?P<year>20\d{2})(?!\d)"
 )
+_COUNT_CUE = re.compile(r"\b(?:bao\s+nhieu|may)\s+giao\s+dich\b")
+_COUNT_PERIOD = re.compile(rf"\b(?:{_MONTH_YEAR.pattern}|thang nay|thang truoc)\b")
+_COUNT_CATEGORY = "|".join(re.escape(phrase) for phrase, _ in _CATEGORY_WORDS)
+_COUNT_QUESTION = re.compile(
+    rf"(?:co\s+)?{_COUNT_CUE.pattern}(?:\s+(?P<direction>chi|thu))?"
+    rf"(?:\s+(?:danh muc\s+)?(?P<category>{_COUNT_CATEGORY}))?"
+)
 _LAST_N_MONTHS = re.compile(r"(?P<n>\d{1,2})\s+thang\s+(?:gan day|gan nhat|qua|vua qua|vua roi|truoc)")
 _EXPENSE_CUE = re.compile(r"(?<![a-z])(?:chi|tieu|xai|chi tieu|tieu xai)(?![a-z])")
 _PROFILE_CUE = re.compile(
-    r"muc tieu (?:cua )?(?:toi|minh|em|tao)|(?:toi|minh|em) (?:dang )?co (?:nhung |cac |may )?muc tieu|"
-    r"ho so (?:tai chinh )?(?:cua )?(?:toi|minh|em)|thong tin tai chinh (?:cua )?(?:toi|minh|em)|"
-    r"xem (?:lai )?ho so|quy du phong (?:cua )?(?:toi|minh) (?:la )?bao nhieu|quy du tru (?:cua )?(?:toi|minh)"
+    r"muc tieu (?:cua )?(?:toi|minh|em|tao)\b|(?:toi|minh|em) (?:dang )?co (?:nhung |cac |may )?muc tieu\b|"
+    r"ho so (?:tai chinh )?(?:cua )?(?:toi|minh|em)\b|thong tin tai chinh (?:cua )?(?:toi|minh|em)\b|"
+    r"xem (?:lai )?ho so\b|quy du phong (?:cua )?(?:toi|minh) (?:la )?bao nhieu\b|quy du tru (?:cua )?(?:toi|minh)\b"
 )
 _PROFILE_EDIT = re.compile(
     r"(?:sua|cap nhat|doi|thay doi) (?:lai )?(?:ho so|so du|luong|thu nhap|quy du (?:phong|tru))"
@@ -207,6 +216,37 @@ def _period(folded: str, *, as_of: date) -> tuple[date, date] | None:
         if "thang nay" in folded:
             found.append(month_bounds(as_of.year, as_of.month))
     return found[0] if len(set(found)) == 1 else None
+
+
+def asks_transaction_count(text: str) -> bool:
+    return bool(_COUNT_CUE.search(fold_text(text)))
+
+
+def can_plan_transaction_count(text: str) -> bool:
+    """Leave colloquial periods to the planner when no category filter is at risk."""
+    folded = fold_text(text)
+    return not any(phrase in folded for phrase, _ in _CATEGORY_WORDS)
+
+
+def parse_transaction_count(text: str, *, as_of: date) -> SemanticQuery | None:
+    """Translate a whole-month count without dropping unrecognized filters."""
+    folded = " ".join(fold_text(text).strip().rstrip("?.!").split())
+    date_match = _COUNT_PERIOD.search(folded)
+    if date_match is None or (date_match.start() != 0 and date_match.end() != len(folded)):
+        return None
+    question = folded[:date_match.start()].strip(" ,") or folded[date_match.end():].strip(" ,")
+    match = _COUNT_QUESTION.fullmatch(question)
+    period = _period(date_match[0], as_of=as_of)
+    if match is None or period is None:
+        return None
+    direction = match["direction"]
+    return SemanticQuery(
+        operation="count",
+        start_date=period[0].isoformat(),
+        end_date=period[1].isoformat(),
+        category=_category(match["category"]) if match["category"] else None,
+        direction="expense" if direction == "chi" else "income" if direction == "thu" else None,
+    )
 
 
 def parse_insight_intent(text: str, *, as_of: date) -> TextIntent | None:
@@ -393,15 +433,22 @@ def compare_missing_text(missing: tuple[str, ...]) -> str:
 
 
 def compare_inputs_text(inputs: CompareInputs) -> str:
-    parts = [f"giá {inputs.amount_vnd:,} VND", "so sánh " + " với ".join(PAYMENT_LABELS[o] for o in inputs.options)]
-    parts.append(f"ngày mua {inputs.purchase_date.isoformat()}")
+    parts = [
+        f"giá {format_vnd(inputs.amount_vnd, channel='text')}",
+        "so sánh " + " với ".join(PAYMENT_LABELS[o] for o in inputs.options),
+    ]
+    parts.append(f"ngày mua {format_date(inputs.purchase_date, channel='text')}")
     if inputs.term_months is not None:
-        parts.append(f"góp {inputs.term_months} tháng, tổng phí {inputs.total_fees_vnd:,} VND")
+        assert inputs.total_fees_vnd is not None
+        parts.append(
+            f"góp {inputs.term_months} tháng, tổng phí "
+            f"{format_vnd(inputs.total_fees_vnd, channel='text')}"
+        )
     if inputs.first_due_date is not None:
-        parts.append(f"kỳ đầu {inputs.first_due_date.isoformat()}")
+        parts.append(f"kỳ đầu {format_date(inputs.first_due_date, channel='text')}")
     if inputs.defer_date is not None:
-        parts.append(f"hoãn tới {inputs.defer_date.isoformat()}")
-    parts.append(f"tính đến {inputs.horizon_date.isoformat()}")
+        parts.append(f"hoãn tới {format_date(inputs.defer_date, channel='text')}")
+    parts.append(f"tính đến {format_date(inputs.horizon_date, channel='text')}")
     text = "Mình hiểu yêu cầu là: " + ", ".join(parts) + ". "
     if inputs.assumed:
         labels = {
@@ -421,9 +468,9 @@ def compare_result_text(options: list[dict[str, object]]) -> str:
         assert isinstance(result, dict)
         lines.append(
             f"{PAYMENT_LABELS.get(str(result['payment_type']), str(result['payment_type']))}: "
-            f"tổng chi phí {result['total_cost_vnd']:,} VND, số dư thấp nhất "
-            f"{result['minimum_balance_vnd']:,} VND, thiếu so với quỹ dự trữ "
-            f"{result['reserve_shortfall_vnd']:,} VND"
+            f"tổng chi phí {format_vnd(result['total_cost_vnd'], channel='text')}, số dư thấp nhất "
+            f"{format_vnd(result['minimum_balance_vnd'], channel='text')}, thiếu so với quỹ dự trữ "
+            f"{format_vnd(result['reserve_shortfall_vnd'], channel='text')}"
         )
     results = [option["result"] for option in options]
     cheapest = min(results, key=lambda r: r["total_cost_vnd"])  # type: ignore[index]
