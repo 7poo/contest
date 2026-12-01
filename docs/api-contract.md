@@ -226,6 +226,12 @@ Hai tool đọc nội bộ `profile.completeness` và `profile.preferences` dùn
 
 Session realtime không cung cấp tool khai báo cho provider. Quyền ghi kế hoạch vẫn thuộc thao tác xác nhận trên UI. [Hướng dẫn WebRTC của OpenAI](https://developers.openai.com/api/docs/guides/voice-webrtc?voice-api=realtime) · [Trạng thái nghiệm thu](release-gates.md)
 
+### Adapter voice nội bộ (VO-2/3/5)
+
+- `POST /voice/transcribe` cần bearer FinTwin, `Content-Type: application/octet-stream` và PCM16LE mono 16 kHz, tối đa 30 giây (960.000 byte). Response `{transcript}` có tối đa 2.000 ký tự. Chuỗi rỗng nghĩa là chưa nghe rõ. Web chỉ gửi transcript cuối, không rỗng vào `/agent/turns`, kèm cursor và UUID của lượt.
+- `POST /voice/speech` cần bearer FinTwin và JSON `{turn_id, snapshot_id}`. Giá trị đọc lấy từ response `/agent/turns` hiện hành của phiên, trong bộ nhớ có TTL 120 giây. Server kiểm chủ phiên, snapshot, version và lượt. Response stream PCM16LE mono 24 kHz, `Content-Type: application/octet-stream` và `Cache-Control: no-store`. Endpoint không nhận text tùy ý. Mã lỗi gồm 404 khi không có lượt, 409 khi dữ liệu/lượt đã cũ, 429 khi quá tải, 503 khi voice chưa bật hoặc worker không sẵn sàng.
+- API gọi worker tại `FINTWIN_VOICE_WORKER_URL` bằng `FINTWIN_VOICE_WORKER_TOKEN` giữ ở server. Worker nhận PCM tại `/internal/voice/transcribe` và `{text}` tại `/internal/voice/speech`. Chạy worker trên loopback hoặc mạng nội bộ. Không lưu audio/transcript trong DB hay log. Cờ `VITE_FINTWIN_LOCAL_VOICE_ENABLED` và `VITE_FINTWIN_DUPLEX_VOICE_ENABLED` bật adapter web và chế độ nghe liên tục tương ứng. Ghi kế hoạch vẫn cần xác nhận UI.
+
 ## v0.6 — Text gateway contract (`POST /agent/turns`)
 
 Đây là contract cho lát text-only; adapter hiện tại là local deterministic demo, chưa phải provider-backed agent. Wire này dùng bearer app session hiện có và không nhận provider credential, session/user ID, URL, SQL, tool name hay lệnh confirm từ body.
@@ -240,6 +246,10 @@ Session realtime không cung cấp tool khai báo cho provider. Quyền ghi kế
 ```
 
 `input_text` là chuỗi UTF-8 không rỗng, tối đa 2.000 ký tự. `snapshot_id` bắt buộc và phải trùng snapshot hiện tại của bearer session; lệch snapshot → 409, trước khi route gọi tool. Field dư bị từ chối bằng 422. Không lưu hoặc log raw text.
+
+Client có thể gửi `request_id` (UUID) để nhận diện một lượt nhập hoặc một transcript đã chốt. Khi thử lại vì mất phản hồi, gửi lại cùng UUID và cùng body. Trong cùng tiến trình API, hệ thống giữ kết quả thành công trong 10 phút, theo phiên bearer. Gửi lại trong khi lượt đang chạy, đổi body, hoặc dùng kết quả thuộc snapshot, version hay workflow đã cũ trả 409. UUID này chỉ dùng để chống xử lý trùng và server vẫn cấp `turn_id`. Cơ chế xác nhận kế hoạch giữ `Idempotency-Key` riêng.
+
+`Tra cứu` (có thể bỏ dấu hai chấm và dấu tiếng Việt) và các câu hỏi đọc dữ liệu được nhận diện rõ có thể xen vào luồng hoạch định. Chúng trả kết quả đọc và giữ nguyên workflow ở server. Client tiếp tục dùng workflow cursor hiện hành. Cursor đã gửi kèm nhưng hết hiệu lực trả 409.
 
 ### Response
 
@@ -281,9 +291,13 @@ Session realtime không cung cấp tool khai báo cho provider. Quyền ghi kế
 
 ### Local deterministic intents và side effects
 
+Lời chào ngắn được phân loại thành intent `greeting` trước LLM fallback. `/agent/turns` trả câu chào cố định, không gọi công cụ tài chính và không phát event.
+
 Lượt hỏi chi tiêu lịch sử nhận mẫu như “Tổng chi tiêu thực tế tháng 10/2026 là bao nhiêu?” hoặc “Tháng 10/2026 tôi đã chi bao nhiêu?”. Server đọc `actual_expense` nguồn ledger theo bearer. `assistant_text` ghi tổng VND và nhãn dữ liệu tổng hợp. Nếu thiếu tháng/năm, kỳ vượt manifest hoặc phiên thiếu ledger, phản hồi giải thích dữ liệu còn thiếu và không đưa số tiền. Kết quả này không phát UI event.
 
-- Câu hỏi tóm tắt tài chính/chi tiêu an toàn gọi typed `financial-summary`. Nếu người dùng không nêu ngày hoặc khoảng thời gian, router dùng `as_of` của snapshot làm mốc hiện tại và nói rõ mốc đó; không mặc định 30 ngày. Ngày ISO hoặc khoảng thời gian được nêu rõ (`N ngày/tháng tới`, `tháng này`, `hết năm sau`) được giải thành ngày cụ thể trong adapter và kiểm tra ở server.
+- Câu hỏi tóm tắt tài chính/chi tiêu an toàn gọi typed `financial-summary`. Nếu người dùng không nêu ngày hoặc khoảng thời gian, router dùng `as_of` của snapshot và nói rõ mốc đó. Với “trước kỳ lương”, server dùng ngày trước khoản thu mang nhãn lương kế tiếp trong lịch của snapshot. Nếu không xác định được kỳ lương tương lai, trợ lý hỏi ngày và không phát card dòng tiền. Ngày ISO hoặc khoảng thời gian được nêu rõ (`N ngày/tháng tới`, `tháng này`, `hết năm sau`) được giải thành ngày cụ thể trong adapter và kiểm tra ở server.
+- Với lịch trả góp, câu sửa rõ dạng “6 tháng, à thôi 12 tháng” dùng kỳ hạn sau từ sửa. Nếu có nhiều kỳ hạn xung đột và chưa xác định lựa chọn, trợ lý hỏi lại trước khi mô phỏng.
+- Các câu “phương án vừa rồi có ảnh hưởng quỹ dự phòng không?”, “còn phương án đầu tiên?” và “so sánh hai phương án đó” dùng ID và thứ tự phương án đã trả trong phiên hiện hành. Phương án không rõ khi có nhiều lựa chọn thì hỏi số thứ tự. “Tôi chọn phương án đó” chỉ tạo nháp khi có đúng một phương án hoặc có phương án vừa được chỉ rõ. ID lấy từ server và được kiểm lại theo session, snapshot, version, cùng workflow/revision nếu có. Nháp vẫn cần xác nhận trên màn hình. Kết quả mô phỏng mua hàng có thêm `events[].payload.scenario.scenario_id` để xác định phương án đã hiển thị.
 - Ý định mô phỏng mua hàng chỉ gọi typed `simulate-purchase` khi có đủ số tiền VND dương, hình thức thanh toán, ngày mua và horizon. Trả góp còn cần `term_months`, `total_fees_vnd`, `first_due_date`; nếu thiếu trường nào thì hỏi lại và không ghi scenario/draft.
 - Ý định tạo bản nháp chỉ gọi theo thứ tự `simulate-purchase` → `POST /plans/drafts` với `scenario_id` và snapshot/version server đọc lại. Tạo draft không xác nhận hoặc commit; UI vẫn phải yêu cầu click/tap xác nhận qua route confirm hiện có.
 - Text khác hoặc không parse được thì thử LLM fallback v0.9 nếu được bật, sau đó mới yêu cầu clarification; không tự chọn horizon, amount, payment type, SQL, URL hay tool khác. Các số cuối chỉ lấy từ response tool BE đã xác minh. Transcript không lưu.
@@ -296,11 +310,12 @@ Request và response của `POST /agent/turns` không đổi. Parser determinist
 
 - Model nhận `today` (ngày hồ sơ), `calendar` (tháng này/trước/sau, năm nay/sau tính sẵn từ `today`), `planning_in_progress`, `goal_names` và `user_text`. Model không thấy session/workflow/snapshot/goal ID, bearer, số dư hay ledger.
 - Model trả một JSON object trong schema đóng: `intent` thuộc `summary`, `historical_expense`, `purchase`, `planning`, `unknown` (và các loại v0.10 bên dưới), cùng các trường đã trích xuất. Server validate strict: VND là số nguyên trong `[1, 100.000.000.000]`, ngày ISO trong khoảng `as_of − 400 ngày` đến `as_of + 3660 ngày`, field lạ thì bỏ cả câu trả lời. Ngày ngoài khoảng bị bỏ và hệ thống hỏi lại.
-- Model không đổi được loại intent mà parser đã nhận ra và đọc dùng được (ngoại lệ ở “Quy tắc trộn” của v0.10); riêng purchase chưa có số tiền được nhường cho planning. Với purchase mà model được hỏi, các trường của model thay toàn bộ cách đọc của parser; trường model để trống thì hỏi lại. Số tiền của model chỉ được dùng khi câu chứng minh được nó: khớp một số tiền viết bằng chữ số trong câu, hoặc câu có dấu và nêu số bằng chữ kèm đơn vị. Số không đơn vị, số đọc bằng chữ trong câu không dấu, và câu tự sửa mà hai lần hỏi model cho số khác nhau đều được hỏi lại. Trong planning, ngày parser đọc được thắng ngày của model. Mục tiêu được server khớp theo đúng tên trong hồ sơ.
+- Model chỉ diễn giải ý định và tham số theo schema. Sau khi kết hợp parser và model, server chỉ mô phỏng khi số tiền khớp chính xác với cách ghi hoặc cách đọc đã xác minh trong câu. Nếu câu nêu khoảng giá, số gần đúng, số âm hoặc không xác minh được đính chính, agent hỏi lại. Trong planning, ngày parser đọc được thắng ngày của model. Mục tiêu được server đối chiếu với mục tiêu hiện có trong hồ sơ.
 - Dữ kiện mua hàng làm route mô phỏng từ chối (ví dụ ngày tính đến trước ngày mua) được trả thành câu hỏi lại kèm phần đọc lại, không thành HTTP 422.
 - Khi purchase được thực thi từ một cách đọc không chắc chắn (của model, hoặc của parser khi model không gọi được), `assistant_text` bắt đầu bằng “Mình hiểu yêu cầu là: …” và đọc lại số tiền, cách trả, các ngày, kỳ hạn, phí. Mọi số kết quả vẫn lấy từ `simulate-purchase`, `financial-summary`, metric ledger hoặc optimizer. Model không có intent xác nhận; tạo bản nháp vẫn chờ click confirm.
 - Lỗi mạng, timeout, HTTP lỗi, JSON hỏng, output ngoài schema, hoặc vượt `FINTWIN_LLM_GLOBAL_RATE_LIMIT` trong `FINTWIN_LLM_GLOBAL_RATE_WINDOW_S` (mặc định 60 lần/60 giây cho cả tiến trình) đều quay về phản hồi clarification như khi tắt LLM; route không trả lỗi mới.
 - Cấu hình runtime: `FINTWIN_LLM_ENABLED`, `FINTWIN_LLM_PROVIDER=deepseek`, `FINTWIN_LLM_BASE_URL` (https), `FINTWIN_LLM_MODEL`, `FINTWIN_DEEPSEEK_API_KEY`, `FINTWIN_LLM_TEMPERATURE`, `FINTWIN_LLM_MAX_TOKENS`, `FINTWIN_LLM_TIMEOUT_S`. Bật mà thiếu key hoặc URL không phải https thì app lỗi lúc khởi động. Không log prompt, câu người dùng, response hay key. Câu người dùng được gửi tới máy chủ DeepSeek; demo chỉ dùng dữ liệu giả lập. Số đo chất lượng: [evals/llm_nlu](../evals/llm_nlu/README.md).
+- Timeout NLU mặc định là 7 giây mỗi lần gọi. Web dùng ngân sách 25 giây cho cả lượt HTTP và các lần retry cùng UUID.
 
 ### v0.10 — Câu hỏi đọc dữ liệu và so sánh cách trả qua `POST /agent/turns` (đã triển khai)
 
@@ -316,6 +331,24 @@ Request và response không đổi; chỉ thêm loại câu được hiểu. Par
 | `ui_only` | không | không | Chia hóa đơn, đối soát/sửa giao dịch, sửa hồ sơ, chuyển tiền/thanh toán: trả lời hướng tới luồng UI tương ứng (hoặc nói FinTwin không chuyển tiền), không ghi gì. “Chuyển khoản một lần” trong câu mua hàng vẫn là cách trả. |
 
 Quy tắc trộn: parser thắng khi nó đọc được câu và câu không có dấu hiệu khác. Model được thay cách đọc của parser khi parser không ra intent dùng được, khi câu summary có từ gợi ý câu hỏi khác (dự báo, so với, thu nhập, danh mục…), khi câu tổng chi tiêu không có danh mục mà parser biết, và khi purchase thực ra là câu so sánh. Cập nhật hồ sơ bằng lời nói (tạo profile draft từ câu nói) chưa làm: cần thêm một loại `ui.draft` cho profile và thẻ xác nhận ở web.
+
+### v0.11 — Frame mua sắm nhiều lượt qua `POST /agent/turns` (đã triển khai, 01/12/2026)
+
+Request và response không đổi. Server nhớ các dữ kiện mua sắm/so sánh của lượt trước để hiểu câu tiếp nối. [Thiết kế](agent-README.md#41-context-và-trí-nhớ-hội-thoại-p2-p3-p6)
+
+| Quy tắc | Hành vi |
+| --- | --- |
+| Phạm vi | Một frame mỗi session, chỉ dùng ngoài workflow planning và ngoài `Tra cứu:`. Frame gắn với `snapshot_id` và `version`; hồ sơ đổi thì frame bị bỏ. Hết hạn sau 4 lượt không liên quan hoặc 15 phút. |
+| Nội dung | Chỉ slot có kiểu: số tiền, cách trả, các ngày, kỳ hạn, phí, phương án so sánh, ngày hoãn, nguồn `user`/`default` của từng slot. Không lưu text thô. |
+| Câu tiếp nối | Câu chỉ chứa slot ("12 tháng", "phí 0 đồng", "không phí", "thế còn trả thẳng thì sao?", "thế còn 20 triệu") được ghép vào frame. "Thế còn / so với" + cách trả khác thì thành `compare_payment`. |
+| Số tiền | Số tiền mới chỉ thay số cũ khi `supported_purchase_amount` xác nhận từ câu hiện tại. Số nói mơ hồ ("khoảng 22 triệu") làm xoá số tiền và hỏi lại, không tái dùng số cũ. |
+| Mặc định và hỏi lại | Ngày mua mặc định hôm nay, kỳ đầu sau một tháng, mốc xem 6 tháng (hoặc hết kỳ góp nếu dài hơn), và được nói rõ là giả định. Không bao giờ mặc định số tiền, kỳ hạn hay phí. Thiếu nhiều trường thì hỏi từng câu một. |
+| Ghi dữ liệu | Câu tiếp nối không tạo draft trừ khi người dùng nói rõ "tạo bản nháp". Tạo draft xong thì frame bị xoá. "Đồng ý lưu" ngoài workflow trả lời nhắc bấm xác nhận trên UI, không ghi gì. |
+
+| Câu không khớp route nào | Khi bật LLM, server gửi **chỉ** `{"user_text": …}` (`agent/smalltalk.py`) để model trả `{"reply": …}` tự nhiên: chào lại, đồng cảm, từ chối mềm câu hỏi đầu tư, lái câu lạc đề về tài chính. Reply phải qua `output_guard` với fact set rỗng: không có số, không có câu "đã lưu/chuyển", không tư vấn đầu tư, tối đa 400 ký tự. Trượt guard hoặc LLM tắt thì dùng câu mẫu "Mình chưa hiểu ý bạn lắm…". Không có event, không ghi gì. Model trả thêm `data_question`. Khi true và semantic planner đã cấu hình, server tra qua `_semantic_ask` (catalog) trước. Tra được thì câu trả lời lấy số từ ledger; không tra được (422/503/404) thì dùng reply trung thực của model, ví dụ "sổ không ghi tên người nhận". |
+| Định dạng `assistant_text` | Nhánh summary, purchase, compare và tư vấn chủ động viết tiền dạng "25.000.000 đồng" và ngày dạng "28/11/2026", lấy từ `FactSet` của cùng kết quả tool dựng UI event. Payload event vẫn là số nguyên VND và ngày ISO. Client không được parse số từ `assistant_text`. |
+
+Giới hạn: store nằm trong process (giống turn replay), mất khi restart và không chia sẻ giữa nhiều worker. Frame chưa được gửi cho LLM làm context.
 
 ## v0.7 — Multi-turn planning workflow (`POST /agent/turns`)
 
@@ -334,7 +367,7 @@ The existing v0.6 text and purchase intents remain compatible. Planning is a det
 
 `workflow_id` and `workflow_revision` are both omitted to start a planning task. The server creates the workflow ID and derives its owner exclusively from the bearer session. On every follow-up, the browser echoes both values from the preceding response. The ID is only a correlation check and all database reads/updates still include the authenticated `session_id`; a foreign, unknown, or superseded workflow returns 409. Omitting one of the two fields or passing a negative/non-integer revision returns 422. A stale revision returns 409 before any scenario or draft side effect.
 
-Workflow state is persisted in `agent_workflows`, one active task per session, with `snapshot_id`, `base_version`, optimistic `revision`, status and allowlisted JSON fields. It stores goal IDs, dates, current scenario IDs, forecast provenance and a draft ID; it does not store the input text, transcript or arbitrary user notes. A snapshot/version change invalidates the task and returns 409.
+Workflow state is persisted in `agent_workflows`, one active task per session, with `snapshot_id`, `base_version`, optimistic `revision`, status and structured fields. It stores goal IDs, dates, current scenario IDs, forecast provenance, the current comparison summary and a draft ID. A snapshot/version change invalidates the task and returns 409.
 
 ### Supported conversation
 
@@ -343,6 +376,8 @@ Workflow state is persisted in `agent_workflows`, one active task per session, w
 3. The server reads the latest fully covered month from the typed `metric.query` tool (`net_cashflow`, ledger source, v2) and reads the typed monthly ledger forecast artifact. `forecast.horizon_start/end` retain the artifact's model horizon. The same rolling-median totals are applied as a typical month to the first complete calendar month after the current snapshot; `forecast.risk_month_start/end` identify that month, and `risk_uses_rolling_baseline=true` makes the reuse explicit. The server then creates two optimizer scenarios: current profile priorities and a second option that raises the explicitly selected soft goal above other soft goals while hard-deadline priority rules remain unchanged. Both options carry identical forecast provenance under `assumptions.forecast` and are evaluated with the same forecast stress gate. The result is a current-session `ui.comparison` event.
 4. A follow-up such as `Ưu tiên mục tiêu Annual travel` updates the structured priority goal, increments revision, recomputes scenarios, and replaces the current option IDs. The previous scenario IDs are not valid draft sources after this revision; `POST /plans/drafts` returns 409 for a superseded workflow option.
 5. `Tạo bản nháp phương án 1` selects only from the current server-stored comparison, calls the existing `POST /plans/drafts` flow and returns `ui.draft`. It never confirms or commits. The UI must still explicitly confirm; the existing idempotent route returns the receipt, `GET /plans` proves the saved plan after reload, and confirming the workflow's exact draft marks that workflow complete.
+
+Với hồ sơ Bình, `quỹ khẩn cấp` và `du lịch` ánh xạ đến mục tiêu hiện có. Khi câu hoạch định dùng tên tiếng Việt và chưa có ngày, server có thể đề xuất mốc bao phủ hạn mục tiêu và tháng stress. `Tạo nháp phương án ưu tiên du lịch` chỉ chọn phương án 2 khi du lịch là mục tiêu của bảng so sánh hiện hành. Câu hỏi cách tính, nhắc lại hoặc tra cứu xen vào dùng kết quả hiện hành và giữ revision. `Đồng ý, lưu luôn` chỉ nhắc đến nút xác nhận khi nháp đang chờ. `Dừng ở đây` dừng phần tư vấn bằng lời đáp và giữ trạng thái nháp hoặc so sánh hiện hành.
 
 The top-level response adds `workflow_id`, `workflow_revision` and `workflow` (all null for non-planning v0.6 turns). Planning responses carry the server-created workflow ID and current revision both at top level and in the structured workflow object:
 
@@ -378,7 +413,7 @@ The top-level response adds `workflow_id`, `workflow_revision` and `workflow` (a
 }
 ```
 
-Statuses are `collecting`, `comparison_ready`, `awaiting_confirmation` and `completed`. `available_goals` and `forecast` are empty until their stage is reached. `workflow_revision` is server-owned and increases once per accepted follow-up; planning `ui.comparison`/`ui.draft` payloads also carry `workflow_id` and `workflow_revision`, in addition to the envelope's current session, turn and snapshot checks. The full forecast object carries model horizon, separately applied stress month, coverage, backtest and holdout metadata from the typed artifact. Today the basis is synthetic and the rolling median is not a calibrated forecast of real users.
+Statuses are `collecting`, `comparison_ready`, `awaiting_confirmation` and `completed`. `available_goals` and `forecast` are empty until their stage is reached. The server advances `workflow_revision` when planning state changes. Planning `ui.comparison` and `ui.draft` payloads also carry `workflow_id` and `workflow_revision`, in addition to the envelope's current session, turn and snapshot checks. The full forecast object carries model horizon, separately applied stress month, coverage, backtest and holdout metadata from the typed artifact. Today the basis is synthetic and the rolling median is not a calibrated forecast of real users.
 
 Clarification returns HTTP 200 with `events=[]` and updated workflow state. Stale `workflow_id`, `workflow_revision`, snapshot, version or superseded option returns 409. An unavailable ledger/forecast is reported without creating a scenario or draft. `/plans/drafts` continues to revalidate scenario ownership, snapshot, integer allocation and reserve stress; only the explicit UI confirmation endpoint can write the final plan and receipt.
 

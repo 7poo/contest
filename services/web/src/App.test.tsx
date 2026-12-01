@@ -182,9 +182,141 @@ it("routes a suggestion through /agent/turns and renders only the server text an
   const [, , , safeSpendCall] = fetchMock.mock.calls as Array<[string, RequestInit]>;
   expect(safeSpendCall[0]).toContain("/agent/turns");
   expect(safeSpendCall[1]?.headers).toMatchObject({ Authorization: "Bearer secret" });
-  expect(JSON.parse(String(safeSpendCall[1]?.body))).toEqual({
+  const safeSpendBody = JSON.parse(String(safeSpendCall[1]?.body));
+  expect(safeSpendBody).toMatchObject({
     input_text: "Mức chi an toàn đến ngày 2026-12-28.",
     snapshot_id: "snap1",
+  });
+  expect(safeSpendBody.request_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+});
+
+it("keeps a current comparison through a side read and hides it after a stale-workflow conflict", async () => {
+  const workflow = (status: "collecting" | "comparison_ready") => ({
+    status,
+    snapshot_id: "snap1",
+    base_version: 1,
+    missing_fields: [],
+    available_goals: [],
+    selected_goal_id: null,
+    horizon_date: status === "collecting" ? null : "2027-10-01",
+    forecast: null,
+    scenario_ids: status === "collecting" ? [] : ["scenario-a", "scenario-b"],
+    draft_id: null,
+  });
+  const planningEvent = {
+    schema_version: 1,
+    session_id: "s1",
+    turn_id: 2,
+    tool_call_id: "comparison-2",
+    snapshot_id: "snap1",
+    type: "ui.comparison",
+    payload: {
+      snapshot_id: "snap1",
+      horizon_date: "2027-10-01",
+      assumptions_note: "Two options from this workflow.",
+      workflow_id: "workflow-1",
+      workflow_revision: 2,
+      options: ["scenario-a", "scenario-b"].map((scenarioId) => ({
+        scenario_id: scenarioId,
+        assumptions: { horizon_date: "2027-10-01", goal_ids: ["goal-1"] },
+        created_at: "2026-11-28T00:00:00Z",
+        result: {
+          feasible: true,
+          reason: null,
+          reserve_vnd: 15_000_000,
+          minimum_balance_vnd: 18_000_000,
+          allocation: { "goal-1": 10_000_000 },
+          unmet_goals: [],
+        },
+      })),
+    },
+  };
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ session_id: "s1", snapshot_id: "snap1", version: 1, token: "secret" }),
+    })
+    .mockResolvedValueOnce({ ok: true, json: async () => PROFILE_BODY })
+    .mockResolvedValueOnce({ ok: true, json: async () => PLANS_BODY })
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        schema_version: 1,
+        session_id: "s1",
+        turn_id: 1,
+        snapshot_id: "snap1",
+        assistant_text: "Mình sẽ giúp bạn lập kế hoạch.",
+        workflow_id: "workflow-1",
+        workflow_revision: 1,
+        workflow: workflow("collecting"),
+        events: [],
+      }),
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        schema_version: 1,
+        session_id: "s1",
+        turn_id: 2,
+        snapshot_id: "snap1",
+        assistant_text: "Đây là hai phương án.",
+        workflow_id: "workflow-1",
+        workflow_revision: 2,
+        workflow: workflow("comparison_ready"),
+        events: [planningEvent],
+      }),
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        schema_version: 1,
+        session_id: "s1",
+        turn_id: 3,
+        snapshot_id: "snap1",
+        assistant_text: "Kết quả tra cứu đã sẵn sàng.",
+        workflow_id: null,
+        workflow_revision: null,
+        workflow: null,
+        events: [],
+      }),
+    })
+    .mockResolvedValueOnce({
+      ok: false,
+      status: 409,
+      headers: new Headers(),
+      clone: () => ({ json: async () => ({ detail: "workflow revision changed" }) }),
+    });
+  vi.stubGlobal("fetch", fetchMock);
+  const user = userEvent.setup();
+  render(<App />);
+
+  await user.click(screen.getByRole("button", { name: "Tạo phiên demo" }));
+  await screen.findByText("Chào bạn, mình có thể giúp gì về tài chính hôm nay?");
+  const input = screen.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" });
+  await user.type(input, "Lập kế hoạch tài chính của tôi");
+  await user.click(screen.getByRole("button", { name: "Gửi" }));
+  await screen.findByText("Mình sẽ giúp bạn lập kế hoạch.");
+
+  await user.type(input, "Ưu tiên mục tiêu Emergency fund, đến ngày 2027-10-01");
+  await user.click(screen.getByRole("button", { name: "Gửi" }));
+  expect(await screen.findByRole("heading", { name: "So sánh phương án đến 2027-10-01" })).toBeTruthy();
+
+  await user.type(input, "Tra cứu: Tổng chi tháng 10/2026");
+  await user.click(screen.getByRole("button", { name: "Gửi" }));
+  expect(await screen.findByText("Kết quả tra cứu đã sẵn sàng.")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "So sánh phương án đến 2027-10-01" })).toBeTruthy();
+  const sideReadBody = JSON.parse(String(fetchMock.mock.calls[5]?.[1]?.body));
+  expect(sideReadBody).toMatchObject({ workflow_id: "workflow-1", workflow_revision: 2 });
+  expect(sideReadBody.request_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+
+  await user.type(input, "Tạo bản nháp phương án 1");
+  await user.click(screen.getByRole("button", { name: "Gửi" }));
+  expect(await screen.findByText("Hồ sơ đã thay đổi. Hãy tải lại dữ liệu rồi hỏi lại.")).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "So sánh phương án đến 2027-10-01" })).toBeNull();
+  expect(JSON.parse(sessionStorage.getItem("fintwin.agent.workflow") ?? "null")).toMatchObject({
+    workflow_id: "workflow-1",
+    workflow_revision: 2,
   });
 });
 
@@ -499,7 +631,9 @@ it("mic press with mic permission denied falls back to text and still produces a
   );
   const turnCall = fetchMock.mock.calls[3] as [string, RequestInit];
   expect(turnCall[0]).toContain("/agent/turns");
-  expect(JSON.parse(String(turnCall[1]?.body))).toEqual({ input_text: typed, snapshot_id: "snap1" });
+  const body = JSON.parse(String(turnCall[1]?.body));
+  expect(body).toMatchObject({ input_text: typed, snapshot_id: "snap1" });
+  expect(body.request_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
   expect((screen.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" }) as HTMLInputElement).value).toBe("");
 });
 
@@ -526,7 +660,9 @@ it("mic press with no mic support on this device falls back to text and still pr
   );
   const turnCall = fetchMock.mock.calls[3] as [string, RequestInit];
   expect(turnCall[0]).toContain("/agent/turns");
-  expect(JSON.parse(String(turnCall[1]?.body))).toEqual({ input_text: typed, snapshot_id: "snap1" });
+  const body = JSON.parse(String(turnCall[1]?.body));
+  expect(body).toMatchObject({ input_text: typed, snapshot_id: "snap1" });
+  expect(body.request_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
 });
 
 it("mic press with mic permission granted still falls back to text (no provider configured) and still produces a real turn", async () => {
@@ -555,7 +691,9 @@ it("mic press with mic permission granted still falls back to text (no provider 
   );
   const turnCall = fetchMock.mock.calls[3] as [string, RequestInit];
   expect(turnCall[0]).toContain("/agent/turns");
-  expect(JSON.parse(String(turnCall[1]?.body))).toEqual({ input_text: typed, snapshot_id: "snap1" });
+  const body = JSON.parse(String(turnCall[1]?.body));
+  expect(body).toMatchObject({ input_text: typed, snapshot_id: "snap1" });
+  expect(body.request_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
 }, 10000);
 
 it("mic press with nothing typed reports the honest fallback reason but sends no turn", async () => {

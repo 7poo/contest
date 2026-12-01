@@ -44,8 +44,10 @@ services:
       FINTWIN_LLM_BASE_URL: ${FINTWIN_LLM_BASE_URL:-https://api.deepseek.com}
       FINTWIN_LLM_MODEL: ${FINTWIN_LLM_MODEL:-deepseek-chat}
       FINTWIN_DEEPSEEK_API_KEY: ${FINTWIN_DEEPSEEK_API_KEY:-}
-      FINTWIN_LLM_TIMEOUT_S: ${FINTWIN_LLM_TIMEOUT_S:-20}
+      FINTWIN_LLM_TIMEOUT_S: ${FINTWIN_LLM_TIMEOUT_S:-7}
       FINTWIN_LLM_GLOBAL_RATE_LIMIT: ${FINTWIN_LLM_GLOBAL_RATE_LIMIT:-60}
+      FINTWIN_VOICE_WORKER_URL: ${FINTWIN_VOICE_WORKER_URL:-}
+      FINTWIN_VOICE_WORKER_TOKEN: ${FINTWIN_VOICE_WORKER_TOKEN:-}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -64,6 +66,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.web
+      args:
+        VITE_FINTWIN_LOCAL_VOICE_ENABLED: ${VITE_FINTWIN_LOCAL_VOICE_ENABLED:-0}
+        VITE_FINTWIN_DUPLEX_VOICE_ENABLED: ${VITE_FINTWIN_DUPLEX_VOICE_ENABLED:-0}
     depends_on:
       api:
         condition: service_healthy

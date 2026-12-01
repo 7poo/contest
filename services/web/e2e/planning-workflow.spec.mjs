@@ -41,13 +41,13 @@ function launchOptions() {
   return executablePath ? { executablePath, headless: true } : { headless: true };
 }
 
-async function startSession(page, pageErrors) {
+async function startSession(page, pageErrors, profileId = PROFILE_ID) {
   page.setDefaultTimeout(15_000);
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await page.route("**/demo/session", async (route) => {
     const requestBody = route.request().postDataJSON();
     await route.continue({
-      postData: JSON.stringify({ ...requestBody, profile_id: PROFILE_ID }),
+      postData: JSON.stringify({ ...requestBody, profile_id: profileId }),
     });
   });
   await page.goto(WEB_URL);
@@ -59,7 +59,7 @@ async function startSession(page, pageErrors) {
   assert.equal(sessionResponse.status(), 200, "real demo session creation failed");
   const session = await sessionResponse.json();
   await page.getByRole("heading", { name: /Chào bạn, mình có thể giúp gì/ }).waitFor();
-  assert.equal(session.profile_id, PROFILE_ID, "test fixture selection did not reach the real backend");
+  assert.equal(session.profile_id, profileId, "test fixture selection did not reach the real backend");
   assert.equal(new URL(page.url()).search, "", "session credentials must not be placed in the URL");
 
   const profileResult = await page.evaluate(async (token) => {
@@ -109,6 +109,56 @@ function assertNoClientChosenIdentity(body) {
 
 function eventOf(turn, type) {
   return turn.body.events.find((event) => event.type === type);
+}
+
+async function checkNaturalPlanning(page, pageErrors) {
+  await startSession(page, pageErrors, "steady_salary");
+  const start = await submitText(page, "Lập kế hoạch cho quỹ khẩn cấp và chuyến du lịch của mình.");
+  assert.equal(start.response.status(), 200);
+  assert.equal(start.body.workflow.status, "collecting");
+  assert.match(start.request.request_id, /^[\da-f-]{36}$/i);
+
+  let first = await submitText(page, "Ưu tiên quỹ khẩn cấp trước.");
+  if (first.body.workflow.status === "collecting") first = await submitText(page, "Đúng rồi.");
+  assert.ok(eventOf(first, "ui.comparison"));
+  const changed = await submitText(page, "Khoan, nếu ưu tiên du lịch thì sao?");
+  const comparison = eventOf(changed, "ui.comparison");
+  assert.equal(changed.body.workflow.horizon_date, "2027-10-01");
+  assert.ok(comparison.payload.allocation_deltas.every((goal) => goal.delta_vnd === 0));
+  assert.notEqual(first.request.request_id, changed.request.request_id);
+  await page.locator(".workspace-comparison").waitFor();
+
+  const followUp = await submitText(page, "Số đó tính thế nào?");
+  assert.equal(followUp.body.workflow_revision, changed.body.workflow_revision);
+  await page.locator(".workspace-comparison").waitFor();
+  const ledger = await submitText(page, "Tổng chi tiêu thực tế tháng 10/2026 là bao nhiêu?");
+  assert.equal(ledger.response.status(), 200);
+  assert.equal(ledger.body.workflow_id, null);
+  await page.locator(".workspace-comparison").waitFor();
+
+  const draftText = "Lấy phương án ưu tiên du lịch, tạo nháp giúp mình.";
+  const attempts = [];
+  let firstDraftResponse;
+  await page.route("**/agent/turns", async (route) => {
+    const request = route.request().postDataJSON();
+    if (request.input_text !== draftText) return route.continue();
+    attempts.push(request);
+    if (attempts.length > 1) return route.continue();
+    const response = await route.fetch();
+    firstDraftResponse = await response.json();
+    await route.abort("connectionreset");
+  });
+  const drafted = await submitText(page, draftText);
+  await page.unroute("**/agent/turns");
+  assert.equal(attempts.length, 2);
+  assert.deepEqual(attempts[1], attempts[0], "retry must preserve the original turn UUID");
+  assert.deepEqual(drafted.body, firstDraftResponse, "server must replay the first draft result");
+  assert.equal(drafted.request.workflow_revision, changed.body.workflow_revision);
+  assert.ok(eventOf(drafted, "ui.draft"));
+  await page.getByRole("button", { name: "Xác nhận lưu kế hoạch" }).waitFor();
+  const spoken = await submitText(page, "Đồng ý, lưu luôn.");
+  assert.equal(spoken.body.workflow.status, "awaiting_confirmation");
+  await page.getByRole("button", { name: "Xác nhận lưu kế hoạch" }).waitFor();
 }
 
 const browser = await chromium.launch(launchOptions());
@@ -326,6 +376,11 @@ try {
   process.stdout.write(
     "planning browser flow: clarification, forecast provenance, constraint revision, stale workflow/option 409, draft/confirm/receipt/reload passed\n",
   );
+  const naturalContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await checkNaturalPlanning(await naturalContext.newPage(), pageErrors);
+  assert.equal(pageErrors.length, 0, `uncaught browser errors: ${pageErrors.join("; ")}`);
+  await naturalContext.close();
+  process.stdout.write("natural Vietnamese planning, side read, retained comparison and explicit confirmation passed\n");
 } finally {
   await browser.close();
 }

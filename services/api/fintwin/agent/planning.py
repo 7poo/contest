@@ -15,8 +15,13 @@ from datetime import date
 from .read_tools import ProfileGoalReadResult
 
 _DATE_TOKEN = re.compile(r"(?<!\d)(20\d{2}-\d{2}-\d{2})(?!\d)")
+_DRAFT_REQUEST = re.compile(r"\b(?:tao|lap|luu)\s+(?:(?:ban\s+)?nhap|ke hoach)\b")
 _DRAFT_OPTION = re.compile(
-    r"\b(?:tao|lap|luu)\s+(?:ban nhap|ke hoach)\s+(?:cho\s+)?(?:phuong an|option)\s*(?P<option>[12])\b"
+    r"\b(?:tao|lap|luu)\s+(?:(?:ban\s+)?nhap|ke hoach)\s+(?:cho\s+)?(?:phuong an|option)\s*(?P<option>[12])\b"
+)
+_NAMED_PRIORITY_OPTION = re.compile(r"\b(?:phuong an\s+)?uu tien\b")
+_CURRENT_PRIORITY_OPTION = re.compile(
+    r"\b(?:phuong an\s+)?(?:giu nguyen(?: uu tien)?|uu tien hien tai|hien tai)\b"
 )
 _START_MARKERS = (
     "lap ke hoach tai chinh",
@@ -26,6 +31,13 @@ _START_MARKERS = (
     "ke hoach cac muc tieu tai chinh",
 )
 
+# Stable aliases used by the Vietnamese demo persona. Resolution still requires
+# a matching goal in the authenticated profile; aliases cannot create goals.
+_DEMO_GOAL_ALIASES = {
+    "emergency fund": ("quy khan cap", "quy du phong"),
+    "annual travel": ("chuyen du lich", "du lich", "du lich hang nam"),
+}
+
 
 @dataclass(frozen=True)
 class PlanningCommand:
@@ -34,6 +46,7 @@ class PlanningCommand:
     draft_option: int | None
     invalid_date: bool = False
     ambiguous_goal: bool = False
+    used_goal_alias: bool = False
 
 
 def fold_text(value: str) -> str:
@@ -43,14 +56,26 @@ def fold_text(value: str) -> str:
 
 def is_planning_start(text: str) -> bool:
     folded = fold_text(text)
-    return any(marker in folded for marker in _START_MARKERS)
+    if any(marker in folded for marker in _START_MARKERS):
+        return True
+    return "lap ke hoach" in folded and any(
+        alias in folded for aliases in _DEMO_GOAL_ALIASES.values() for alias in aliases
+    )
 
 
 def parse_planning_command(
     text: str, *, available_goals: tuple[ProfileGoalReadResult, ...]
 ) -> PlanningCommand:
     folded = fold_text(text)
-    matches = [goal for goal in available_goals if fold_text(goal.name) in folded]
+    matched_goals: list[tuple[ProfileGoalReadResult, bool]] = []
+    for goal in available_goals:
+        normalized_name = fold_text(goal.name)
+        aliases = _DEMO_GOAL_ALIASES.get(normalized_name, ())
+        if normalized_name in folded:
+            matched_goals.append((goal, False))
+        elif any(alias in folded for alias in aliases):
+            matched_goals.append((goal, True))
+    matches = [goal for goal, _ in matched_goals]
     goal_id = matches[0].goal_id if len(matches) == 1 else None
     ambiguous_goal = len(matches) > 1
 
@@ -66,11 +91,21 @@ def parse_planning_command(
             invalid_date = True
 
     draft_match = _DRAFT_OPTION.search(folded)
-    draft_option = int(draft_match.group("option")) if draft_match else None
+    if draft_match:
+        draft_option = int(draft_match.group("option"))
+    elif _DRAFT_REQUEST.search(folded) and _NAMED_PRIORITY_OPTION.search(folded) and goal_id:
+        # Option 2 is the comparison's selected-goal-first scenario.
+        draft_option = 2
+    elif _DRAFT_REQUEST.search(folded) and _CURRENT_PRIORITY_OPTION.search(folded):
+        # Option 1 preserves the profile's current priorities.
+        draft_option = 1
+    else:
+        draft_option = None
     return PlanningCommand(
         goal_id=goal_id,
         horizon_date=horizon_date,
         draft_option=draft_option,
         invalid_date=invalid_date,
         ambiguous_goal=ambiguous_goal,
+        used_goal_alias=any(is_alias for _, is_alias in matched_goals),
     )

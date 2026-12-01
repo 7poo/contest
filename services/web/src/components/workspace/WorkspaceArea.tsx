@@ -19,7 +19,7 @@ interface WorkspaceAreaProps {
   onPlanCommitted: (receipt: Receipt) => void;
 }
 
-/** Closed registry rendering for current-turn server events and plan drafts. */
+/** Closed registry rendering for accepted server events and current-workflow previews. */
 export default function WorkspaceArea({ events, sessionId, session, profile, token, plans, refetch, onPlanCommitted }: WorkspaceAreaProps) {
   const draftEvent = events.find((event) => event.type === "ui.draft");
   const agentDraft = draftEvent && isPlanDraftPayload(draftEvent.payload) ? draftEvent.payload : null;

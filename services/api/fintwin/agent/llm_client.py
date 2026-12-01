@@ -48,7 +48,7 @@ class LlmConfig:
     api_key: str = field(repr=False)
     temperature: float = 0.0
     max_tokens: int = 512
-    timeout_s: float = 20.0
+    timeout_s: float = 7.0
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> LlmConfig | None:
@@ -75,7 +75,7 @@ class LlmConfig:
             raise ValueError("FINTWIN_LLM_MODEL must not be empty")
         temperature = float(source.get("FINTWIN_LLM_TEMPERATURE", "0"))
         max_tokens = int(source.get("FINTWIN_LLM_MAX_TOKENS", "512"))
-        timeout_s = float(source.get("FINTWIN_LLM_TIMEOUT_S", "20"))
+        timeout_s = float(source.get("FINTWIN_LLM_TIMEOUT_S", "7"))
         if not 0 <= temperature <= 2:
             raise ValueError("FINTWIN_LLM_TEMPERATURE must be between 0 and 2")
         if not 64 <= max_tokens <= 8192:

@@ -4,6 +4,33 @@
 
 **Trạng thái hiện tại:** Mic dùng thao tác bắt đầu và chốt từng lượt. Transcript đi qua cùng API với text. Provider thật và thiết bị thứ hai còn chờ nghiệm thu. Các lượt rảnh tay bên dưới là yêu cầu triển khai. [Luồng hiện có](../README.md#bật-thử-webrtc-local)
 
+## Bộ kiểm thử chat trước khi nối voice
+
+Chạy từ thư mục gốc. Bộ API dùng SQLite riêng cho từng ca, fixture demo và phản hồi semantic planner kiểm soát được. Các phép tính, truy vấn, kiểm revision và ghi bản nháp chạy qua code thật.
+
+```powershell
+uv run --frozen --extra dev python -m pytest -q tests/test_agent_prevoice_acceptance.py tests/test_agent_llm.py tests/test_semantic_api.py tests/test_semantic_query.py tests/test_semantic_graph.py
+uv run --frozen --extra dev python -m pytest -q
+uv run --frozen --extra dev ruff check .
+npm --prefix services/web test
+npm --prefix services/web run typecheck
+```
+
+Khởi động API và Vite theo [README](../README.md#chạy-local-với-sqlite), sau đó chạy `npm --prefix services/web run test:e2e`. Có thể dùng `npm --prefix services/web run test:e2e:planning` để chỉ chạy hai luồng hoạch định trên Chromium.
+
+| Ca | Dữ liệu kiểm thử | Kết quả cần đạt |
+| --- | --- | --- |
+| CHAT-01 Hội thoại của Bình | Mở hai mục tiêu, ưu tiên khẩn cấp, đổi sang du lịch, hỏi cách tính và nhắc lại | Giữ ngày 01/10/2027 khi đổi ưu tiên, tăng revision khi tính lại. Hai phương án đạt 50 triệu và 20 triệu tại hạn. Hỏi lại không làm mất bảng hoặc tính lại phương án. |
+| CHAT-02 Tra cứu giữa luồng | Hồ sơ An, đếm giao dịch và hỏi tổng chi tháng 10/2026 qua chat và semantic API | Đếm 122 dòng, tổng chi 18 triệu VND theo v2. Hỏi chen không đổi revision và có thể quay lại planning. |
+| CHAT-03 Có đánh đổi | Bình có 70 triệu, sàn 30 triệu, bỏ thu chi dự kiến và ưu tiên quỹ khẩn cấp trong hồ sơ | Nâng ưu tiên du lịch làm phân bổ chuyển sang du lịch. Cả hai phương án phải giữ sàn theo lịch dự kiến và stress. |
+| CHAT-04 Thủng sàn khi stress | Bình có 45 triệu, sàn 30 triệu và không có thu chi dự kiến | Lịch dự kiến giữ sàn, stress tháng 12 thấp hơn sàn ít nhất 5,2 triệu VND. Không tạo được nháp. |
+| CHAT-05 Số tiền viết bằng chữ | Provider giả trả sai tiền mua hoặc phí trả góp | Agent yêu cầu làm rõ. Kết quả model sai không được dùng làm đầu vào mô phỏng. |
+| CHAT-06 Retry và dữ liệu cũ | Gửi đồng thời cùng UUID, retry sau khi request xong, đổi nội dung, phiên, snapshot hoặc revision | Một lần thực thi cho cùng lượt. Cache trả đúng kết quả trước nếu còn hiện hành. Trả 409 cho lần đang xử lý hoặc dữ liệu cũ. Không lấy được kết quả của phiên khác. |
+| CHAT-07 Ghi và tải lại | Tạo nháp theo tên, nói “đồng ý”, rồi xác nhận bằng UI và gửi lại cùng khóa | Trước xác nhận có một nháp pending và không có kế hoạch. Sau xác nhận có đúng một kế hoạch và một biên nhận, kiểm được sau khi tải lại. |
+| CHAT-08 Giao diện | Chromium 390 px, hỏi tiếp trong workflow và gửi yêu cầu với phương án cũ | Giữ bảng khi hỏi thêm. Request cũ bị từ chối, nháp hợp lệ vẫn có nút xác nhận. |
+
+Mã kiểm thử ở [API acceptance](../tests/test_agent_prevoice_acceptance.py), [NLU](../tests/test_agent_llm.py), [semantic API](../tests/test_semantic_api.py) và [Chromium E2E](../services/web/e2e/planning-workflow.spec.mjs). Để nghiệm thu giọng nói thật, chạy các ca ở [voice cases](../evals/voice-cases.csv) và ghi số đo vào [voice results](../evals/voice-results.csv).
+
 **Quyết định sản phẩm còn mở:** Nếu phạm vi “100% giọng nói” bao gồm cả ghi kế hoạch chính thức, cần chốt cơ chế ủy quyền cho đúng bản nháp, cập nhật quy ước xác nhận trong `AGENTS.md` và hợp đồng API, rồi kiểm thử trường hợp nháp cũ, câu nhận nhầm và phát lại. Trong luồng MVP hiện hành, một câu “đồng ý” có thể chốt tham số mô phỏng nhưng không cấp quyền ghi kế hoạch.
 
 ### Kịch bản nói cần chạy được

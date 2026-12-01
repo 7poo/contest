@@ -41,14 +41,33 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from sqlalchemy import Engine, and_, create_engine, select
 from sqlalchemy.engine import Connection, Row
 
+from .agent.amount_support import supported_purchase_amount
+from .agent.composer import compose
+from .agent.conversation_frame import (
+    FrameStore,
+    PurchaseFrame,
+    SlotSource,
+    apply_purchase_defaults,
+    assumptions_text,
+    frame_from_intent,
+    mentions_date,
+    merge_followup_with_sources,
+    next_purchase_question,
+)
+from .agent.facts import Fact, FactSet, render
 from .agent.insights import (
+    CATEGORY_LABELS,
+    PAYMENT_LABELS,
     CompareInputs,
+    asks_transaction_count,
+    can_plan_transaction_count,
     compare_inputs_text,
     compare_missing_text,
     compare_request_data,
     compare_result_text,
     metric_answer_text,
     parse_insight_intent,
+    parse_transaction_count,
     period_label,
     previous_period,
     resolve_compare_inputs,
@@ -61,8 +80,16 @@ from .agent.llm_nlu import (
     PlanningHints,
     merge_with_rules,
     rule_is_confident,
+    without_unsupported_rule_amount,
 )
-from .agent.planning import PlanningCommand, is_planning_start, parse_planning_command
+from .agent.option_reference import (
+    OptionMemory,
+    OptionRequest,
+    ShownOptions,
+    option_number,
+    parse_option_request,
+)
+from .agent.planning import PlanningCommand, fold_text, is_planning_start, parse_planning_command
 from .agent.read_tools import (
     ForecastProvenance,
     LedgerPeriodNotCovered,
@@ -87,6 +114,8 @@ from .agent.text_router import (
     missing_purchase_fields,
     parse_text_intent,
 )
+from .agent.turn_replay import TurnReplay
+from .agent.vi_format import format_date, format_vnd
 from .agent.workflows import (
     ActiveWorkflowExists,
     StaleWorkflowRevision,
@@ -121,7 +150,14 @@ from .db_schema import (
     sessions,
 )
 from .events import UiEvent, accept_event
-from .finance import CashItem, Snapshot, _add_months, safe_to_spend, simulate_purchase
+from .finance import (
+    CashItem,
+    Snapshot,
+    _add_months,
+    next_cash_item_date,
+    safe_to_spend,
+    simulate_purchase,
+)
 from .forecast_risk import (
     ForecastMonthIneligibleError,
     ForecastRiskError,
@@ -171,6 +207,7 @@ from .seed import (
 from .semantic.graph import semantic_catalog
 from .semantic.query import SemanticQuery, execute_semantic_query
 from .semantic.registry import LedgerDatasetNotFound, SemanticLayerError, query_metric
+from .voice_routes import SpeechTurns, VoiceWorker, create_voice_router
 
 PROFILE_DRAFT_TTL = timedelta(minutes=30)
 PLAN_DRAFT_TTL = timedelta(minutes=30)
@@ -329,8 +366,9 @@ class SemanticAskRequest(BaseModel):
 def _semantic_answer(result: dict[str, Any], query: dict[str, Any]) -> str:
     operation = result["operation"]
     filters = []
-    if query.get("category"):
-        filters.append(f"danh mục {query['category']}")
+    category = query.get("category")
+    if category:
+        filters.append(f"danh mục {CATEGORY_LABELS.get(category, category)}")
     if query.get("direction"):
         filters.append("giao dịch thu" if query["direction"] == "income" else "giao dịch chi")
     transaction_type = query.get("transaction_type")
@@ -398,6 +436,7 @@ class AgentTurnRequest(BaseModel):
     snapshot_id: str = Field(min_length=1, max_length=36, strict=True)
     workflow_id: str | None = Field(default=None, min_length=1, max_length=36, strict=True)
     workflow_revision: int | None = Field(default=None, ge=0, strict=True)
+    request_id: uuid.UUID | None = None
 
     @model_validator(mode="after")
     def _nonblank_text(self) -> "AgentTurnRequest":
@@ -686,22 +725,172 @@ _PAYMENT_LABELS = {"cash": "trả thẳng", "installment": "trả góp", "defer"
 def _understood_purchase_text(purchase: PurchaseArguments) -> str:
     """Echo the inputs the model extracted so a mis-heard amount is visible."""
     parts = [
-        f"mua {purchase.amount_vnd:,} VND",
+        f"mua {format_vnd(purchase.amount_vnd, channel='text')}"
+        if purchase.amount_vnd is not None
+        else None,
         _PAYMENT_LABELS.get(purchase.payment_type or "", "chưa rõ cách trả"),
-        f"ngày mua {purchase.purchase_date.isoformat()}" if purchase.purchase_date else None,
-        f"tính đến {purchase.horizon_date.isoformat()}" if purchase.horizon_date else None,
+        f"ngày mua {format_date(purchase.purchase_date, channel='text')}"
+        if purchase.purchase_date
+        else None,
+        f"tính đến {format_date(purchase.horizon_date, channel='text')}"
+        if purchase.horizon_date
+        else None,
     ]
     if purchase.payment_type == "installment":
         parts.extend(
             (
                 f"{purchase.term_months} tháng" if purchase.term_months else None,
-                f"tổng phí {purchase.total_fees_vnd:,} VND"
+                f"tổng phí {format_vnd(purchase.total_fees_vnd, channel='text')}"
                 if purchase.total_fees_vnd is not None
                 else None,
-                f"kỳ đầu {purchase.first_due_date.isoformat()}" if purchase.first_due_date else None,
+                f"kỳ đầu {format_date(purchase.first_due_date, channel='text')}"
+                if purchase.first_due_date
+                else None,
             )
         )
     return "Mình hiểu yêu cầu là: " + ", ".join(part for part in parts if part) + ". "
+
+
+def _compose_template_reply(
+    fallback: str, facts: FactSet, *, user_text: str, as_of: date
+) -> str:
+    """Run the fixed, fact-backed reply through the composer."""
+    return compose(
+        draft=None,
+        fallback=fallback,
+        facts=facts,
+        user_text=user_text,
+        channel="text",
+        as_of=as_of,
+        allowed_write_claims=frozenset(),
+    ).text
+
+
+def _date_value(value: Any) -> date | None:
+    return date.fromisoformat(value) if isinstance(value, str) and value else None
+
+
+def _purchase_from_scenario(scenario: dict[str, Any]) -> PurchaseArguments:
+    """Read the echoed purchase slots back from the simulation tool result."""
+    assumptions = scenario["assumptions"]
+    result = scenario["result"]
+    return PurchaseArguments(
+        amount_vnd=result["amount_vnd"],
+        payment_type=result["payment_type"],
+        purchase_date=_date_value(assumptions.get("purchase_date")),
+        horizon_date=_date_value(assumptions.get("horizon_date")),
+        term_months=assumptions.get("term_months"),
+        total_fees_vnd=assumptions.get("total_fees_vnd"),
+        first_due_date=_date_value(assumptions.get("first_due_date")),
+    )
+
+
+def _purchase_fact_set(scenario: dict[str, Any], turn_id: int) -> FactSet:
+    """Create the response facts from the same simulation result sent to UI."""
+    result = scenario["result"]
+    assumptions = scenario["assumptions"]
+    facts = [
+        Fact("f1", "số tiền mua", "money_vnd", result["amount_vnd"]),
+        Fact("f2", "phí trả góp", "money_vnd", result["fees_vnd"]),
+        Fact("f3", "tổng chi phí", "money_vnd", result["total_cost_vnd"]),
+        Fact("f4", "số dư thấp nhất", "money_vnd", result["minimum_balance_vnd"]),
+        Fact("f5", "thiếu so với quỹ dự trữ", "money_vnd", result["reserve_shortfall_vnd"]),
+    ]
+    for key, label in (
+        ("purchase_date", "ngày mua"),
+        ("horizon_date", "ngày tính đến"),
+        ("first_due_date", "ngày đến hạn kỳ đầu"),
+    ):
+        value = _date_value(assumptions.get(key))
+        if value is not None:
+            facts.append(Fact(f"f{len(facts) + 1}", label, "date", value))
+    term_months = assumptions.get("term_months")
+    if term_months is not None:
+        facts.append(Fact(f"f{len(facts) + 1}", "số tháng trả góp", "count", term_months))
+    return FactSet(scenario["snapshot_id"], turn_id, facts)
+
+
+def _comparison_fact_set(
+    comparison: dict[str, Any], turn_id: int
+) -> tuple[FactSet, dict[str, str]]:
+    """Create facts and stable references from the comparison tool result."""
+    facts: list[Fact] = []
+    references: dict[str, str] = {}
+
+    def add(key: str, label: str, kind: str, value: Any) -> None:
+        if value is None:
+            return
+        fact_id = f"f{len(facts) + 1}"
+        facts.append(Fact(fact_id, label, kind, value))  # type: ignore[arg-type]
+        references[key] = fact_id
+
+    add("horizon_date", "ngày tính đến", "date", comparison["horizon_date"])
+    for index, option in enumerate(comparison["options"]):
+        result = option["result"]
+        assumptions = option["assumptions"]
+        prefix = f"option.{index}"
+        for key, label in (
+            ("amount_vnd", "số tiền mua"),
+            ("fees_vnd", "phí trả góp"),
+            ("total_cost_vnd", "tổng chi phí"),
+            ("minimum_balance_vnd", "số dư thấp nhất"),
+            ("reserve_shortfall_vnd", "thiếu so với quỹ dự trữ"),
+        ):
+            if key in result:
+                add(f"{prefix}.result.{key}", label, "money_vnd", result[key])
+        for key, label in (
+            ("purchase_date", "ngày mua"),
+            ("horizon_date", "ngày tính đến"),
+            ("first_due_date", "ngày đến hạn kỳ đầu"),
+            ("defer_date", "ngày hoãn mua"),
+        ):
+            if assumptions.get(key) is not None:
+                add(f"{prefix}.assumptions.{key}", label, "date", assumptions[key])
+        if assumptions.get("term_months") is not None:
+            add(
+                f"{prefix}.assumptions.term_months",
+                "số tháng trả góp",
+                "count",
+                assumptions["term_months"],
+            )
+    return FactSet(comparison["snapshot_id"], turn_id, facts), references
+
+
+def _compare_inputs_from_result(inputs: CompareInputs, comparison: dict[str, Any]) -> CompareInputs:
+    """Use the stored assumptions and results for the comparison echo."""
+    options = comparison["options"]
+    first = options[0]
+    first_assumptions = first["assumptions"]
+    first_result = first["result"]
+    by_payment = {option["result"]["payment_type"]: option for option in options}
+    installment = by_payment.get("installment")
+    deferred = by_payment.get("defer")
+    installment_assumptions = installment["assumptions"] if installment else {}
+    installment_result = installment["result"] if installment else {}
+    defer_assumptions = deferred["assumptions"] if deferred else {}
+    return CompareInputs(
+        options=tuple(option["result"]["payment_type"] for option in options),
+        amount_vnd=first_result["amount_vnd"],
+        purchase_date=date.fromisoformat(first_assumptions["purchase_date"]),
+        horizon_date=date.fromisoformat(comparison["horizon_date"]),
+        term_months=installment_assumptions.get("term_months"),
+        total_fees_vnd=installment_result.get("fees_vnd"),
+        first_due_date=_date_value(installment_assumptions.get("first_due_date")),
+        defer_date=_date_value(defer_assumptions.get("defer_date")),
+        assumed=inputs.assumed,
+    )
+
+
+def _purchase_from_compare_inputs(inputs: CompareInputs) -> PurchaseArguments:
+    return PurchaseArguments(
+        amount_vnd=inputs.amount_vnd,
+        payment_type=None,
+        purchase_date=inputs.purchase_date,
+        horizon_date=inputs.horizon_date,
+        term_months=inputs.term_months,
+        total_fees_vnd=inputs.total_fees_vnd,
+        first_due_date=inputs.first_due_date,
+    )
 
 
 def create_app(
@@ -740,6 +929,13 @@ def create_app(
         limit=int(os.environ.get("FINTWIN_AGENT_TURN_RATE_LIMIT", "30")),
         window_seconds=float(os.environ.get("FINTWIN_AGENT_TURN_RATE_WINDOW_S", "60")),
     )
+    turn_replay = TurnReplay()
+    voice_worker = VoiceWorker.from_env()
+    speech_turns = SpeechTurns()
+    # Short-lived purchase/compare slots so a follow-up keeps the price and
+    # terms said in earlier turns (docs/agent-README.md section 4.1).
+    purchase_frames = FrameStore()
+    shown_options = OptionMemory()
     # Process-wide cap on paid model calls: per-session limits alone do not
     # bound cost because anyone can open more demo sessions.
     llm_call_limiter = _RateLimiter(
@@ -809,6 +1005,7 @@ def create_app(
 
     app.include_router(create_ledger_router(engine, current_session, _record_audit))
     app.include_router(create_realtime_router(current_session))
+    app.include_router(create_voice_router(current_session, voice_worker, speech_turns))
 
     def _load_profile(connection: Connection, session_id: str) -> dict[str, Any]:
         session_row = connection.execute(
@@ -1729,7 +1926,14 @@ def create_app(
                 detail="Không truy vấn được kỳ hoặc bộ lọc này trong dữ liệu demo của phiên.",
             ) from exc
 
-    def _semantic_ask(question: str, snapshot_id: str, session: Row, profile: dict[str, Any]):
+    def _semantic_ask(
+        question: str,
+        snapshot_id: str,
+        session: Row,
+        profile: dict[str, Any],
+        *,
+        count_only: bool = False,
+    ):
         if snapshot_id != profile["snapshot_id"]:
             raise HTTPException(status_code=409, detail="snapshot_id is stale")
         if not 1 <= len(question) <= 500:
@@ -1742,6 +1946,8 @@ def create_app(
             if not semantic_planner_configured():
                 raise HTTPException(status_code=503, detail="Cần bật DeepSeek để tra cứu qua chat.")
             raise HTTPException(status_code=422, detail="Chưa có truy vấn phù hợp cho câu hỏi này.")
+        if count_only and query.operation != "count":
+            raise HTTPException(status_code=422, detail="Chưa có truy vấn đếm phù hợp cho câu hỏi này.")
         result = semantic_query_route(SemanticQueryRequest(snapshot_id=snapshot_id, query=query), session)
         return {"query": query.model_dump(mode="json", exclude_none=True), "result": result}
 
@@ -2541,6 +2747,18 @@ def create_app(
             )
         return None
 
+    def _planning_default_horizon(profile: ProfileReadResult) -> date:
+        """Return a safe demo horizon covering every goal and the next stress month."""
+        stress_month_start = _add_months(date(profile.as_of.year, profile.as_of.month, 1), 1)
+        stress_month_end = _add_months(stress_month_start, 1) - timedelta(days=1)
+        return max([stress_month_end, *(goal.deadline for goal in profile.goals)])
+
+    def _planning_voice_goal_name(name: str) -> str:
+        return {
+            "emergency fund": "quỹ khẩn cấp",
+            "annual travel": "du lịch",
+        }.get(fold_text(name), name)
+
     def _planning_cashflow_summary(snapshot: Snapshot, horizon_date: date) -> dict[str, Any]:
         """Summarize the lowest existing cashflow checkpoint and reserve gap."""
         result = safe_to_spend(snapshot, horizon_date)
@@ -2638,69 +2856,61 @@ def create_app(
         deltas: list[dict[str, Any]],
         options: list[dict[str, Any]],
         priority_goal_name: str,
+        horizon_date: date,
+        priority_goal_id: str,
     ) -> str:
         def money(amount: int) -> str:
             return f"{amount:,}".replace(",", ".")
 
-        gains = [item for item in deltas if item["delta_vnd"] > 0]
-        losses = [item for item in deltas if item["delta_vnd"] < 0]
-        if gains or losses:
-            changes = []
-            changes.extend(
-                f"{item['name']} tăng {money(item['delta_vnd'])} VND"
-                for item in gains
+        spoken_goal_name = _planning_voice_goal_name(priority_goal_name)
+        priority_delta = next(
+            (item for item in deltas if item["goal_id"] == priority_goal_id), None
+        )
+        if priority_delta is None or priority_delta["delta_vnd"] == 0:
+            allocation_text = (
+                f"So với PA 1 dòng tiền dự kiến, PA 2 giữ nguyên phân bổ cho {spoken_goal_name}."
             )
-            changes.extend(
-                f"{item['name']} giảm {money(-item['delta_vnd'])} VND"
-                for item in losses
-            )
-            allocation_text = "So với phương án 1, phương án 2: " + "; ".join(changes) + "."
         else:
-            allocation_text = "Phương án 2 không đổi mức phân bổ cho các mục tiêu so với phương án 1."
-
-        def path_text(number: int, label: str, before: dict[str, Any], after: dict[str, Any]) -> str:
-            after_gap = after["reserve_shortfall_vnd"]
-            reserve_text = (
-                f"thiếu sàn dự trữ {money(after_gap)} VND"
-                if after_gap
-                else "không thiếu sàn dự trữ"
-            )
-            return (
-                f"PA {number} {label}: trước phân bổ đáy {money(before['minimum_balance_vnd'])} VND "
-                f"({before['minimum_balance_date']}), sau phân bổ đáy "
-                f"{money(after['minimum_balance_vnd'])} VND ({after['minimum_balance_date']}), {reserve_text}"
+            delta_vnd = priority_delta["delta_vnd"]
+            direction = "tăng" if delta_vnd > 0 else "giảm"
+            allocation_text = (
+                f"So với PA 1 dòng tiền dự kiến, ưu tiên {spoken_goal_name} làm PA 2 "
+                f"{direction} {money(abs(delta_vnd))} VND."
             )
 
-        reserve_lines = []
-        for number, option in enumerate(options, start=1):
-            output = option["planning_output"]
-            reserve_lines.append(
-                path_text(
-                    number,
-                    "dòng tiền dự kiến",
-                    output["planned"]["before_allocation"],
-                    output["planned"]["after_allocation"],
-                )
-            )
-            reserve_lines.append(
-                path_text(
-                    number,
-                    f"stress tháng {output['stress']['forecast_month_start']}",
-                    output["stress"]["before_allocation"],
-                    output["stress"]["after_allocation"],
-                )
-            )
+        priority_output = options[1]["planning_output"]
+        goal_output = next(
+            goal for goal in priority_output["goals"] if goal["goal_id"] == priority_goal_id
+        )
+        gap = goal_output["remaining_gap_vnd"]
+        goal_status = (
+            f"{spoken_goal_name} còn thiếu {money(gap)} VND đến hạn {goal_output['deadline']}."
+            if gap > 0
+            else f"{spoken_goal_name} đạt mục tiêu vào hạn {goal_output['deadline']}."
+        )
+
+        planned = priority_output["planned"]["after_allocation"]
+        planned_status = (
+            f"PA 2 dòng tiền dự kiến thiếu sàn {money(planned['reserve_shortfall_vnd'])} VND "
+            f"ngày {planned['minimum_balance_date']}"
+            if planned["reserve_shortfall_vnd"]
+            else "PA 2 dòng tiền dự kiến giữ được sàn dự trữ"
+        )
+        stress = priority_output["stress"]["after_allocation"]
+        stress_month = priority_output["stress"]["forecast_month_start"]
+        stress_status = (
+            f"PA 2 stress tháng {stress_month} thiếu sàn {money(stress['reserve_shortfall_vnd'])} VND "
+            f"ngày {stress['minimum_balance_date']}"
+            if stress["reserve_shortfall_vnd"]
+            else f"PA 2 stress tháng {stress_month} giữ được sàn dự trữ"
+        )
+        draft_status = (
+            "đủ" if priority_output["draft_eligible"] else "chưa đủ"
+        )
         return (
-            f"Đã so sánh phương án hiện tại với phương án ưu tiên {priority_goal_name}. "
-            + allocation_text
-            + " "
-            + " ".join(reserve_lines)
-            + " "
-            + "; ".join(
-                f"PA {number} {'đủ' if option['planning_output']['draft_eligible'] else 'chưa đủ'} điều kiện tạo bản nháp"
-                for number, option in enumerate(options, start=1)
-            )
-            + ". Phân bổ là khoản một lần tại ngày hạn mục tiêu, không phải mức góp hàng tháng."
+            f"Mình dùng mốc {horizon_date.isoformat()}. {allocation_text} {goal_status} "
+            f"{planned_status}; {stress_status}. PA 2 {draft_status} điều kiện tạo nháp. "
+            "Khoản phân bổ là một lần vào ngày hạn, không phải mức góp hàng tháng."
         )
 
     def _planning_response(
@@ -2952,15 +3162,6 @@ def create_app(
                         "draft_id": None,
                     }
                 )
-                updated = advance_agent_workflow(
-                    connection,
-                    current=latest,
-                    expected_revision=expected_revision,
-                    snapshot_id=current.snapshot_id,
-                    base_version=current.base_version,
-                    state=state,
-                    status="comparison_ready",
-                )
                 comparison = {
                     "snapshot_id": current.snapshot_id,
                     "horizon_date": horizon_date.isoformat(),
@@ -2969,7 +3170,7 @@ def create_app(
                         "Phương án 2 ưu tiên mục tiêu đã chọn trong nhóm mục tiêu mềm; hạn cứng vẫn giữ nguyên."
                     ),
                     "workflow_id": current.workflow_id,
-                    "workflow_revision": updated.revision,
+                    "workflow_revision": revision,
                     "options": [
                         {
                             "scenario_id": record.scenario_id,
@@ -2991,11 +3192,41 @@ def create_app(
                     ],
                 }
                 comparison["allocation_deltas"] = _allocation_deltas(comparison["options"])
-                return updated, comparison, _planning_comparison_text(
+                assistant_text = _planning_comparison_text(
                     comparison["allocation_deltas"],
                     comparison["options"],
                     selected_goal.name,
+                    horizon_date,
+                    selected_goal.goal_id,
                 )
+                state["last_comparison"] = {
+                    "workflow_revision": revision,
+                    "snapshot_id": current.snapshot_id,
+                    "horizon_date": horizon_date.isoformat(),
+                    "priority_goal_id": selected_goal.goal_id,
+                    "priority_goal_name": selected_goal.name,
+                    "reserve_vnd": snapshot.reserve_vnd,
+                    "allocation_deltas": comparison["allocation_deltas"],
+                    "scenario_ids": [item.scenario_id for item in compared],
+                    "options": [
+                        {
+                            "scenario_id": option["scenario_id"],
+                            "planning_output": option["planning_output"],
+                        }
+                        for option in comparison["options"]
+                    ],
+                    "assistant_text": assistant_text,
+                }
+                updated = advance_agent_workflow(
+                    connection,
+                    current=latest,
+                    expected_revision=expected_revision,
+                    snapshot_id=current.snapshot_id,
+                    base_version=current.base_version,
+                    state=state,
+                    status="comparison_ready",
+                )
+                return updated, comparison, assistant_text
         except StaleWorkflowRevision as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except StaleReadSnapshot as exc:
@@ -3051,6 +3282,12 @@ def create_app(
     ) -> tuple[WorkflowRecord, dict[str, Any], str]:
         if current.status != "comparison_ready" or option_number not in (1, 2):
             raise HTTPException(status_code=409, detail="there is no current comparison option to draft")
+        comparison_state = current.state.get("last_comparison", {})
+        option_label = (
+            "giữ ưu tiên hiện tại"
+            if option_number == 1
+            else f"ưu tiên {_planning_voice_goal_name(comparison_state.get('priority_goal_name', 'mục tiêu đã chọn'))}"
+        )
         scenario_ids = current.state.get("scenario_ids", [])
         if len(scenario_ids) != 2 or option_number > len(scenario_ids):
             raise HTTPException(status_code=409, detail="the comparison option is stale")
@@ -3143,8 +3380,8 @@ def create_app(
                             status="comparison_ready",
                         )
                         assistant_text = (
-                            "Phương án chưa qua kiểm tra tạo bản nháp. Hãy chọn phương án còn lại "
-                            "hoặc đổi điều kiện để tính lại."
+                            f"PA {option_number}, {option_label}, chưa qua kiểm tra tạo bản nháp. "
+                            "Hãy chọn phương án còn lại hoặc đổi điều kiện để tính lại."
                         )
                         latest = updated
                     return latest, {}, assistant_text
@@ -3180,7 +3417,197 @@ def create_app(
             event_type="ui.draft",
             payload=payload,
         )
-        return updated, event, "Đã tạo bản nháp để bạn xem lại và xác nhận trên màn hình. Chưa có kế hoạch nào được ghi."
+        return (
+            updated,
+            event,
+            f"Đã tạo bản nháp PA {option_number}, {option_label}. Đang chờ bạn xác nhận trên màn hình; chưa có kế hoạch nào được lưu.",
+        )
+
+    def _planning_control_intent(text: str) -> str | None:
+        folded = fold_text(text)
+        normalized = folded.strip(" .,!?;:\"'()")
+        if "luu luon" in folded or ("dong y" in folded and "luu" in folded):
+            return "confirm_attempt"
+        if any(
+            normalized == marker or normalized.startswith(marker + " ")
+            for marker in ("dung o day", "dung lai", "tam dung", "ket thuc")
+        ):
+            return "stop"
+        if any(marker in folded for marker in ("nhac lai", "noi lai", "lap lai")):
+            return "repeat"
+        asks_calculation = any(
+            marker in folded
+            for marker in ("tinh the nao", "tinh sao", "vi sao", "cach tinh", "so do tinh")
+        )
+        allocation_topic = any(
+            marker in folded
+            for marker in ("phan bo", "khoan danh", "muc tieu", "quy khan cap", "du lich")
+        )
+        reserve_topic = any(
+            marker in folded
+            for marker in ("du phong", "san du tru", "du tru", "so du day", "stress", "lich du kien")
+        )
+        if asks_calculation and allocation_topic and not reserve_topic:
+            return "explain_allocation"
+        if asks_calculation and reserve_topic and not allocation_topic:
+            return "explain_reserve"
+        if asks_calculation:
+            return "explain"
+        if normalized in ("phan bo", "khoan phan bo", "khoan danh cho muc tieu", "khoan danh cho du lich"):
+            return "explain_allocation"
+        if normalized in ("du phong", "phan du phong", "san du tru", "stress", "du tru"):
+            return "explain_reserve"
+        return None
+
+    def _planning_control_reply(
+        *,
+        record: WorkflowRecord,
+        session_id: str,
+        turn_id: int,
+        intent: str,
+    ) -> dict[str, Any]:
+        state = record.state
+        if intent == "confirm_attempt":
+            if state.get("draft_id"):
+                text = "Mình chưa lưu kế hoạch bằng lời nói. Bản nháp vẫn chờ bạn bấm xác nhận trên màn hình."
+            else:
+                text = "Mình chưa lưu kế hoạch. Hãy tạo bản nháp trước; việc lưu cần xác nhận trên màn hình."
+            return _planning_response(
+                record=record, session_id=session_id, turn_id=turn_id, assistant_text=text
+            )
+        if intent == "stop":
+            if state.get("draft_id"):
+                text = "Được, mình dừng ở đây. Bản nháp vẫn chờ bạn xác nhận trên màn hình."
+            else:
+                text = "Được, mình dừng phần tư vấn ở đây. Bạn có thể tiếp tục sau."
+            return _planning_response(
+                record=record, session_id=session_id, turn_id=turn_id, assistant_text=text
+            )
+
+        last = state.get("last_comparison")
+        if (
+            not isinstance(last, dict)
+            or last.get("snapshot_id") != record.snapshot_id
+            or last.get("scenario_ids") != state.get("scenario_ids")
+            or len(last.get("options", [])) != 2
+        ):
+            if intent == "repeat" and state.get("draft_id"):
+                text = "Bản nháp đang chờ bạn xác nhận trên màn hình; kế hoạch chưa được lưu."
+            elif intent == "repeat":
+                text = _planning_missing_text(record)
+            else:
+                text = "Mình chưa có kết quả so sánh hiện hành để giải thích. Hãy chọn mục tiêu và tính phương án trước."
+            return _planning_response(
+                record=record, session_id=session_id, turn_id=turn_id, assistant_text=text
+            )
+
+        if intent == "repeat":
+            text = str(last["assistant_text"])
+        else:
+            def money(amount: int) -> str:
+                return f"{amount:,}".replace(",", ".")
+
+            selected_delta = next(
+                (
+                    item
+                    for item in last["allocation_deltas"]
+                    if item["goal_id"] == last["priority_goal_id"]
+                ),
+                None,
+            )
+            output = last["options"][1]["planning_output"]
+            goal = next(
+                item for item in output["goals"] if item["goal_id"] == last["priority_goal_id"]
+            )
+            if selected_delta is None:
+                allocation_explanation = "Hai phương án không có chênh lệch phân bổ cho mục tiêu ưu tiên."
+            else:
+                delta = selected_delta["delta_vnd"]
+                allocation_explanation = (
+                    f"Chênh phân bổ cho {_planning_voice_goal_name(last['priority_goal_name'])} là PA2 trừ PA1: "
+                    f"{money(selected_delta['changed_priority_option_vnd'])} trừ "
+                    f"{money(selected_delta['baseline_option_vnd'])} = {money(delta)} VND."
+                )
+            planned = output["planned"]["after_allocation"]
+            stress = output["stress"]["after_allocation"]
+            planned_gap = planned["reserve_shortfall_vnd"]
+            stress_gap = stress["reserve_shortfall_vnd"]
+            reserve_explanation = (
+                f"Thiếu sàn bằng mức dự trữ {money(last['reserve_vnd'])} trừ số dư đáy, "
+                "có sàn 0: "
+                f"PA2 dự kiến đáy {money(planned['minimum_balance_vnd'])} VND ngày "
+                f"{planned['minimum_balance_date']} (thiếu {money(planned_gap)} VND); "
+                f"stress tháng {output['stress']['forecast_month_start']} đáy "
+                f"{money(stress['minimum_balance_vnd'])} VND ngày {stress['minimum_balance_date']} "
+                f"(thiếu {money(stress_gap)} VND)."
+            )
+            if intent == "explain":
+                text = (
+                    f"Bạn muốn nghe cách tính khoản phân bổ cho "
+                    f"{_planning_voice_goal_name(last['priority_goal_name'])} hay mức dự phòng?"
+                )
+            elif intent == "explain_allocation":
+                text = (
+                    f"{allocation_explanation} {_planning_voice_goal_name(last['priority_goal_name'])} có "
+                    f"{money(goal['already_funded_vnd'])} VND hiện có và dự kiến thêm "
+                    f"{money(goal['new_allocation_vnd'])} VND; còn thiếu "
+                    f"{money(goal['remaining_gap_vnd'])} VND tại hạn {goal['deadline']}."
+                )
+            else:
+                text = reserve_explanation
+        return _planning_response(
+            record=record, session_id=session_id, turn_id=turn_id, assistant_text=text
+        )
+
+    def _planning_option_reference(
+        request: OptionRequest, current: WorkflowRecord, session: Row, turn_id: int
+    ) -> dict[str, Any]:
+        last = current.state.get("last_comparison")
+        ids = tuple(current.state.get("scenario_ids", []))
+
+        def reply(text: str) -> dict[str, Any]:
+            return _planning_response(
+                record=current, session_id=session.id, turn_id=turn_id, assistant_text=text
+            )
+
+        if not isinstance(last, dict) or len(ids) != 2 or tuple(last.get("scenario_ids", [])) != ids:
+            return reply("Chưa có hai phương án hiện hành. Bạn hãy tính phương án trước nhé.")
+        if current.status == "completed":
+            return reply("Phần lập kế hoạch này đã kết thúc. Bạn có thể bắt đầu một kế hoạch mới.")
+        if request.action == "compare":
+            return reply(last["assistant_text"])
+        scope = (current.workflow_id, current.revision)
+        options = shown_options.get(session.id, current.snapshot_id, current.base_version, scope)
+        if options is None or options.scenario_ids != ids:
+            options = ShownOptions(current.snapshot_id, current.base_version, turn_id, ids, last["horizon_date"], scope)
+        number = option_number(request, options)
+        if number is None:
+            return reply("Bạn muốn nói đến phương án 1 hay phương án 2?")
+        if request.action == "choose":
+            if current.status == "awaiting_confirmation":
+                return reply("Bản nháp vẫn đang chờ bạn xác nhận trên màn hình.")
+            updated, event, text = _create_planning_draft(
+                current=current, option_number=number, session=session, turn_id=turn_id
+            )
+            return _planning_response(
+                record=updated, session_id=session.id, turn_id=turn_id,
+                assistant_text=text, events=[event] if event else [],
+            )
+        shown_options.save(session.id, replace(options, turn_id=turn_id, focused=number))
+        output = last["options"][number - 1]["planning_output"]
+        planned = output["planned"]["after_allocation"]
+        stress = output["stress"]["after_allocation"]
+        label = (
+            "giữ ưu tiên hiện tại" if number == 1
+            else f"ưu tiên {_planning_voice_goal_name(last['priority_goal_name'])}"
+        )
+        return reply(
+            f"Phương án {number}, {label}. "
+            f"Thiếu so với quỹ dự phòng theo lịch dự kiến là "
+            f"{format_vnd(planned['reserve_shortfall_vnd'], channel='text')}. "
+            f"Trong kịch bản bất lợi, phần thiếu là "
+            f"{format_vnd(stress['reserve_shortfall_vnd'], channel='text')}."
+        )
 
     def _agent_planning_turn(
         body: AgentTurnRequest,
@@ -3234,6 +3661,12 @@ def create_app(
                         horizon_issue = _planning_horizon_issue(command.horizon_date, typed_profile)
                         if horizon_issue is None:
                             state["horizon_date"] = command.horizon_date.isoformat()
+                    elif command.used_goal_alias:
+                        recommended_horizon = _planning_default_horizon(typed_profile)
+                        horizon_issue = _planning_horizon_issue(recommended_horizon, typed_profile)
+                        if horizon_issue is None:
+                            state["horizon_date"] = recommended_horizon.isoformat()
+                            state["horizon_recommended"] = True
                     workflow = open_agent_workflow(
                         connection,
                         session_id=session.id,
@@ -3248,6 +3681,12 @@ def create_app(
 
             if command.ambiguous_goal:
                 assistant_text = "Tên mục tiêu khớp nhiều mục trong hồ sơ. Hãy chọn một tên mục tiêu chính xác."
+                if state.get("horizon_recommended"):
+                    assistant_text = (
+                        f"Mình đề xuất mốc {state['horizon_date']} để bao phủ các hạn mục tiêu "
+                        "và hết tháng kiểm tra stress. "
+                        + assistant_text
+                    )
                 return _planning_response(
                     record=workflow,
                     session_id=session.id,
@@ -3262,11 +3701,18 @@ def create_app(
                     assistant_text=horizon_issue,
                 )
             if not workflow.state.get("selected_goal_id") or not workflow.state.get("horizon_date"):
+                missing_text = _planning_missing_text(workflow)
+                if workflow.state.get("horizon_recommended"):
+                    missing_text = (
+                        f"Mình đề xuất mốc {workflow.state['horizon_date']} để bao phủ các hạn mục tiêu "
+                        "và hết tháng kiểm tra stress. "
+                        + missing_text
+                    )
                 return _planning_response(
                     record=workflow,
                     session_id=session.id,
                     turn_id=turn_id,
-                    assistant_text=_planning_missing_text(workflow),
+                    assistant_text=missing_text,
                 )
             updated, comparison, assistant_text = _plan_comparison(
                 current=workflow,
@@ -3303,8 +3749,6 @@ def create_app(
                 or current.revision != expected_revision
             ):
                 raise HTTPException(status_code=409, detail="workflow ID or revision is stale")
-            if current.status in ("completed", "awaiting_confirmation"):
-                raise HTTPException(status_code=409, detail="workflow is no longer collecting options")
             if (
                 current.snapshot_id != profile["snapshot_id"]
                 or current.base_version != profile["version"]
@@ -3321,6 +3765,17 @@ def create_app(
                 except StaleWorkflowRevision:
                     pass
                 raise HTTPException(status_code=409, detail="workflow snapshot/version is stale; restart planning")
+            option_request = parse_option_request(body.input_text)
+            control_intent = _planning_control_intent(body.input_text)
+            if control_intent is not None:
+                return _planning_control_reply(
+                    record=current,
+                    session_id=session.id,
+                    turn_id=turn_id,
+                    intent=control_intent,
+                )
+            if option_request is None and current.status in ("completed", "awaiting_confirmation"):
+                raise HTTPException(status_code=409, detail="workflow is no longer collecting options")
             read_context = bind_authenticated_read_context(
                 connection,
                 authenticated_session_id=session.id,
@@ -3328,6 +3783,9 @@ def create_app(
             )
             typed_profile = ReadToolRegistry(read_context).execute(ReadToolRegistry.PROFILE, {})
             assert isinstance(typed_profile, ProfileReadResult)
+
+        if option_request is not None:
+            return _planning_option_reference(option_request, current, session, turn_id)
 
         command = parse_planning_command(body.input_text, available_goals=typed_profile.goals)
         if _planning_command_lacks_goal(command):
@@ -3376,6 +3834,19 @@ def create_app(
                     assistant_text=horizon_issue,
                 )
             next_horizon = command.horizon_date.isoformat()
+            state.pop("horizon_recommended", None)
+        elif command.used_goal_alias and next_horizon is None:
+            recommended_horizon = _planning_default_horizon(typed_profile)
+            horizon_issue = _planning_horizon_issue(recommended_horizon, typed_profile)
+            if horizon_issue is not None:
+                return _planning_response(
+                    record=current,
+                    session_id=session.id,
+                    turn_id=turn_id,
+                    assistant_text=horizon_issue,
+                )
+            next_horizon = recommended_horizon.isoformat()
+            state["horizon_recommended"] = True
         changed = (
             next_goal_id != state.get("selected_goal_id")
             or next_horizon != state.get("horizon_date")
@@ -3389,6 +3860,7 @@ def create_app(
                     "metric_period": None,
                     "scenario_ids": [],
                     "draft_id": None,
+                    "last_comparison": None,
                 }
             )
 
@@ -3616,20 +4088,31 @@ def create_app(
         return text
 
     def _compare_payment_turn(
-        intent: TextIntent, session: Row, profile: dict[str, Any], turn_id: int, as_of: date
+        intent: TextIntent,
+        session: Row,
+        profile: dict[str, Any],
+        turn_id: int,
+        as_of: date,
+        user_text: str,
+        frame_assumed: tuple[str, ...] = (),
     ) -> tuple[str, list[dict[str, Any]]]:
         """Simulate each payment option for one purchase and compare the stored scenarios."""
         inputs, missing = resolve_compare_inputs(intent, as_of=as_of)
         if inputs is None:
-            return compare_missing_text(missing), []
-        echo = compare_inputs_text(inputs)
+            if "options" in missing or "defer_date" in missing:
+                return compare_missing_text(missing), []
+            # Ask one thing at a time; the frame keeps what was already said.
+            return next_purchase_question(missing) + " Mình chưa mô phỏng gì.", []
+        echo = compare_inputs_text(inputs) + assumptions_text(
+            _purchase_from_compare_inputs(inputs), frame_assumed
+        )
         scenario_ids: list[str] = []
         for option in inputs.options:
             scenario, invalid_reason = _simulate_for_turn(compare_request_data(inputs, option), session)
             if scenario is None:
                 return (
                     echo + f"Mình chưa mô phỏng được vì dữ kiện chưa hợp lệ: {invalid_reason}. "
-                    "Bạn kiểm tra lại số tiền và các ngày giúp mình. Tôi chưa tạo bản nháp.",
+                    "Bạn kiểm tra lại số tiền và các ngày giúp mình. Mình chưa tạo bản nháp nào.",
                     [],
                 )
             if scenario["snapshot_id"] != profile["snapshot_id"]:
@@ -3654,10 +4137,25 @@ def create_app(
             event, session_id=session.id, active_turn=turn_id, snapshot_id=profile["snapshot_id"]
         ):
             raise HTTPException(status_code=409, detail="generated UI event is stale")
-        return echo + compare_result_text(comparison["options"]), [asdict(event)]
+        result_inputs = _compare_inputs_from_result(inputs, comparison)
+        facts, _ = _comparison_fact_set(comparison, turn_id)
+        fallback = (
+            compare_inputs_text(result_inputs)
+            + assumptions_text(_purchase_from_compare_inputs(result_inputs), frame_assumed)
+            + compare_result_text(comparison["options"])
+        )
+        assistant_text = _compose_template_reply(
+            fallback, facts, user_text=user_text, as_of=as_of
+        )
+        return assistant_text, [asdict(event)]
 
     def _proactive_purchase_advice(
-        amount_vnd: int, session: Row, profile: dict[str, Any], turn_id: int, as_of: date
+        amount_vnd: int,
+        session: Row,
+        profile: dict[str, Any],
+        turn_id: int,
+        as_of: date,
+        user_text: str,
     ) -> tuple[str, list[dict[str, Any]]]:
         """Compare safe defaults so a budget question receives advice, not a form."""
         inputs = CompareInputs(
@@ -3695,34 +4193,139 @@ def create_app(
             event, session_id=session.id, active_turn=turn_id, snapshot_id=profile["snapshot_id"]
         ):
             raise HTTPException(status_code=409, detail="generated UI event is stale")
+        facts, references = _comparison_fact_set(comparison, turn_id)
+        cash_index = next(
+            index
+            for index, option in enumerate(comparison["options"])
+            if option["result"]["payment_type"] == "cash"
+        )
+        installment_index = next(
+            index
+            for index, option in enumerate(comparison["options"])
+            if option["result"]["payment_type"] == "installment"
+        )
+        def fact_text(key: str) -> str:
+            return render(facts[references[key]], "text", as_of)
         intro = (
-            f"Với ngân sách {amount_vnd:,} VND, mình đã tự so sánh hai phương án theo hồ sơ hiện tại. "
-            f"Giả định minh bạch: mua hôm nay ({as_of.isoformat()}), trả góp 6 tháng, phí 0 VND, "
-            f"kỳ đầu {_add_months(as_of, 1).isoformat()}, và xem dòng tiền đến {_add_months(as_of, 6).isoformat()}. "
+            f"Với ngân sách {fact_text(f'option.{cash_index}.result.amount_vnd')}, mình đã tự so sánh "
+            "hai phương án theo hồ sơ hiện tại. "
+            f"Giả định minh bạch: mua hôm nay "
+            f"({fact_text(f'option.{installment_index}.assumptions.purchase_date')}), trả góp "
+            f"{fact_text(f'option.{installment_index}.assumptions.term_months')} tháng, phí "
+            f"{fact_text(f'option.{installment_index}.result.fees_vnd')}, kỳ đầu "
+            f"{fact_text(f'option.{installment_index}.assumptions.first_due_date')}, và xem dòng tiền đến "
+            f"{fact_text('horizon_date')}. "
         )
         outro = (
-            "Bạn có thể đổi giả định bằng câu tự nhiên, ví dụ: “so sánh trả góp 12 tháng, phí 300 nghìn”; "
+            f"Bạn có thể đổi giả định bằng câu tự nhiên, ví dụ: “so sánh trả góp 12 tháng, phí "
+            f"{format_vnd(300_000, channel='text')}”; "
             "mình chưa tạo bản nháp hay lưu kế hoạch nào."
         )
-        return intro + compare_result_text(comparison["options"]) + " " + outro, [asdict(event)]
+        fallback = intro + compare_result_text(comparison["options"]) + " " + outro
+        assistant_text = _compose_template_reply(
+            fallback, facts, user_text=user_text, as_of=as_of
+        )
+        return assistant_text, [asdict(event)]
+
+    def _remember_result_options(result: dict[str, Any], version: int) -> None:
+        if any(event["type"] == "ui.draft" for event in result["events"]):
+            shown_options.save(
+                result["session_id"],
+                ShownOptions(result["snapshot_id"], version, result["turn_id"], (), None),
+            )
+            return
+        for event in result["events"]:
+            payload = event["payload"]
+            if event["type"] == "ui.comparison":
+                ids = tuple(option["scenario_id"] for option in payload["options"])
+                horizon = payload["horizon_date"]
+            elif event["type"] == "ui.cashflow" and payload.get("source") == "simulate_purchase":
+                ids = (payload["scenario"]["scenario_id"],)
+                horizon = None
+            else:
+                continue
+            workflow = (
+                (result["workflow_id"], result["workflow_revision"]) if result["workflow_id"] else None
+            )
+            shown_options.save(
+                result["session_id"],
+                ShownOptions(result["snapshot_id"], version, result["turn_id"], ids, horizon, workflow),
+            )
+
+    def _purchase_option_reference(
+        request: OptionRequest, session: Row, profile: dict[str, Any], turn_id: int
+    ) -> dict[str, Any]:
+        snapshot_id = profile["snapshot_id"]
+        version = profile["version"]
+
+        def reply(text: str, events: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+            return {
+                "schema_version": 1, "session_id": session.id, "turn_id": turn_id,
+                "snapshot_id": snapshot_id, "assistant_text": text, "events": events or [],
+                "workflow_id": None, "workflow_revision": None, "workflow": None,
+            }
+
+        options = shown_options.get(session.id, snapshot_id, version)
+        if options is None or not options.scenario_ids:
+            return reply("Mình chưa có phương án hiện hành cho hồ sơ này. Bạn hãy mô phỏng trước nhé.")
+        if request.action == "compare":
+            if len(options.scenario_ids) != 2 or options.horizon_date is None:
+                return reply("Bạn hãy tạo hai phương án có cùng mốc thời gian để so sánh.")
+            comparison = compare_options(
+                CompareOptionsRequest(
+                    scenario_ids=list(options.scenario_ids), horizon_date=date.fromisoformat(options.horizon_date)
+                ),
+                session,
+            )
+            event = _planning_event(
+                session_id=session.id, turn_id=turn_id, snapshot_id=snapshot_id,
+                event_type="ui.comparison", payload=comparison,
+            )
+            return reply(compare_result_text(comparison["options"]), [event])
+        number = option_number(request, options)
+        if number is None:
+            return reply("Bạn muốn nói đến phương án số mấy trong kết quả hiện hành?")
+        with db() as connection:
+            try:
+                scenario = get_scenario(
+                    connection, session_id=session.id, scenario_id=options.scenario_ids[number - 1]
+                )
+            except ScenarioNotFound:
+                return reply("Phương án này không còn hiện hành. Bạn hãy mô phỏng lại nhé.")
+        if scenario.kind != "purchase" or (scenario.snapshot_id, scenario.base_version) != (snapshot_id, version):
+            return reply("Hồ sơ đã thay đổi. Bạn hãy mô phỏng lại phương án này nhé.")
+        if request.action == "choose":
+            if not shown_options.claim(session.id, options, turn_id):
+                return reply("Kết quả đã thay đổi. Bạn hãy chọn lại phương án trên kết quả hiện hành.")
+            draft = create_plan_draft(
+                PlanDraftRequest(
+                    scenario_id=scenario.scenario_id, base_snapshot_id=snapshot_id, base_version=version
+                ),
+                session,
+            )
+            event = _planning_event(
+                session_id=session.id, turn_id=turn_id, snapshot_id=snapshot_id,
+                event_type="ui.draft", payload=draft,
+            )
+            return reply(
+                f"Đã tạo bản nháp cho phương án {number}. Bạn xem lại và xác nhận trên màn hình nhé.",
+                [event],
+            )
+        shown_options.save(session.id, replace(options, turn_id=turn_id, focused=number))
+        result = scenario.result
+        label = PAYMENT_LABELS[result["payment_type"]]
+        horizon = format_date(date.fromisoformat(scenario.assumptions["horizon_date"]), channel="text")
+        return reply(
+            f"Phương án {number}, {label}, tính đến {horizon}. "
+            f"Số dư thấp nhất là {format_vnd(result['minimum_balance_vnd'], channel='text')}. "
+            f"Phần thiếu so với quỹ dự phòng là {format_vnd(result['reserve_shortfall_vnd'], channel='text')}."
+        )
 
     @app.post("/agent/turns")
     def agent_text_turn(
         body: AgentTurnRequest, session: Annotated[Row, Depends(current_session)]
     ):
-        """Route demo intents to typed tools, with explicit opt-in for semantic questions."""
-        """Text gateway through the existing typed BE routes.
-
-        Deterministic parsers run first. Only when they find no actionable
-        intent does the optional LLM fallback (``intent_interpreter``) map the
-        text onto the same closed intent set; its output is validated and the
-        rule-extracted fields win. Every financial number still comes from the
-        summary/simulation/draft/planning routes, and nothing commits without
-        the UI confirm click. Text nobody understands gets clarification
-        without a tool call.
-        """
-        if not agent_turn_limiter.allow(session.id):
-            raise HTTPException(status_code=429, detail="too many agent turns; slow down")
+        """Route one authenticated turn and replay a completed request when possible."""
         with db() as connection:
             profile = _load_profile(connection, session.id)
         if body.snapshot_id != profile["snapshot_id"]:
@@ -3731,26 +4334,118 @@ def create_app(
                 detail="snapshot_id is stale; refetch GET /profile and retry",
             )
 
+        request_id = body.request_id
+        if request_id is not None:
+            replay = turn_replay.begin(
+                session.id, request_id, body.model_dump_json(), profile["version"]
+            )
+            if replay is not None:
+                _assert_agent_result_current(session.id, profile, body, replay)
+                return replay
+
+        receipt = None
+        try:
+            if not agent_turn_limiter.allow(session.id):
+                raise HTTPException(status_code=429, detail="too many agent turns; slow down")
+            result = _run_agent_turn(body, session, profile)
+            _assert_agent_result_current(session.id, profile, body, result)
+            _remember_result_options(result, profile["version"])
+            if voice_worker is not None:
+                speech_turns.remember(result, profile["version"])
+            receipt = result
+            return result
+        finally:
+            if request_id is not None:
+                turn_replay.finish(session.id, request_id, receipt)
+
+    def _assert_agent_result_current(
+        session_id: str,
+        profile: dict[str, Any],
+        body: AgentTurnRequest,
+        result: dict[str, Any] | None = None,
+    ) -> None:
+        output_workflow = result["workflow"] if result is not None else None
+        workflow_id = result["workflow_id"] if output_workflow else body.workflow_id
+        revision = result["workflow_revision"] if output_workflow else body.workflow_revision
+        with db() as connection:
+            _assert_planning_pin(
+                connection,
+                session_id=session_id,
+                snapshot_id=profile["snapshot_id"],
+                base_version=profile["version"],
+            )
+            if workflow_id is not None:
+                workflow = get_agent_workflow(connection, session_id=session_id)
+                if (
+                    workflow is None
+                    or workflow.workflow_id != workflow_id
+                    or workflow.revision != revision
+                    or workflow.snapshot_id != profile["snapshot_id"]
+                    or workflow.base_version != profile["version"]
+                    or (output_workflow and workflow.status != output_workflow["status"])
+                ):
+                    raise HTTPException(409, "workflow changed while processing the turn")
+
+    def _run_agent_turn(
+        body: AgentTurnRequest, session: Row, profile: dict[str, Any]
+    ) -> dict[str, Any]:
         turn_id = _next_turn_id(session.id)
         as_of = date.fromisoformat(profile["as_of"])
         prefix, separator, question = body.input_text.partition(":")
-        semantic_request = bool(separator) and prefix.strip().casefold() == "tra cứu"
+        semantic_request = bool(separator) and fold_text(prefix.strip()) == "tra cuu"
         if not semantic_request:
-            planning_response = _agent_planning_turn(body, session, profile, turn_id)
-            if planning_response is not None:
-                return planning_response
-        intent = parse_text_intent("" if semantic_request else body.input_text, as_of=as_of)
-        planning_response = _agent_planning_turn(body, session, profile, turn_id)
-        if planning_response is not None:
-            return planning_response
-        intent = parse_insight_intent(body.input_text, as_of=as_of) or parse_text_intent(
-            body.input_text, as_of=as_of
-        )
+            words = body.input_text.split(maxsplit=2)
+            if len(words) >= 2 and fold_text(" ".join(words[:2])) == "tra cuu":
+                semantic_request = True
+                question = words[2] if len(words) == 3 else ""
+        natural_count = not semantic_request and asks_transaction_count(body.input_text)
+        semantic_request = semantic_request or natural_count
+        if not semantic_request and body.workflow_id is None:
+            option_request = parse_option_request(body.input_text)
+            if option_request is not None:
+                return _purchase_option_reference(option_request, session, profile, turn_id)
+        intent = TextIntent(kind="unknown")
+        if not semantic_request:
+            intent = parse_insight_intent(body.input_text, as_of=as_of) or parse_text_intent(
+                body.input_text, as_of=as_of
+            )
+            side_read = intent.kind in (
+                "summary", "metric", "historical_expense", "profile",
+                "balance_forecast", "spending_forecast", "greeting",
+            )
+            if not side_read or is_planning_start(body.input_text):
+                planning_response = _agent_planning_turn(body, session, profile, turn_id)
+                if planning_response is not None:
+                    purchase_frames.tick(session.id)
+                    return planning_response
+        if body.workflow_id is not None:
+            _assert_agent_result_current(session.id, profile, body)
+        # A purchase/compare frame from earlier turns, valid only for this
+        # exact profile snapshot and version and outside any workflow.
+        frame: PurchaseFrame | None = None
+        if not semantic_request and body.workflow_id is None:
+            frame = purchase_frames.get(
+                session.id, snapshot_id=profile["snapshot_id"], base_version=profile["version"]
+            )
+        followup: tuple[TextIntent, dict[str, SlotSource]] | None = None
+        # A short slot-only follow-up is read by rules without the model. One
+        # with dates still goes to the model first, because the rule parser
+        # assigns several dates by position.
+        if frame is not None and not mentions_date(body.input_text):
+            followup = merge_followup_with_sources(
+                frame, without_unsupported_rule_amount(intent, body.input_text), body.input_text, as_of
+            )
         # Echo purchase inputs whenever they did not come from a confident rule
         # reading (model reading, or a doubtful rule reading kept because the
-        # model was unavailable), so a misread amount or date is visible.
-        confident = rule_is_confident(intent, body.input_text)
-        echo_purchase_inputs = not confident
+        # model was unavailable), so a misread amount or date is visible. A
+        # follow-up merged with the frame is echoed too: it combines turns.
+        confident = (
+            semantic_request
+            or intent.kind == "greeting"
+            or followup is not None
+            or rule_is_confident(intent, body.input_text)
+        )
+        echo_purchase_inputs = not confident or followup is not None
         if not confident:
             interpretation = _llm_interpret(
                 body.input_text,
@@ -3760,11 +4455,45 @@ def create_app(
             )
             if _llm_starts_planning(intent, interpretation):
                 assert interpretation is not None and interpretation.planning is not None
+                purchase_frames.tick(session.id)
                 return _agent_planning_turn(
                     body, session, profile, turn_id, start_hints=interpretation.planning
                 )
             if interpretation is not None and interpretation.intent is not None:
                 intent = merge_with_rules(intent, interpretation.intent, body.input_text)
+        intent = without_unsupported_rule_amount(intent, body.input_text)
+        if followup is None and frame is not None:
+            followup = merge_followup_with_sources(frame, intent, body.input_text, as_of)
+        frame_sources: dict[str, SlotSource] = {}
+        if followup is not None:
+            intent, frame_sources = followup
+        frame_assumed = tuple(
+            field for field in ("term_months", "total_fees_vnd") if frame_sources.get(field) == "default"
+        )
+
+        frame_handled = False
+
+        def remember(used: TextIntent, sources: dict[str, SlotSource]) -> None:
+            """Keep the slots this turn used; an amount only if a user turn supported it."""
+            nonlocal frame_handled
+            frame_handled = True
+            if used.purchase is not None and used.purchase.amount_vnd is not None:
+                supported = {supported_purchase_amount(body.input_text)}
+                if frame is not None:
+                    supported.add(frame.amount_vnd)
+                if used.purchase.amount_vnd not in supported:
+                    used = replace(used, purchase=replace(used.purchase, amount_vnd=None))
+            saved = frame_from_intent(
+                used,
+                snapshot_id=profile["snapshot_id"],
+                base_version=profile["version"],
+                sources=sources,
+            )
+            if saved is None:
+                purchase_frames.tick(session.id)
+            else:
+                purchase_frames.save(session.id, saved)
+
         # A stated budget with no payment method is an advice request. Give a
         # profile-backed comparison with explicit assumptions instead of
         # making the person fill a purchase form. Explicit purchase terms and
@@ -3777,15 +4506,20 @@ def create_app(
             and not intent.create_draft
         ):
             assistant_text, advice_events = _proactive_purchase_advice(
-                intent.purchase.amount_vnd, session, profile, turn_id, as_of
+                intent.purchase.amount_vnd, session, profile, turn_id, as_of, body.input_text
             )
-            with db() as connection:
-                latest_profile = _load_profile(connection, session.id)
-            if latest_profile["snapshot_id"] != profile["snapshot_id"]:
-                raise HTTPException(
-                    status_code=409,
-                    detail="snapshot changed while processing the turn; retry with current profile",
-                )
+            # Remember the announced defaults so "so sánh trả góp 12 tháng,
+            # phí 300 nghìn" can change one assumption and keep the price.
+            remember(
+                TextIntent(
+                    kind="compare_payment",
+                    purchase=replace(
+                        intent.purchase, payment_type=None, term_months=6, total_fees_vnd=0
+                    ),
+                    options=("cash", "installment"),
+                ),
+                {**frame_sources, "term_months": "default", "total_fees_vnd": "default"},
+            )
             return {
                 "schema_version": 1,
                 "session_id": session.id,
@@ -3803,18 +4537,60 @@ def create_app(
 
         if semantic_request:
             try:
-                answer = _semantic_ask(question.strip(), body.snapshot_id, session, profile)
+                if natural_count:
+                    query = parse_transaction_count(body.input_text, as_of=as_of)
+                    if query is not None:
+                        answer = {
+                            "query": query.model_dump(mode="json", exclude_none=True),
+                            "result": semantic_query_route(
+                                SemanticQueryRequest(snapshot_id=body.snapshot_id, query=query), session
+                            ),
+                        }
+                    elif (
+                        can_plan_transaction_count(body.input_text) and semantic_planner_configured()
+                    ):
+                        answer = _semantic_ask(
+                            body.input_text, body.snapshot_id, session, profile, count_only=True
+                        )
+                    else:
+                        raise HTTPException(
+                            status_code=422,
+                            detail="Bạn muốn đếm giao dịch trong tháng nào và thuộc danh mục nào, nếu có?",
+                        )
+                else:
+                    answer = _semantic_ask(question.strip(), body.snapshot_id, session, profile)
             except HTTPException as exc:
                 if exc.status_code not in (404, 422, 503):
                     raise
                 assistant_text = exc.detail
             else:
                 assistant_text = _semantic_answer(answer["result"], answer["query"])
+        elif intent.kind == "greeting":
+            assistant_text = (
+                "Chào bạn! Mình có thể giúp xem thu chi, mức chi an toàn, "
+                "dự báo hoặc lập kế hoạch tài chính."
+            )
         elif intent.kind == "summary":
+            horizon_date = intent.horizon_date
+            if intent.before_payday:
+                salary_dates = (
+                    next_cash_item_date(item, as_of)
+                    for item in _finance_snapshot(profile).items
+                    if item.amount_vnd > 0
+                    and fold_text(item.label).strip() in {"salary", "luong", "luong thang", "tien luong"}
+                )
+                payday = min((day for day in salary_dates if day is not None), default=None)
+                if payday is not None and payday > as_of:
+                    horizon_date = payday - timedelta(days=1)
             if intent.invalid_fields:
                 assistant_text = "Ngày tính đến không hợp lệ. Hãy nêu ngày từ ngày hồ sơ trở đi."
+            elif intent.before_payday and horizon_date is None:
+                assistant_text = (
+                    "Hồ sơ chưa có một kỳ lương tương lai để dùng làm mốc. "
+                    "Bạn muốn tính mức chi an toàn đến ngày nào?"
+                )
             else:
-                horizon_date = intent.horizon_date or as_of
+                horizon_date = horizon_date or as_of
                 result = financial_summary(
                     FinancialSummaryRequest(horizon_date=horizon_date), session
                 )
@@ -3853,14 +4629,28 @@ def create_app(
                 ):
                     raise HTTPException(status_code=409, detail="generated UI event is stale")
                 events.append(asdict(event))
-                when = (
-                    f"đến {horizon_date.isoformat()}"
-                    if intent.horizon_date
-                    else f"tại ngày hồ sơ {as_of.isoformat()}"
+                facts = FactSet(
+                    result["snapshot_id"],
+                    turn_id,
+                    (
+                        Fact("f1", "mức có thể chi an toàn", "money_vnd", result["available_vnd"]),
+                        Fact("f2", "quỹ dự trữ", "money_vnd", result["reserve_vnd"]),
+                        Fact("f3", "ngày tính đến", "date", horizon_date),
+                        Fact("f4", "ngày hồ sơ", "date", date.fromisoformat(result["as_of"])),
+                    ),
                 )
-                assistant_text = (
+                when = (
+                    f"đến {render(facts['f3'], 'text', as_of)}"
+                    if intent.horizon_date or intent.before_payday
+                    else f"tại ngày hồ sơ {render(facts['f4'], 'text', as_of)}"
+                )
+                fallback = (
                     f"Theo phép tính trên hồ sơ hiện tại {when}, mức có thể chi an toàn là "
-                    f"{result['available_vnd']:,} VND; dự trữ là {result['reserve_vnd']:,} VND."
+                    f"{render(facts['f1'], 'text', as_of)}; dự trữ là "
+                    f"{render(facts['f2'], 'text', as_of)}."
+                )
+                assistant_text = _compose_template_reply(
+                    fallback, facts, user_text=body.input_text, as_of=as_of
                 )
         elif intent.kind in ("historical_expense", "metric"):
             assistant_text = _metric_turn_text(intent, session, profile)
@@ -3873,25 +4663,43 @@ def create_app(
         elif intent.kind == "ui_only":
             assistant_text = ui_only_text(intent.ui_action)
         elif intent.kind == "compare_payment":
-            assistant_text, compare_events = _compare_payment_turn(intent, session, profile, turn_id, as_of)
+            assert intent.purchase is not None
+            assistant_text, compare_events = _compare_payment_turn(
+                intent,
+                session,
+                profile,
+                turn_id,
+                as_of,
+                user_text=body.input_text,
+                frame_assumed=frame_assumed,
+            )
             events.extend(compare_events)
+            remember(intent, frame_sources)
         elif intent.kind == "purchase":
+            # Defaults policy: dates the user did not mention are defaulted and
+            # announced; amount, term and fees are always asked for.
+            stated = intent.purchase
+            intent, assumed = apply_purchase_defaults(intent, body.input_text, as_of=as_of)
+            assumed = (*assumed, *frame_assumed)
+            used_sources: dict[str, SlotSource] = {
+                **frame_sources,
+                **{field: "default" for field in assumed},
+            }
             missing = missing_purchase_fields(intent)
             if missing:
-                labels = {
-                    "amount_vnd": "số tiền mua bằng VND",
-                    "payment_type": "hình thức trả thẳng, trả góp hoặc trì hoãn",
-                    "purchase_date": "ngày mua",
-                    "horizon_date": "ngày tính đến",
-                    "term_months": "số tháng trả góp",
-                    "total_fees_vnd": "tổng phí trả góp bằng VND",
-                    "first_due_date": "ngày đến hạn đầu tiên",
-                }
-                missing_text = ", ".join(labels.get(field, field) for field in missing)
-                assistant_text = (
-                    f"Để mô phỏng, vui lòng cho biết {missing_text}. "
-                    "Tôi chưa tạo scenario hoặc bản nháp."
+                # One question at a time; the frame keeps the slots said so far.
+                # Echo only what was said; defaults are announced with the result.
+                understood = (
+                    _understood_purchase_text(stated)
+                    if stated is not None and stated.amount_vnd is not None
+                    else ""
                 )
+                assistant_text = (
+                    understood
+                    + next_purchase_question(missing, intent.invalid_fields)
+                    + " Mình chưa tạo bản nháp nào."
+                )
+                remember(intent, used_sources)
             else:
                 purchase = intent.purchase
                 assert purchase is not None
@@ -3912,7 +4720,7 @@ def create_app(
                     assistant_text = (
                         _understood_purchase_text(purchase)
                         + f"Mình chưa mô phỏng được vì dữ kiện chưa hợp lệ: {invalid_reason}. "
-                        "Bạn kiểm tra lại số tiền và các ngày giúp mình. Tôi chưa tạo scenario hoặc bản nháp."
+                        "Bạn kiểm tra lại số tiền và các ngày giúp mình. Mình chưa tạo bản nháp nào."
                     )
                 else:
                     if scenario["snapshot_id"] != profile["snapshot_id"]:
@@ -3921,6 +4729,9 @@ def create_app(
                             detail="snapshot changed before simulation; retry with current profile",
                         )
                     result = scenario["result"]
+                    facts = _purchase_fact_set(scenario, turn_id)
+                    scenario_purchase = _purchase_from_scenario(scenario)
+                    scenario_assumption_note = assumptions_text(scenario_purchase, assumed)
                     cashflow_event = UiEvent(
                         schema_version=1,
                         session_id=session.id,
@@ -3934,6 +4745,7 @@ def create_app(
                             "reserve_vnd": profile["reserve_vnd"],
                             "series": result["series"],
                             "scenario": {
+                                "scenario_id": scenario["scenario_id"],
                                 "payment_type": result["payment_type"],
                                 "amount_vnd": result["amount_vnd"],
                                 "total_cost_vnd": result["total_cost_vnd"],
@@ -3976,34 +4788,64 @@ def create_app(
                         ):
                             raise HTTPException(status_code=409, detail="generated UI event is stale")
                         events.extend((asdict(cashflow_event), asdict(event)))
-                        assistant_text = (
-                            "Đã chuẩn bị bản nháp để bạn xem lại và xác nhận trên màn hình. "
+                        fallback = (
+                            scenario_assumption_note
+                            + "Đã chuẩn bị bản nháp để bạn xem lại và xác nhận trên màn hình. "
                             "Chưa có gì được lưu thành kế hoạch."
                         )
+                        # The draft now carries this purchase; start fresh.
+                        purchase_frames.clear(session.id)
+                        frame_handled = True
                     else:
                         events.append(asdict(cashflow_event))
-                        assistant_text = (
+                        remember(intent, used_sources)
+                        fallback = scenario_assumption_note + (
                             f"Theo mô phỏng từ hồ sơ hiện tại, tổng chi phí là "
-                            f"{result['total_cost_vnd']:,} VND; số dư thấp nhất là "
-                            f"{result['minimum_balance_vnd']:,} VND và phần thiếu so với "
-                            f"quỹ dự trữ là {result['reserve_shortfall_vnd']:,} VND."
+                            f"{render(facts['f3'], 'text', as_of)}; số dư thấp nhất là "
+                            f"{render(facts['f4'], 'text', as_of)} và phần thiếu so với "
+                            f"quỹ dự trữ là {render(facts['f5'], 'text', as_of)}."
                         )
                     if echo_purchase_inputs:
-                        assistant_text = _understood_purchase_text(purchase) + assistant_text
-        else:
+                        fallback = _understood_purchase_text(scenario_purchase) + fallback
+                    assistant_text = _compose_template_reply(
+                        fallback, facts, user_text=body.input_text, as_of=as_of
+                    )
+        elif _planning_control_intent(body.input_text) == "confirm_attempt":
+            # A spoken "save it" never writes; say where saving actually happens.
             assistant_text = (
-                "Tôi chưa nhận diện được yêu cầu. Bạn có thể hỏi số tiền an toàn để chi, chi tiêu "
+                "Mình không lưu gì bằng lời nói. Khi có bản nháp, bạn xem lại và bấm xác nhận trên "
+                "màn hình thì kế hoạch mới được lưu. Muốn tạo bản nháp, bạn nói “tạo bản nháp” nhé."
+            )
+        else:
+            # No typed route: let the model chat (greet back, empathize, steer
+            # off-topic or investment questions) behind the output guard. It
+            # sees no profile data and its reply may not contain any number.
+            chat = (
+                intent_interpreter.smalltalk(body.input_text)
+                if intent_interpreter is not None and llm_call_limiter.allow("global")
+                else None
+            )
+            chat_reply = chat.reply if chat is not None else None
+            if chat is not None and chat.data_question and semantic_planner_configured():
+                # A question about the user's own data: try the catalog-bounded
+                # lookup first; the model's honest fallback is used only when the
+                # catalog cannot represent it (e.g. no recipient names in the ledger).
+                try:
+                    answer = _semantic_ask(body.input_text, body.snapshot_id, session, profile)
+                except HTTPException as exc:
+                    if exc.status_code not in (404, 422, 503):
+                        raise
+                else:
+                    chat_reply = _semantic_answer(answer["result"], answer["query"])
+            assistant_text = chat_reply or (
+                "Mình chưa hiểu ý bạn lắm. Bạn có thể hỏi số tiền an toàn để chi, chi tiêu "
                 "hoặc thu nhập của một tháng đã qua, dự báo số dư hay chi tiêu, xem lại hồ sơ, mô phỏng "
                 "hoặc so sánh cách trả khi mua một món, hay lập kế hoạch cho mục tiêu."
             )
 
-        with db() as connection:
-            latest_profile = _load_profile(connection, session.id)
-        if latest_profile["snapshot_id"] != profile["snapshot_id"]:
-            raise HTTPException(
-                status_code=409,
-                detail="snapshot changed while processing the turn; retry with current profile",
-            )
+        if not frame_handled:
+            # A side question keeps the frame; it only uses up one of its turns.
+            purchase_frames.tick(session.id)
         return {
             "schema_version": 1,
             "session_id": session.id,

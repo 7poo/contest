@@ -573,6 +573,8 @@ export interface RealtimeSessionResponse {
 export interface AgentTurnRequest {
   input_text: string;
   snapshot_id: string;
+  /** Optional client UUID used to replay the exact same turn after a lost response. */
+  request_id?: string;
   /** Server-issued cursor for a multi-turn workflow; both fields travel together. */
   workflow_id?: string;
   workflow_revision?: number;

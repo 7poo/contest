@@ -1,10 +1,12 @@
 import hashlib
+import re
 from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
 
 import fintwin.app as app_module
 import pytest
 from fastapi.testclient import TestClient
+from fintwin.agent.vi_format import format_date, format_vnd
 from fintwin.app import create_app
 from fintwin.db_schema import (
     cashflow_items,
@@ -116,9 +118,28 @@ def test_agent_turn_rate_limit_is_scoped_to_authenticated_session(tmp_path, monk
     first_profile = api.get("/profile", headers=first_headers).json()
     second_profile = api.get("/profile", headers=second_headers).json()
 
-    assert _turn(api, first_headers, first_profile, "Xin chào").status_code == 200
+    greeting = _turn(api, first_headers, first_profile, "Xin chào")
+    assert greeting.status_code == 200
+    assert greeting.json()["assistant_text"].startswith("Chào bạn!")
+    assert greeting.json()["events"] == []
     assert _turn(api, first_headers, first_profile, "Xin chào").status_code == 429
     assert _turn(api, second_headers, second_profile, "Xin chào").status_code == 200
+
+
+@pytest.mark.parametrize("input_text", ["hi", "Hello!", "hey", "Chào bạn", "Alo"])
+def test_short_greeting_is_parsed_without_llm_or_financial_tools(tmp_path, input_text):
+    url = _db_url(tmp_path)
+    api = TestClient(create_app(url, intent_interpreter=None))
+    created, headers = _open_session(api)
+    profile = api.get("/profile", headers=headers).json()
+
+    response = _turn(api, headers, profile, input_text)
+
+    assert response.status_code == 200
+    assert response.json()["assistant_text"].startswith("Chào bạn!")
+    assert response.json()["events"] == []
+    assert _count_rows(url, scenarios, created["session_id"]) == 0
+    assert _count_rows(url, drafts, created["session_id"]) == 0
 
 
 def test_summary_event_uses_backend_numbers_and_server_event_envelope(tmp_path):
@@ -139,7 +160,7 @@ def test_summary_event_uses_backend_numbers_and_server_event_envelope(tmp_path):
     assert turn["session_id"] == created["session_id"]
     assert turn["snapshot_id"] == profile["snapshot_id"]
     assert isinstance(turn["turn_id"], int) and turn["turn_id"] >= 1
-    assert horizon in turn["assistant_text"]
+    assert format_date(date.fromisoformat(horizon), channel="text") in turn["assistant_text"]
     assert len(turn["events"]) == 1
 
     event = turn["events"][0]
@@ -306,7 +327,7 @@ def test_explicit_30_day_summary_uses_snapshot_as_of_plus_30(tmp_path):
         response = _turn(api, headers, profile, prompt)
         assert response.status_code == 200
         turn = response.json()
-        assert expected_horizon.isoformat() in turn["assistant_text"]
+        assert format_date(expected_horizon, channel="text") in turn["assistant_text"]
         payload = turn["events"][0]["payload"]
         assert payload["horizon_date"] == expected_horizon.isoformat()
         assert payload["series"] == expected["series"]
@@ -375,8 +396,40 @@ def test_purchase_budget_gets_proactive_profile_backed_advice(tmp_path):
     assert [event["type"] for event in turn["events"]] == ["ui.comparison"]
     assert "Giả định minh bạch" in turn["assistant_text"]
     assert "trả góp 6 tháng" in turn["assistant_text"]
+    assert format_vnd(5_000_000, channel="text") in turn["assistant_text"]
+    assert format_date(date.fromisoformat(profile["as_of"]), channel="text") in turn["assistant_text"]
     assert "chưa tạo bản nháp" in turn["assistant_text"].casefold()
     assert _count_rows(url, scenarios, created["session_id"]) == 2
+    assert _count_rows(url, drafts, created["session_id"]) == 0
+    assert _count_rows(url, plans, created["session_id"]) == 0
+
+
+def test_purchase_reply_money_matches_cashflow_scenario_payload(tmp_path):
+    url = _db_url(tmp_path)
+    api = TestClient(create_app(url))
+    created, headers = _open_session(api)
+    profile = api.get("/profile", headers=headers).json()
+
+    response = _turn(api, headers, profile, "Mua laptop 25 triệu trả thẳng")
+
+    assert response.status_code == 200
+    turn = response.json()
+    assert [event["type"] for event in turn["events"]] == ["ui.cashflow"]
+    scenario = turn["events"][0]["payload"]["scenario"]
+    assert scenario["amount_vnd"] == 25_000_000
+    allowed_money = {
+        format_vnd(scenario[key], channel="text")
+        for key in (
+            "amount_vnd",
+            "total_cost_vnd",
+            "fees_vnd",
+            "minimum_balance_vnd",
+            "reserve_shortfall_vnd",
+        )
+    }
+    money_figures = re.findall(r"(?<![\d.])-?\d(?:[\d.]*\d)? đồng", turn["assistant_text"])
+    assert money_figures
+    assert set(money_figures) <= allowed_money
     assert _count_rows(url, drafts, created["session_id"]) == 0
     assert _count_rows(url, plans, created["session_id"]) == 0
 
@@ -391,9 +444,14 @@ def test_missing_purchase_parameters_clarify_without_any_write(tmp_path):
     assert response.status_code == 200
     turn = response.json()
     assert turn["events"] == []
-    assert "ngày mua" in turn["assistant_text"]
+    # Defaults policy: dates the user did not mention are defaulted and
+    # announced with the result; the term and the fee are still required, one
+    # question per turn (term first, then fee).
     assert "số tháng trả góp" in turn["assistant_text"]
-    assert "tổng phí trả góp" in turn["assistant_text"]
+    assert "tổng phí trả góp" not in turn["assistant_text"]
+    fee_question = _turn(api, headers, profile, "12 tháng").json()
+    assert fee_question["events"] == []
+    assert "tổng phí trả góp" in fee_question["assistant_text"]
     assert _count_rows(url, scenarios, created["session_id"]) == 0
     assert _count_rows(url, drafts, created["session_id"]) == 0
     assert _count_rows(url, plans, created["session_id"]) == 0
@@ -420,7 +478,7 @@ def test_unsupported_text_clarifies_and_does_not_route_or_write(tmp_path):
     response = _turn(api, headers, profile, "Bitcoin ngày mai sẽ tăng bao nhiêu?")
     assert response.status_code == 200
     turn = response.json()
-    assert "chưa nhận diện" in turn["assistant_text"]
+    assert "chưa hiểu ý bạn" in turn["assistant_text"]
     assert turn["events"] == []
     assert _count_rows(url, scenarios, created["session_id"]) == 0
     assert _count_rows(url, drafts, created["session_id"]) == 0

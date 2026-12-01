@@ -25,6 +25,7 @@ export interface EventReducerState {
   active_turn_id: number | null;
   /** Client request generation used to discard responses that arrive late. */
   request_id: number;
+  /** Accepted current-turn events plus a current-workflow comparison retained across read/clarification turns. */
   events: UiEventEnvelope[];
 }
 
@@ -32,6 +33,11 @@ export interface AcceptedTurn {
   state: EventReducerState;
   accepted: boolean;
   assistant_text?: string;
+}
+
+export interface WorkflowComparisonCursor {
+  workflow_id: string;
+  workflow_revision: number;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -153,21 +159,30 @@ export function createEventReducerState(sessionId: string | null, snapshotId: st
 }
 
 /**
- * A new text turn invalidates any previous turn immediately. `request_id` is
- * local and only orders fetches; the backend remains the source of `turn_id`.
+ * A new text turn invalidates prior turn events immediately, except for the
+ * latest planning comparison when the active workflow cursor still matches.
+ * `request_id` is local and only orders fetches; the backend remains the
+ * source of `turn_id`.
  */
 export function beginEventTurn(
   state: EventReducerState,
   sessionId: string,
   snapshotId: string,
+  workflowCursor?: WorkflowComparisonCursor,
 ): { state: EventReducerState; requestId: number } {
   const requestId = state.request_id + 1;
+  const retainedComparison =
+    state.session_id === sessionId && state.snapshot_id === snapshotId && workflowCursor
+      ? state.events
+          .filter((event) => isPlanningComparisonForCursor(event, workflowCursor))
+          .slice(-1)
+      : [];
   const next = {
     session_id: sessionId,
     snapshot_id: snapshotId,
     active_turn_id: null,
     request_id: requestId,
-    events: [],
+    events: retainedComparison,
   } satisfies EventReducerState;
   return { state: next, requestId };
 }
@@ -214,12 +229,57 @@ export function acceptAgentTurnResponse(state: EventReducerState, requestId: num
     return { state, accepted: false };
   }
 
-  let next: EventReducerState = { ...state, active_turn_id: response.turn_id, events: [] };
+  const hasNoWorkflow =
+    response.workflow_id == null && response.workflow_revision == null && response.workflow == null;
+  const responseHasWorkflow = response.workflow_id != null || response.workflow_revision != null;
+  const responseWorkflowCursor =
+    typeof response.workflow_id === "string" &&
+    typeof response.workflow_revision === "number" &&
+    Number.isSafeInteger(response.workflow_revision) &&
+    response.workflow_revision >= 0
+      ? {
+          workflow_id: response.workflow_id,
+          workflow_revision: response.workflow_revision,
+        }
+      : null;
+  const retainedComparison = state.events.find(
+    (event) =>
+      event.type === "ui.comparison" &&
+      response.workflow?.status !== "completed" &&
+      (hasNoWorkflow ||
+        (responseHasWorkflow && responseWorkflowCursor !== null &&
+          isPlanningComparisonForCursor(event, responseWorkflowCursor))),
+  );
+  let next: EventReducerState = {
+    ...state,
+    active_turn_id: response.turn_id,
+    events: retainedComparison ? [retainedComparison] : [],
+  };
   for (const event of response.events) {
     if (!matchesResponseWorkflow(event, response)) continue;
-    next = acceptUiEvent(next, event);
+    if (event.type === "ui.comparison") {
+      const withoutPreviousComparison = {
+        ...next,
+        events: next.events.filter((existing) => existing.type !== "ui.comparison"),
+      };
+      const replacement = acceptUiEvent(withoutPreviousComparison, event);
+      next = replacement === withoutPreviousComparison ? acceptUiEvent(next, event) : replacement;
+    } else {
+      next = acceptUiEvent(next, event);
+    }
   }
   return { state: next, accepted: true, assistant_text: response.assistant_text };
+}
+
+function isPlanningComparisonForCursor(
+  event: UiEventEnvelope,
+  cursor: WorkflowComparisonCursor,
+): boolean {
+  if (event.type !== "ui.comparison" || !isRecord(event.payload)) return false;
+  return (
+    event.payload.workflow_id === cursor.workflow_id &&
+    event.payload.workflow_revision === cursor.workflow_revision
+  );
 }
 
 /** Planning comparison/draft events must belong to the workflow revision

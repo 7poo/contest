@@ -10,6 +10,10 @@ interface InputBarProps {
   onStartVoice: (text: string) => Promise<boolean>;
   /** Stops capture and commits one transcript turn. */
   onStopVoice: () => Promise<void>;
+  onStopSpeech?: () => void;
+  callAvailable?: boolean;
+  callActive?: boolean;
+  onToggleCall?: () => void;
   /** Honest "voice fell back to text" status line; null when there is nothing to report. */
   voiceFallbackNotice: string | null;
 }
@@ -36,6 +40,10 @@ export default function InputBar({
   onSubmitText,
   onStartVoice,
   onStopVoice,
+  onStopSpeech,
+  callAvailable,
+  callActive,
+  onToggleCall,
   voiceFallbackNotice,
 }: InputBarProps) {
   const [text, setText] = useState("");
@@ -62,6 +70,10 @@ export default function InputBar({
   }
 
   function handleMicPress() {
+    if (voice.voiceState === "speaking") {
+      onStopSpeech?.();
+      return;
+    }
     if (voice.voiceState === "listening") {
       void onStopVoice();
       return;
@@ -98,7 +110,8 @@ export default function InputBar({
     }
   }
 
-  const micLabel = voice.voiceState === "listening" ? "Dừng nghe và gửi" : "Bắt đầu nói";
+  const micLabel = voice.voiceState === "speaking" ? "Dừng phát" :
+    voice.voiceState === "listening" ? "Dừng nghe và gửi" : "Bắt đầu nói";
 
   return (
     <div className={"input-bar" + (focused || text ? " input-bar--expanded" : "")}>
@@ -161,13 +174,26 @@ export default function InputBar({
           type="button"
           className={"voice-button voice-button--" + voice.voiceState}
           aria-label={micLabel}
-          title={voice.voiceState === "listening" ? "Dừng ghi âm và gửi câu hỏi" : "Bắt đầu nói"}
-          disabled={disabled || voice.voiceState === "processing" || voice.voiceState === "speaking" || busy}
+          title={micLabel}
+          disabled={disabled || (callActive && voice.voiceState !== "speaking") ||
+            voice.voiceState === "processing" || (voice.voiceState === "speaking" && !onStopSpeech) || busy}
           onClick={handleMicPress}
         >
-          <span>Nói</span>
-          <MicIcon />
+          <span>{voice.voiceState === "speaking" ? "Dừng" : "Nói"}</span>
+          {voice.voiceState === "speaking" ? <StopIcon /> : <MicIcon />}
         </button>
+        {callAvailable && (
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={callActive ? "Kết thúc cuộc gọi" : "Gọi trực tiếp"}
+            title={callActive ? "Kết thúc cuộc gọi" : "Gọi trực tiếp"}
+            disabled={disabled || (!callActive && (busy || voice.voiceState === "listening"))}
+            onClick={onToggleCall}
+          >
+            {callActive ? <StopIcon /> : <PhoneIcon />}
+          </button>
+        )}
       </div>
       {insertOpen && (
         <div id={insertMenuId} className="insert-menu" role="menu" aria-label="Nội dung có thể chèn">
@@ -228,6 +254,15 @@ function StopIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <rect x="7" y="7" width="10" height="10" rx="2" />
+    </svg>
+  );
+}
+
+function PhoneIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M4 6c0 7.7 6.3 14 14 14h1l2-4-5-2-1.5 2.2a12 12 0 0 1-6.7-6.7L10 8 8 3 4 5v1Z"
+        fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
     </svg>
   );
 }

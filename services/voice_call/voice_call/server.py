@@ -88,7 +88,7 @@ def build_router(get_components) -> APIRouter:
     def purge_stale(ttl: float):
         """Phiên đã tạo nhưng không ai kết nối (client lỗi/đóng tab) không được chiếm chỗ mãi."""
         now = time.monotonic()
-        for sid in [k for k, t in created.items() if k not in connected and now - t > ttl]:
+        for sid in [k for k, t in created.items() if k not in connected and now - t >= ttl]:
             s = sessions.pop(sid, None)
             created.pop(sid, None)
             if s:

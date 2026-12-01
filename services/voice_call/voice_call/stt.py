@@ -17,13 +17,21 @@ SR = 16_000
 class ZipformerSTT:
     def __init__(self, model_dir: Path, threads: int = 4):
         import sherpa_onnx
+
         d = Path(model_dir)
+        model_paths = {
+            "encoder": d / "encoder-epoch-12-avg-8.int8.onnx",
+            "decoder": d / "decoder-epoch-12-avg-8.onnx",
+            "joiner": d / "joiner-epoch-12-avg-8.int8.onnx",
+            "tokens": d / "tokens.txt",
+        }
+        # Sherpa's native constructor can exit the process on an absent model.
+        for path in model_paths.values():
+            if not path.is_file():
+                raise FileNotFoundError(path)
         self.rec = sherpa_onnx.OfflineRecognizer.from_transducer(
-            encoder=str(d / "encoder-epoch-12-avg-8.int8.onnx"),
-            decoder=str(d / "decoder-epoch-12-avg-8.onnx"),
-            joiner=str(d / "joiner-epoch-12-avg-8.int8.onnx"),
-            tokens=str(d / "tokens.txt"),
             num_threads=threads, sample_rate=SR, feature_dim=80, decoding_method="greedy_search",
+            **{key: str(path) for key, path in model_paths.items()},
         )
         self.transcribe(np.zeros(SR // 2, np.float32))   # warm-up
 

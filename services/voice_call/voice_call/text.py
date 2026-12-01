@@ -3,21 +3,39 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Iterator
+from datetime import date
 from difflib import SequenceMatcher
 
-_NUM = r"\d{1,3}(?:[.\s]\d{3})*(?:,\d+)?|\d+(?:,\d+)?"
+_SPACES = r" \u00a0\u202f"
+_NUM = rf"[0-9](?:[0-9.,]|(?<=[0-9])[{_SPACES}](?=[0-9]))*?"
+_AMOUNT = re.compile(
+    rf"(?<![\w.,/+−-])(?P<sign>[+−-]?)(?P<number>{_NUM})[{_SPACES}]*"
+    r"(?P<unit>đồng|VND|VNĐ|đ|₫|tỷ|tỉ|triệu|nghìn|ngàn|tr|củ|lít|k)(?!\w)",
+    re.IGNORECASE,
+)
+_DATE = re.compile(
+    r"(?<![\w/-])(?:ngày[ \t]+)?"
+    r"(?:(?P<iso>[0-9]{4}-[0-9]{2}-[0-9]{2})|"
+    r"(?P<day>[0-9]{1,2})(?P<sep>[-/])(?P<month>[0-9]{1,2})(?P=sep)(?P<year>[0-9]{4}))"
+    r"(?![\w/-])",
+    re.IGNORECASE,
+)
+_SCALES = {
+    "đồng": 1, "vnd": 1, "vnđ": 1, "đ": 1, "₫": 1,
+    "tỷ": 1_000_000_000, "tỉ": 1_000_000_000,
+    "triệu": 1_000_000, "tr": 1_000_000, "củ": 1_000_000,
+    "nghìn": 1_000, "ngàn": 1_000, "k": 1_000,
+    "lít": 100_000,
+}
+_GROUPED = re.compile(rf"[0-9]{{1,3}}(?P<sep>[.{_SPACES}])[0-9]{{3}}(?:(?P=sep)[0-9]{{3}})*")
 
 
-def _to_float(s: str) -> float:
-    """'1.150.000' -> 1150000 ; '2,25' -> 2.25 (định dạng VN: '.' nghìn, ',' thập phân)."""
-    return float(s.replace(" ", "").replace(".", "").replace(",", "."))
-
-
-def vnd_words(amount: float) -> str:
+def vnd_words(amount: int) -> str:
     """Số tiền -> cụm đọc tự nhiên: 2250000 -> '2 triệu 250 nghìn' (chữ số để TTS tự đọc)."""
-    amount = round(amount)
-    if amount == 0:
-        return "0"
+    if type(amount) is not int:
+        raise TypeError("VND must be an integer")
+    sign = "âm " if amount < 0 else ""
+    amount = abs(amount)
     parts = []
     for unit, name in ((1_000_000_000, "tỷ"), (1_000_000, "triệu"), (1_000, "nghìn")):
         q, amount = divmod(amount, unit)
@@ -25,26 +43,47 @@ def vnd_words(amount: float) -> str:
             parts.append(f"{q} {name}")
     if amount:
         parts.append(str(amount))
-    return " ".join(parts)
+    return sign + (" ".join(parts) or "0")
 
 
-_RULES: list[tuple[re.Pattern, object]] = [
-    (re.compile(rf"(?<![\w.,])({_NUM})\s?[kK](?![\w])"), lambda m: vnd_words(_to_float(m[1]) * 1_000)),
-    (re.compile(r"(?<![\w.,])(\d+[,.]\d+)\s?(triệu|tr|củ)(?![\w])"),
-     lambda m: vnd_words(float(m[1].replace(",", ".")) * 1_000_000)),
-    (re.compile(r"(?<![\w.,])(\d+)\s?(tr|củ)(?![\w])"), lambda m: f"{m[1]} triệu"),
-    (re.compile(r"(?<![\w.,])(\d+)\s?lít(?![\w])"), lambda m: vnd_words(int(m[1]) * 100_000)),
-    (re.compile(rf"(?<![\w.,])({_NUM})\s?(?:đ|₫|VND|VNĐ|vnđ|vnd|đồng)(?![\w])"),
-     lambda m: f"{vnd_words(_to_float(m[1]))} đồng"),
-    (re.compile(r"\bVN[DĐ]\b"), "đồng"),
-    (re.compile(r"\s?/\s?(tháng|ngày|tuần|năm|người)\b"), r" mỗi \1"),
-]
+def _speak_amount(match: re.Match) -> str:
+    unit = match["unit"].lower()
+    scale = _SCALES[unit]
+    number = match["number"]
+    whole, mark, fraction = number.partition(",")
+    if _GROUPED.fullmatch(whole):
+        whole = re.sub(rf"[.{_SPACES}]", "", whole)
+    elif not mark and scale > 1 and re.fullmatch(r"[0-9]+\.[0-9]+", whole):
+        whole, mark, fraction = whole.partition(".")
+    if not whole.isdecimal() or (mark and not fraction.isdecimal()):
+        raise ValueError("invalid currency grouping")
+
+    amount = int(whole) * scale
+    if mark:
+        extra, remainder = divmod(int(fraction) * scale, 10 ** len(fraction))
+        if remainder:
+            raise ValueError("fractional VND amount")
+        amount += extra
+    if match["sign"] in ("-", "−"):
+        amount = -amount
+
+    return vnd_words(amount) + (" đồng" if scale == 1 or amount == 0 or amount % 1000 else "")
+
+
+def _speak_date(match: re.Match) -> str:
+    if match["iso"]:
+        value = date.fromisoformat(match["iso"])
+    else:
+        value = date(int(match["year"]), int(match["month"]), int(match["day"]))
+    return f"ngày {value.day} tháng {value.month} năm {value.year}"
 
 
 def prenormalize(text: str) -> str:
     """Sửa chỗ normalizer của VieNeu đọc sai: '260k' -> 'ca', 'VND' -> 'việt nam đồng'…"""
-    for pat, repl in _RULES:
-        text = pat.sub(repl, text)  # type: ignore[arg-type]
+    text = _DATE.sub(_speak_date, text)
+    text = _AMOUNT.sub(_speak_amount, text)
+    text = re.sub(r"\bVN[DĐ]\b", "đồng", text, flags=re.IGNORECASE)
+    text = re.sub(r"\s?/\s?(tháng|ngày|tuần|năm|người)\b", r" mỗi \1", text)
     return re.sub(r"[ \t]{2,}", " ", text).strip()
 
 

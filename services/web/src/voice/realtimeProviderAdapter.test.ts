@@ -137,7 +137,7 @@ describe("RealtimeProviderAdapter", () => {
       content_index: 0,
       transcript: "stale prior text",
     });
-    const turn = harness.adapter.sendUserTurn({ text: "ignored" });
+    const turn = harness.adapter.sendUserTurn({ text: "ignored", requestId: "25f56ea1-3233-41ba-b730-c290aaed03e7" });
     expect(harness.channel()?.sent.map((message) => JSON.parse(message).type)).toContain("input_audio_buffer.commit");
 
     harness.channel()?.receive({
@@ -166,6 +166,7 @@ describe("RealtimeProviderAdapter", () => {
       {
         input_text: "Hỏi tổng chi tháng này.",
         snapshot_id: "snapshot-a",
+        request_id: "25f56ea1-3233-41ba-b730-c290aaed03e7",
         workflow_id: "workflow-a",
         workflow_revision: 2,
       },

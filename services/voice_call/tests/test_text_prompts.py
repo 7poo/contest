@@ -1,3 +1,4 @@
+import pytest
 from voice_call.facts import compact_facts
 from voice_call.personas import PERSONAS, classify
 from voice_call.prompts import opening_message, system_prompt, user_message
@@ -15,6 +16,27 @@ def test_money_slang_is_spoken_correctly():
     assert prenormalize("trả góp 2,25 triệu/tháng") == "trả góp 2 triệu 250 nghìn mỗi tháng"
     assert prenormalize("2 lít") == "200 nghìn"
     assert vnd_words(18_000_000) == "18 triệu"
+
+
+def test_speech_preserves_exact_vnd_and_full_calendar_dates():
+    source = (
+        "Ngày 05/12/2026: -9.007.199.254.740.993 đồng. "
+        "Tới 2027-01-09 là 2,000001 triệu và phí 0 VND. Kỳ sau 09-02-2027."
+    )
+    expected = (
+        "ngày 5 tháng 12 năm 2026: âm 9007199 tỷ 254 triệu 740 nghìn 993 đồng. "
+        "Tới ngày 9 tháng 1 năm 2027 là 2 triệu 1 đồng và phí 0 đồng. "
+        "Kỳ sau ngày 9 tháng 2 năm 2027."
+    )
+    assert prenormalize(source) == expected
+    assert prenormalize(expected) == expected
+    assert prenormalize("Ngày 05/12/2026, 4 triệu.") == "ngày 5 tháng 12 năm 2026, 4 triệu."
+
+
+@pytest.mark.parametrize("text", ["25,5 đồng", "2.50.000 đồng", "Ngày 31/02/2026"])
+def test_invalid_currency_and_date_are_rejected_before_synthesis(text):
+    with pytest.raises(ValueError):
+        prenormalize(text)
 
 
 def test_first_sentence_is_released_early_and_numbers_are_not_split():

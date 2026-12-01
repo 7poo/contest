@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 SERVICE_DIR = Path(__file__).resolve().parents[1]
+ZIPFORMER_MODEL_NAME = "sherpa-onnx-zipformer-vi-int8-2025-04-20"
 DEFAULT_BASE_URL = {
     "deepseek": "https://api.deepseek.com",
     "openai": "https://api.openai.com/v1",
@@ -74,7 +75,7 @@ class Settings:
 
     @property
     def zipformer_dir(self) -> Path:
-        return self.models_dir / "sherpa-onnx-zipformer-vi-int8-2025-04-20"
+        return self.models_dir / ZIPFORMER_MODEL_NAME
 
     @property
     def vad_model(self) -> Path:

@@ -23,7 +23,10 @@ _AMOUNT_RE = re.compile(
     re.IGNORECASE,
 )
 _DATE_RE = re.compile(r"(?<!\d)(?P<date>20\d{2}-\d{1,2}(?:-\d{1,2})?)(?!\d)")
-_TERM_RE = re.compile(r"(?<!\d)(?P<months>\d{1,2})\s*(?:tháng|thang|kỳ|ky)(?!\w)")
+_TERM_RE = re.compile(r"(?<![\d/.,-])(?P<months>\d{1,2})\s*(?:thang|ky|ki)(?!\w|\s+(?:toi|sau)\b)")
+_TERM_CORRECTION = re.compile(r"\b(?:a khong|a thoi|nham|y la|sua lai|doi thanh)\b")
+_TERM_RANGE = re.compile(r"\b\d{1,2}\s*(?:den|toi|hoac|hay|[-–/])\s*\d{1,2}\s*(?:thang|ky|ki)\b")
+_SPOKEN_CALENDAR_DATE = re.compile(r"\b(?:ngay|mung|hom)\s+\d{1,2}\s+thang\s+\d{1,2}\b")
 _FEE_RE = re.compile(
     rf"(?:phí|phi|lệ phí|le phi)\s*(?:là|la|:)?\s*(?P<number>{_NUMBER})\s*"
     r"(?P<unit>triệu|trieu|tr|million|vnd|đồng|dong|đ)(?!\w)",
@@ -48,6 +51,7 @@ _SUMMARY_MARKERS = (
     "so du hien tai",
     "toi con bao nhieu",
 )
+_BEFORE_PAYDAY = re.compile(r"\btruoc (?:ngay (?:nhan |co )?luong|k[yi] luong|khi (?:nhan |co )?luong)\b")
 _HISTORICAL_TOTAL_QUERY_RE = re.compile(
     r"^\s*(?:cho toi biet\s+)?tong chi tieu thuc te"
     r"(?:\s+thang\s+.+?)?\s+(?:la\s+)?bao nhieu[?!.]*\s*$"
@@ -70,6 +74,26 @@ _DRAFT_MARKERS = (
     "tao ke hoach",
     "lap ke hoach",
 )
+_GREETING_PHRASES = frozenset(
+    {
+        "hi",
+        "hello",
+        "hey",
+        "xin chao",
+        "chao",
+        "chao ban",
+        "chao ban nhe",
+        "chao ban nha",
+        "alo",
+        "alo ban",
+        "good morning",
+        "good afternoon",
+        "good evening",
+        "hi fintwin",
+        "hello fintwin",
+        "chao fintwin",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -87,6 +111,7 @@ MetricName = Literal["actual_expense", "total_income", "net_cashflow", "savings_
 PaymentType = Literal["cash", "installment", "defer"]
 UiAction = Literal["bill_split", "reconciliation", "profile_edit", "money_transfer"]
 IntentKind = Literal[
+    "greeting",
     "summary",
     "historical_expense",
     "purchase",
@@ -126,6 +151,7 @@ class TextIntent:
     options: tuple[PaymentType, ...] = ()
     defer_date: date | None = None
     ui_action: UiAction | None = None
+    before_payday: bool = False
 
 
 def _fold(value: str) -> str:
@@ -135,6 +161,23 @@ def _fold(value: str) -> str:
 
 def _has_marker(text: str, markers: tuple[str, ...]) -> bool:
     return any(marker in text for marker in markers)
+
+
+def read_installment_term(text: str) -> tuple[bool, int | None]:
+    """Read an explicit term, distinguishing absence from conflicting terms."""
+    folded = _SPOKEN_CALENDAR_DATE.sub(" ", _fold(text))
+    if not (_TERM_RE.search(folded) or _TERM_RANGE.search(folded)):
+        return False, None
+    corrections = list(_TERM_CORRECTION.finditer(folded))
+    if corrections:
+        folded = folded[corrections[-1].end():]
+    if _TERM_RANGE.search(folded):
+        return True, None
+    terms = {int(match.group("months")) for match in _TERM_RE.finditer(folded)}
+    if len(terms) == 1:
+        term = terms.pop()
+        return True, term if 1 <= term <= 60 else None
+    return True, None
 
 
 def _parse_amount(number: str, unit: str) -> int | None:
@@ -266,12 +309,16 @@ def _summary_horizon(text: str, *, as_of: date) -> tuple[date | None, bool]:
 
 
 def parse_text_intent(text: str, *, as_of: date) -> TextIntent:
-    """Classify a small allowlist of Vietnamese demo intents.
+    """Classify greetings and a small allowlist of Vietnamese demo intents.
 
     Unknown and under-specified input deliberately becomes unknown or a
     typed purchase with missing fields; callers must clarify and skip tools.
     """
     folded = _fold(text)
+    greeting = re.sub(r"[^a-z0-9]+", " ", folded).strip()
+    if greeting in _GREETING_PHRASES:
+        return TextIntent(kind="greeting")
+
     if (
         _HISTORICAL_TOTAL_QUERY_RE.fullmatch(folded)
         or _HISTORICAL_MONTH_SPENT_QUERY_RE.fullmatch(folded)
@@ -297,6 +344,10 @@ def parse_text_intent(text: str, *, as_of: date) -> TextIntent:
             if fee_match
             else None
         )
+        if fee_match and fees is None and set(fee_match.group("number")) <= {"0", ".", ","}:
+            # "phí 0 đồng" is an explicit zero fee; _parse_amount rejects 0
+            # because a purchase amount must be positive.
+            fees = 0
         amount = None
         fee_number_position = fee_match.start("number") if fee_match else None
         for value, position in amount_candidates:
@@ -333,8 +384,7 @@ def parse_text_intent(text: str, *, as_of: date) -> TextIntent:
         if payment_type == "installment" and says_first_due and len(explicit_dates) >= 2:
             first_due_date = explicit_dates[1]
 
-        term_match = _TERM_RE.search(folded)
-        term_months = int(term_match.group("months")) if term_match else None
+        _, term_months = read_installment_term(text)
         invalid_fields: list[str] = []
         if invalid_date_token:
             invalid_fields.extend(("purchase_date", "horizon_date"))
@@ -361,7 +411,10 @@ def parse_text_intent(text: str, *, as_of: date) -> TextIntent:
             invalid_fields=tuple(dict.fromkeys(invalid_fields)),
         )
 
-    if _has_marker(folded, _SUMMARY_MARKERS):
+    before_payday = bool(_BEFORE_PAYDAY.search(folded))
+    if _has_marker(folded, _SUMMARY_MARKERS) or (
+        before_payday and re.search(r"\b(?:chi|tieu) (?:duoc )?bao nhieu\b", folded)
+    ):
         horizon_date, invalid_horizon = _summary_horizon(text, as_of=as_of)
         explicit_dates, _, _, invalid_date_token = _dates(text)
         if invalid_horizon or invalid_date_token:
@@ -370,7 +423,9 @@ def parse_text_intent(text: str, *, as_of: date) -> TextIntent:
             return TextIntent(kind="summary", invalid_fields=("horizon_date",))
         if horizon_date is not None and horizon_date < as_of:
             return TextIntent(kind="summary", invalid_fields=("horizon_date",))
-        return TextIntent(kind="summary", horizon_date=horizon_date)
+        if before_payday and horizon_date is not None:
+            return TextIntent(kind="summary", invalid_fields=("horizon_date",))
+        return TextIntent(kind="summary", horizon_date=horizon_date, before_payday=before_payday)
 
     return TextIntent(kind="unknown")
 
