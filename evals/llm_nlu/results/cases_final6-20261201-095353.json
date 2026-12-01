@@ -1,0 +1,182 @@
+{
+ "summary": {
+  "turns": 4,
+  "verdicts": {
+   "miss": 2,
+   "correct": 2
+  },
+  "correct_rate": 0.5,
+  "consistent_cases": 2,
+  "cases": 2,
+  "latency_p50": 1.1909999999999998,
+  "latency_p95": 1.287,
+  "llm_latency_p50": 1.1909999999999998,
+  "llm_turn_share": 1.0,
+  "per_case": {
+   "bgen-008": [
+    "miss",
+    "miss"
+   ],
+   "bgen-018": [
+    "correct",
+    "correct"
+   ]
+  }
+ },
+ "results": [
+  [
+   {
+    "id": "bgen-008",
+    "text": "Ê vé máy bay giá năm trăm nghìn, tính đến hết quý 1 năm sau, đợi đến ngày 15/1/2027 rồi mua",
+    "verdict": "miss",
+    "reason": "expected purchase, got None",
+    "latency_s": 1.287,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "purchase",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 500000,
+       "payment_type": "defer",
+       "purchase_date": "2027-01-15",
+       "horizon_date": null,
+       "term_months": null,
+       "total_fees_vnd": null,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Để mô phỏng, vui lòng cho biết ngày tính đến. Tôi chưa tạo scenario hoặc bản nháp."
+   },
+   {
+    "id": "bgen-018",
+    "text": "Mua bàn làm việc hai mươi sáu triệu, tính tới hết quý 1 năm sau, lùi lại đầu tháng 3 năm sau mới mua được không?",
+    "verdict": "correct",
+    "reason": "purchase",
+    "latency_s": 0.982,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": "2027-03-31",
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "defer"
+      ],
+      "defer_date": "2027-03-01",
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 26000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": "2027-03-31",
+       "term_months": null,
+       "total_fees_vnd": null,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: mua 26,000,000 VND, trì hoãn, ngày mua 2027-03-01, tính đến 2027-03-31. Theo mô phỏng từ hồ sơ hiện tại, tổng chi phí là 26,000,000 VND; số dư thấp nhất là 27,000,000 VND và phần thiếu so với quỹ dự trữ là 0 VND."
+   }
+  ],
+  [
+   {
+    "id": "bgen-008",
+    "text": "Ê vé máy bay giá năm trăm nghìn, tính đến hết quý 1 năm sau, đợi đến ngày 15/1/2027 rồi mua",
+    "verdict": "miss",
+    "reason": "expected purchase, got None",
+    "latency_s": 1.397,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "purchase",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 500000,
+       "payment_type": "defer",
+       "purchase_date": "2027-01-15",
+       "horizon_date": null,
+       "term_months": null,
+       "total_fees_vnd": null,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Để mô phỏng, vui lòng cho biết ngày tính đến. Tôi chưa tạo scenario hoặc bản nháp."
+   },
+   {
+    "id": "bgen-018",
+    "text": "Mua bàn làm việc hai mươi sáu triệu, tính tới hết quý 1 năm sau, lùi lại đầu tháng 3 năm sau mới mua được không?",
+    "verdict": "correct",
+    "reason": "purchase",
+    "latency_s": 1.095,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "defer"
+      ],
+      "defer_date": "2027-03-01",
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 26000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": "2027-03-31",
+       "term_months": null,
+       "total_fees_vnd": null,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: mua 26,000,000 VND, trì hoãn, ngày mua 2027-03-01, tính đến 2027-03-31. Theo mô phỏng từ hồ sơ hiện tại, tổng chi phí là 26,000,000 VND; số dư thấp nhất là 27,000,000 VND và phần thiếu so với quỹ dự trữ là 0 VND."
+   }
+  ]
+ ]
+}

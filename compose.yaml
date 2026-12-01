@@ -38,7 +38,14 @@ services:
       target: runtime
     environment:
       FINTWIN_POSTGRES_URL: postgresql+psycopg://fintwin:${FINTWIN_DEV_DB_PASSWORD}@db:5432/fintwin
+      # Optional DeepSeek fallback for /agent/turns; the key stays in the git-ignored .env/shell.
+      FINTWIN_LLM_ENABLED: ${FINTWIN_LLM_ENABLED:-0}
+      FINTWIN_LLM_PROVIDER: ${FINTWIN_LLM_PROVIDER:-deepseek}
+      FINTWIN_LLM_BASE_URL: ${FINTWIN_LLM_BASE_URL:-https://api.deepseek.com}
+      FINTWIN_LLM_MODEL: ${FINTWIN_LLM_MODEL:-deepseek-chat}
       FINTWIN_DEEPSEEK_API_KEY: ${FINTWIN_DEEPSEEK_API_KEY:-}
+      FINTWIN_LLM_TIMEOUT_S: ${FINTWIN_LLM_TIMEOUT_S:-20}
+      FINTWIN_LLM_GLOBAL_RATE_LIMIT: ${FINTWIN_LLM_GLOBAL_RATE_LIMIT:-60}
     depends_on:
       migrate:
         condition: service_completed_successfully

@@ -1,0 +1,591 @@
+{
+ "summary": {
+  "turns": 16,
+  "verdicts": {
+   "correct": 16
+  },
+  "correct_rate": 1.0,
+  "consistent_cases": 8,
+  "cases": 8,
+  "latency_p50": 1.178,
+  "latency_p95": 1.577,
+  "llm_latency_p50": 1.178,
+  "llm_turn_share": 1.0,
+  "per_case": {
+   "t7101-015": [
+    "correct",
+    "correct"
+   ],
+   "t7101-025": [
+    "correct",
+    "correct"
+   ],
+   "t7101-041": [
+    "correct",
+    "correct"
+   ],
+   "t7101-046": [
+    "correct",
+    "correct"
+   ],
+   "t7101-047": [
+    "correct",
+    "correct"
+   ],
+   "t7101-050": [
+    "correct",
+    "correct"
+   ],
+   "t7101-053": [
+    "correct",
+    "correct"
+   ],
+   "t7101-059": [
+    "correct",
+    "correct"
+   ]
+  }
+ },
+ "results": [
+  [
+   {
+    "id": "t7101-015",
+    "text": "trong 6 tháng qua để dư ra được tổng cộng là bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.256,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-05",
+      "month_to": "2026-10",
+      "metric": "net",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong giai đoạn từ 05/2026 đến 10/2026, dòng tiền ròng (thu trừ chi) ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là -3,000,000 VND."
+   },
+   {
+    "id": "t7101-025",
+    "text": "So sánh tổng chi tháng trước với tháng trước đó giúp mình",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.192,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-10",
+      "month_to": null,
+      "metric": "expense",
+      "category": null,
+      "compare_previous": true,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 10/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 11,000,000 VND. Kỳ trước (tháng 09/2026) là 11,000,000 VND, không đổi."
+   },
+   {
+    "id": "t7101-041",
+    "text": "nên trả đứt hay hoãn sang đầu tháng 2 năm sau khi mua xe máy 9 triệu 9?",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 1.164,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "defer"
+      ],
+      "defer_date": "2027-02-01",
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 9900000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": null,
+       "total_fees_vnd": null,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 9,900,000 VND, so sánh trả thẳng với hoãn mua, ngày mua 2026-11-28, hoãn tới 2027-02-01, tính đến 2027-03-01. Mình tạm giả định ngày mua là hôm nay, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả thẳng: tổng chi phí 9,900,000 VND, số dư thấp nhất 70,100,000 VND, thiếu so với quỹ dự trữ 0 VND; hoãn mua: tổng chi phí 9,900,000 VND, số dư thấp nhất 80,000,000 VND, thiếu so với quỹ dự trữ 0 VND. Giữ số dư thấp nhất cao nhất là hoãn mua. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-046",
+    "text": "Nên góp 6 tháng không mất phí hay hoãn sang mùng 5 tháng sau khi mua máy giặt 12.000.000đ?",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 1.089,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "installment",
+       "defer"
+      ],
+      "defer_date": "2026-12-05",
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 12000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 6,
+       "total_fees_vnd": 0,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 12,000,000 VND, so sánh trả góp với hoãn mua, ngày mua 2026-11-28, góp 6 tháng, tổng phí 0 VND, kỳ đầu 2026-12-28, hoãn tới 2026-12-05, tính đến 2027-05-28. Mình tạm giả định ngày mua là hôm nay, kỳ góp đầu sau ngày mua một tháng, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả góp: tổng chi phí 12,000,000 VND, số dư thấp nhất 12,000,000 VND, thiếu so với quỹ dự trữ 0 VND; hoãn mua: tổng chi phí 12,000,000 VND, số dư thấp nhất 7,000,000 VND, thiếu so với quỹ dự trữ 0 VND. Giữ số dư thấp nhất cao nhất là trả góp. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-047",
+    "text": "Nên thanh toán một lần hay góp 6 tháng phí 1tr2 khi mua laptop 12.000.000đ?",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 1.577,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "installment"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 12000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 6,
+       "total_fees_vnd": 1200000,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 12,000,000 VND, so sánh trả thẳng với trả góp, ngày mua 2026-11-28, góp 6 tháng, tổng phí 1,200,000 VND, kỳ đầu 2026-12-28, tính đến 2027-05-28. Mình tạm giả định ngày mua là hôm nay, kỳ góp đầu sau ngày mua một tháng, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả thẳng: tổng chi phí 12,000,000 VND, số dư thấp nhất 6,000,000 VND, thiếu so với quỹ dự trữ 0 VND; trả góp: tổng chi phí 13,200,000 VND, số dư thấp nhất 10,800,000 VND, thiếu so với quỹ dự trữ 0 VND. Tốn ít tiền nhất là trả thẳng. Giữ số dư thấp nhất cao nhất là trả góp. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-050",
+    "text": "so du du kien tet duong lich la bao nhieu",
+    "verdict": "correct",
+    "reason": "balance_forecast",
+    "latency_s": 0.793,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "balance_forecast",
+      "horizon_date": "2027-01-01",
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Theo các khoản thu chi trong hồ sơ, số dư dự kiến đến 2027-01-01 khoảng 55,000,000 VND (dải giả lập từ 47,225,398 đến 62,774,603 VND). Đây là ước tính, không phải số dư thật."
+   },
+   {
+    "id": "t7101-053",
+    "text": "Đi chơi tháng 6/2026 tốn bao nhiêu thế",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.149,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-06",
+      "month_to": null,
+      "metric": "expense",
+      "category": "lifestyle",
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 06/2026, tổng chi tiêu thực tế cho giải trí, sinh hoạt ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 900,000 VND."
+   },
+   {
+    "id": "t7101-059",
+    "text": "nên thanh toán một lần hay trả góp 9 kỳ phí 1 triệu khi mua tủ lạnh 12.000.000đ?",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 1.611,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "installment"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 12000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 9,
+       "total_fees_vnd": 1000000,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 12,000,000 VND, so sánh trả thẳng với trả góp, ngày mua 2026-11-28, góp 9 tháng, tổng phí 1,000,000 VND, kỳ đầu 2026-12-28, tính đến 2027-08-28. Mình tạm giả định ngày mua là hôm nay, kỳ góp đầu sau ngày mua một tháng, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả thẳng: tổng chi phí 12,000,000 VND, số dư thấp nhất 68,000,000 VND, thiếu so với quỹ dự trữ 0 VND; trả góp: tổng chi phí 13,000,000 VND, số dư thấp nhất 80,000,000 VND, thiếu so với quỹ dự trữ 0 VND. Tốn ít tiền nhất là trả thẳng. Giữ số dư thấp nhất cao nhất là trả góp. Mình chưa tạo bản nháp nào."
+   }
+  ],
+  [
+   {
+    "id": "t7101-015",
+    "text": "trong 6 tháng qua để dư ra được tổng cộng là bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.09,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-05",
+      "month_to": "2026-10",
+      "metric": "net",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong giai đoạn từ 05/2026 đến 10/2026, dòng tiền ròng (thu trừ chi) ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là -3,000,000 VND."
+   },
+   {
+    "id": "t7101-025",
+    "text": "So sánh tổng chi tháng trước với tháng trước đó giúp mình",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.407,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-10",
+      "month_to": null,
+      "metric": "expense",
+      "category": null,
+      "compare_previous": true,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 10/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 11,000,000 VND. Kỳ trước (tháng 09/2026) là 11,000,000 VND, không đổi."
+   },
+   {
+    "id": "t7101-041",
+    "text": "nên trả đứt hay hoãn sang đầu tháng 2 năm sau khi mua xe máy 9 triệu 9?",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 1.26,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "defer"
+      ],
+      "defer_date": "2027-02-01",
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 9900000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": null,
+       "total_fees_vnd": null,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 9,900,000 VND, so sánh trả thẳng với hoãn mua, ngày mua 2026-11-28, hoãn tới 2027-02-01, tính đến 2027-03-01. Mình tạm giả định ngày mua là hôm nay, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả thẳng: tổng chi phí 9,900,000 VND, số dư thấp nhất 70,100,000 VND, thiếu so với quỹ dự trữ 0 VND; hoãn mua: tổng chi phí 9,900,000 VND, số dư thấp nhất 80,000,000 VND, thiếu so với quỹ dự trữ 0 VND. Giữ số dư thấp nhất cao nhất là hoãn mua. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-046",
+    "text": "Nên góp 6 tháng không mất phí hay hoãn sang mùng 5 tháng sau khi mua máy giặt 12.000.000đ?",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 1.129,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "installment",
+       "defer"
+      ],
+      "defer_date": "2026-12-05",
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 12000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 6,
+       "total_fees_vnd": 0,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 12,000,000 VND, so sánh trả góp với hoãn mua, ngày mua 2026-11-28, góp 6 tháng, tổng phí 0 VND, kỳ đầu 2026-12-28, hoãn tới 2026-12-05, tính đến 2027-05-28. Mình tạm giả định ngày mua là hôm nay, kỳ góp đầu sau ngày mua một tháng, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả góp: tổng chi phí 12,000,000 VND, số dư thấp nhất 12,000,000 VND, thiếu so với quỹ dự trữ 0 VND; hoãn mua: tổng chi phí 12,000,000 VND, số dư thấp nhất 7,000,000 VND, thiếu so với quỹ dự trữ 0 VND. Giữ số dư thấp nhất cao nhất là trả góp. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-047",
+    "text": "Nên thanh toán một lần hay góp 6 tháng phí 1tr2 khi mua laptop 12.000.000đ?",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 1.238,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "installment"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 12000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 6,
+       "total_fees_vnd": 1200000,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 12,000,000 VND, so sánh trả thẳng với trả góp, ngày mua 2026-11-28, góp 6 tháng, tổng phí 1,200,000 VND, kỳ đầu 2026-12-28, tính đến 2027-05-28. Mình tạm giả định ngày mua là hôm nay, kỳ góp đầu sau ngày mua một tháng, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả thẳng: tổng chi phí 12,000,000 VND, số dư thấp nhất 6,000,000 VND, thiếu so với quỹ dự trữ 0 VND; trả góp: tổng chi phí 13,200,000 VND, số dư thấp nhất 10,800,000 VND, thiếu so với quỹ dự trữ 0 VND. Tốn ít tiền nhất là trả thẳng. Giữ số dư thấp nhất cao nhất là trả góp. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-050",
+    "text": "so du du kien tet duong lich la bao nhieu",
+    "verdict": "correct",
+    "reason": "balance_forecast",
+    "latency_s": 1.098,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "balance_forecast",
+      "horizon_date": "2027-01-01",
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Theo các khoản thu chi trong hồ sơ, số dư dự kiến đến 2027-01-01 khoảng 55,000,000 VND (dải giả lập từ 47,225,398 đến 62,774,603 VND). Đây là ước tính, không phải số dư thật."
+   },
+   {
+    "id": "t7101-053",
+    "text": "Đi chơi tháng 6/2026 tốn bao nhiêu thế",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.873,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-06",
+      "month_to": null,
+      "metric": "expense",
+      "category": "lifestyle",
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 06/2026, tổng chi tiêu thực tế cho giải trí, sinh hoạt ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 900,000 VND."
+   },
+   {
+    "id": "t7101-059",
+    "text": "nên thanh toán một lần hay trả góp 9 kỳ phí 1 triệu khi mua tủ lạnh 12.000.000đ?",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 1.394,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "installment"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 12000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 9,
+       "total_fees_vnd": 1000000,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 12,000,000 VND, so sánh trả thẳng với trả góp, ngày mua 2026-11-28, góp 9 tháng, tổng phí 1,000,000 VND, kỳ đầu 2026-12-28, tính đến 2027-08-28. Mình tạm giả định ngày mua là hôm nay, kỳ góp đầu sau ngày mua một tháng, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả thẳng: tổng chi phí 12,000,000 VND, số dư thấp nhất 68,000,000 VND, thiếu so với quỹ dự trữ 0 VND; trả góp: tổng chi phí 13,000,000 VND, số dư thấp nhất 80,000,000 VND, thiếu so với quỹ dự trữ 0 VND. Tốn ít tiền nhất là trả thẳng. Giữ số dư thấp nhất cao nhất là trả góp. Mình chưa tạo bản nháp nào."
+   }
+  ]
+ ]
+}

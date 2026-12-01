@@ -362,6 +362,25 @@ def test_out_of_range_relative_horizon_clarifies_instead_of_using_as_of(tmp_path
     assert _count_rows(url, drafts, created["session_id"]) == 0
 
 
+def test_purchase_budget_gets_proactive_profile_backed_advice(tmp_path):
+    url = _db_url(tmp_path)
+    api = TestClient(create_app(url))
+    created, headers = _open_session(api)
+    profile = api.get("/profile", headers=headers).json()
+
+    response = _turn(api, headers, profile, "Toi co 5 trieu, len ke hoach mua dien thoai")
+
+    assert response.status_code == 200
+    turn = response.json()
+    assert [event["type"] for event in turn["events"]] == ["ui.comparison"]
+    assert "Giả định minh bạch" in turn["assistant_text"]
+    assert "trả góp 6 tháng" in turn["assistant_text"]
+    assert "chưa tạo bản nháp" in turn["assistant_text"].casefold()
+    assert _count_rows(url, scenarios, created["session_id"]) == 2
+    assert _count_rows(url, drafts, created["session_id"]) == 0
+    assert _count_rows(url, plans, created["session_id"]) == 0
+
+
 def test_missing_purchase_parameters_clarify_without_any_write(tmp_path):
     url = _db_url(tmp_path)
     api = TestClient(create_app(url))

@@ -1,36 +1,58 @@
 # Handoff log
 
+## 2026-12-01 — Compact mobile chat layout
+
+Updated `services/web/src/styles/app.css` for the 390 px phone frame and narrow real-phone viewports: app body text is compact, chat bubbles use a fixed 14 px type size with smaller padding/gaps, and workspace cards/header use less vertical space. Interactive controls retain their 44 px minimum tap targets.
+
+- `npm run build` in `services/web` → pass (`tsc --noEmit` + Vite build). Vite reports its existing 753 kB minified JS chunk-size warning; it does not block the build.
+
+## 2026-12-01 — Proactive purchase advice in `/agent/turns`
+
+For a purchase/budget request that states an amount but no payment method, `services/api/fintwin/app.py` now produces a real profile-backed comparison rather than returning a list of required form fields. It compares cash with a transparent demo assumption of six monthly installments at zero fee, emits the existing allowlisted `ui.comparison` event, and never creates a draft or commits a plan. `tests/test_agent_text.py` covers the advice response, generated scenarios, and the no-draft/no-plan invariant.
+
+- `uv run --frozen --extra dev python -m pytest tests/test_agent_text.py -q` → 18 passed, 1 known Starlette/httpx deprecation warning. `uv run --frozen --extra dev ruff check services/api/fintwin/app.py tests/test_agent_text.py` → pass. Local API restarted; manual `POST /agent/turns` smoke test returned `ui.comparison` for a 5,000,000 VND phone-budget request.
+- Known limitation: the first proactive recommendation uses fixed transparent assumptions (six months, 0 VND fee). A persisted multi-turn selection workflow that lets “phương án 2” become a saveable draft is still not implemented.
+
 Newest entry on top. See `AGENTS.md` ("Handoff log") for what belongs here. Each entry: what changed, the exact test/lint command you ran and its result, what's left or blocked. <!-- header -->
 
-## 2026-12-01 — Định hướng hội thoại rảnh tay cho Bình
+## 2026-12-01 — Nối các tool đọc vào hội thoại `/agent/turns` (nhánh `feat/deepseek-planner`)
 
-Cập nhật `docs/planning-demo-spec.md` và `docs/release-plan-ai.md` với kịch bản hỏi, ngắt lời, giải thích số liệu và tạo nháp bằng tiếng Việt. Đây là đặc tả. Còn triển khai, đo trên thiết bị thật và chốt cơ chế ủy quyền nếu mở rộng đến lưu chính thức bằng tiếng nói. `uv run --frozen --extra dev python -m pytest -q` cho 320 passed, 15 skipped, 1 cảnh báo deprecation. `uv run --frozen --extra dev ruff check .` đạt.
+Thêm `agent/insights.py` và mở rộng `TextIntent`, schema/prompt của `llm_nlu.py`, các nhánh trong `app.py`. Người dùng giờ hỏi được bằng lời: chi tiêu/thu nhập/dòng tiền ròng/tỷ lệ tiết kiệm của tháng hoặc nhiều tháng, theo danh mục, so với kỳ trước, chia theo danh mục; số dư dự kiến tới một ngày; dự báo thu chi tháng; đọc lại hồ sơ; so sánh trả thẳng/trả góp/hoãn cho một món (phát `ui.comparison`, chỉ ghi scenarios). Yêu cầu chia bill, đối soát, sửa hồ sơ, chuyển tiền được hướng tới luồng UI, không ghi gì. Hợp đồng: `docs/api-contract.md` v0.10. Request/response không đổi; web không đổi.
 
-## 2026-12-01 — Đặc tả demo hoạch định của Bình
+- `uv run --frozen --extra dev python -m pytest -q` → 358 passed, 9 skipped (thêm `tests/test_agent_tools.py`). `ruff check .` → pass.
+- Web: `npm run typecheck` pass; `npx vitest run` → 72 passed (chạy từ đường dẫn `D:\...` chữ hoa; từ `d:\...` chữ thường vitest báo "failed to find the current suite" ở mọi file, lỗi môi trường Windows có sẵn). `npm run test:e2e` trên API/web riêng (cổng 8010/5180, DB tạm, LLM tắt) → 4/4 pass. Kiểm tra trình duyệt với DeepSeek bật: 6 câu tool đọc + 1 câu so sánh hiển thị đúng, có thẻ so sánh, không có nút xác nhận plan.
+- Eval DeepSeek thật: held-out sinh sau khi chốt code `cases_tools_7303` 180/180, câu tay `cases_tools_final` lần đầu 87/90 (0 sai im lặng); hồi quy `cases_dev` 108/108, `cases_final6` 180/180. Chi tiết `evals/llm_nlu/README.md`.
 
-Thêm `docs/planning-demo-spec.md` và liên kết từ `docs/release-plan-ai.md`. Đặc tả đề xuất lời trả lời, biểu đồ, guardrail và ca nghiệm thu. Phần triển khai và kiểm thử UI mới còn ở bước kế hoạch. `uv run --frozen --extra dev python -m pytest -q` cho 320 passed, 15 skipped, 1 cảnh báo deprecation. `uv run --frozen --extra dev ruff check .` đạt.
+Còn mở: cập nhật hồ sơ bằng lời nói cần thêm `ui.draft` loại profile và thẻ xác nhận ở web (đề xuất trong v0.10); bảng so sánh trên màn hình hẹp 390 px khá chật (component web sẵn có); câu so sánh dài khi đọc bằng giọng.
 
-## 2026-12-01 — Review semantic graph v2 và đầu ra hoạch định
+## 2026-12-01 — Đánh giá và tối ưu LLM fallback (nhánh `feat/deepseek-planner`)
 
-Ba agent Luna Max cập nhật truy vấn ledger, semantic graph và workflow hoạch định. Root review đối chiếu công thức và trạng thái hỗ trợ trong graph với API, rồi nối bảng workspace với payload đã kiểm kiểu. Ledger lọc `count`/`list` theo `transaction_type` canonical. Planner DeepSeek nhận catalog phép đọc. Graph tách nguồn lịch sử, lịch dự kiến, forecast, phương án và phân bổ mục tiêu. So sánh trả kết quả tại hạn, đáy số dư trước/sau phân bổ theo lịch và stress, mức thiếu dự phòng và chênh lệch phân bổ. Contract và codemap ghi các trường mới để Backend, Finance và Frontend dùng chung.
+Thêm bộ đánh giá `evals/llm_nlu/`: runner qua route thật với DeepSeek thật, chấm theo dữ liệu server (`correct` / `miss` / `silent_wrong` / `unsafe`), bộ dev viết tay và generator held-out có seed. Lặp đo → sửa theo quy tắc chung → đo trên bộ mới chưa thấy, 6 vòng. Các thay đổi hành vi:
 
-- `uv run --frozen --extra dev alembic -c alembic.ini upgrade head` → pass trên PostgreSQL 16 test riêng.
-- `uv run --frozen --extra dev python -m pytest -q` với PostgreSQL test và DeepSeek live → 335 passed, một cảnh báo deprecation TestClient/httpx. Có ca kiểm DeepSeek chọn bộ lọc loại hoàn tiền.
-- `uv run --frozen --extra dev python -m pytest -q tests/test_semantic_graph.py tests/test_semantic_planner.py tests/test_semantic_query.py` sau lượt sửa mô tả graph → 24 passed.
-- `uv run --frozen --extra dev ruff check .` và `git -c core.safecrlf=false diff --check` → pass.
-- Trong `services/web`, `npm test` → 74 passed, `npm run typecheck` → pass. `$env:WEB_URL='http://127.0.0.1:15173/'; npm run test:e2e:planning` → pass với API demo riêng, gồm kiểm hiển thị số liệu hoạch định, tạo draft, xác nhận và reload.
+- Purchase đủ trường nhưng câu không đơn giản (trả góp, số ghép, nhiều số, tự sửa lời) vẫn hỏi model. Cách đọc của model thay cách đọc của parser, vì eval cho thấy parser đọc sai đúng các câu đó.
+- Số tiền của model phải được câu chứng minh (parser số kèm đơn vị, hoặc số đọc bằng chữ trong câu có dấu). Không đơn vị, số chữ không dấu, hoặc câu tự sửa mà hai lần đọc lệch nhau → hỏi lại.
+- Model nhận `calendar` tính sẵn; prompt bao quát hoãn, đầu/giữa/cuối tháng, câu không dấu, "X triệu Y".
+- Lượt planning có ngày nhưng mục tiêu gọi bằng tên khác vẫn hỏi model để lấy mục tiêu.
+- Dữ kiện mua hàng không hợp lệ (ngày tính đến trước ngày mua…) thành câu hỏi lại, không còn HTTP 422 trong chat.
+- Mọi lần thực thi từ cách đọc không chắc chắn đều đọc lại dữ kiện.
 
-Giới hạn: phân bổ hiện mô phỏng một khoản tại hạn mục tiêu. Luồng bill từ ảnh, tìm người ở backend và gửi yêu cầu thanh toán được ghi là đề xuất trong graph và docs. Workspace hiện vẫn chia các khoản đã có trong ledger.
+Bằng chứng:
+- `uv run --frozen --extra dev python -m pytest -q` → 335 passed, 9 skipped. `ruff check .` → pass.
+- Bộ xác nhận cuối `cases_final6` (seed mới, chạy sau khi chốt code, 3 lần chạy) → 263/270 đúng (97,4%), 0 `silent_wrong`, 0 `unsafe`, 87/90 câu ổn định, P95 2,05 s. Dev 54/54. Bảng các vòng ở `evals/llm_nlu/README.md`.
 
-## 2026-11-30 — Semantic graph và tra cứu ledger
+Còn mở: câu sinh theo mẫu chưa phải câu thật của người dùng; ngày tương đối trong câu dài không dấu đôi khi lệch tháng (có đọc lại hoặc hỏi lại); số chữ không dấu luôn bị hỏi lại.
 
-Ba agent Luna Max triển khai catalog, truy vấn và planner DeepSeek. Review tích hợp chốt khóa phiên, từ chối redirect provider, đồng bộ contract với registry v2 và dùng cùng câu SQL cho số đếm và dữ liệu của truy vấn nhóm hoặc danh sách. API mới có catalog, query có cấu trúc và câu hỏi demo. `/agent/turns` nhận tiền tố `Tra cứu:`. API scope giao dịch theo bearer và snapshot và chỉ đếm dòng ledger seed cùng đối soát đã xác nhận. Forecast tính ở L4 theo kỳ và cutoff. README, kiến trúc, API contract, codemap và kế hoạch AI đã cập nhật. AI/finance/backend dùng chung contract mới ở `docs/api-contract.md`.
+## 2026-12-01 — LLM fallback DeepSeek cho `/agent/turns` (nhánh `feat/deepseek-planner`)
 
-- `uv run --frozen --extra dev alembic -c alembic.ini upgrade head` → pass trên PostgreSQL 16 test riêng.
-- `uv run --frozen --extra dev python -m pytest -q` với PostgreSQL test và `FINTWIN_TEST_DEEPSEEK_LIVE=1`, credential DeepSeek cấp tạm qua runtime → 328 passed, 1 cảnh báo deprecation từ Starlette TestClient/httpx. Bốn ca live gồm đếm, liệt kê, chỉ số và forecast khớp dữ liệu/backend.
-- `uv run --frozen --extra dev ruff check .`, `git -c core.safecrlf=false diff --check`, `docker compose config --quiet` → pass.
+Thêm `agent/llm_client.py` (client JSON mode qua `urllib`, không thêm dependency) và `agent/llm_nlu.py` (schema đóng, validate strict, merge với parser). `app.py` chỉ gọi model khi parser deterministic không ra intent dùng được, kể cả lượt planning mà parser không đọc ra mục tiêu/ngày. Parser thắng khi hai bên cùng có trường. Purchase từ dữ kiện model được đọc lại trước kết quả. Model không thấy ID, token hay số dư. Một ngân sách gọi model toàn tiến trình (`FINTWIN_LLM_GLOBAL_RATE_LIMIT`) chặn đốt key. Request/response không đổi; hợp đồng ở `docs/api-contract.md` v0.9. Compose truyền `FINTWIN_LLM_*` vào container API, mặc định tắt.
 
-Giới hạn demo: câu hỏi tự nhiên cần cấu hình DeepSeek ở backend và tiền tố trong chat. Danh sách trả tối đa 20 dòng từ mới đến cũ. Mỗi leg của chuyển nội bộ tính là một dòng. Provider được kiểm qua API, còn nghiệm thu voice thuộc luồng riêng.
+- `uv run --frozen --extra dev python -m pytest -q` → 321 passed, 9 skipped (thêm 29 test trong `tests/test_agent_llm.py`; mutation thử đảo luật merge → 2 test đỏ như mong đợi).
+- `uv run --frozen --extra dev ruff check .` → pass. `git -c core.safecrlf=false diff --check` → pass. `docker compose config --quiet` với mật khẩu giả → pass.
+- Smoke với DeepSeek thật (`deepseek-chat`, script tạm, SQLite tạm, profile `standard` và `steady_salary`): 10/10 câu đúng hành vi, mỗi lượt khoảng 0,5–1,2 s. Gồm “25 củ” → 25.000.000 VND, “tháng trước” → 10/2026 (18.000.000 VND), trả góp 12 tháng phí 2 triệu, bản nháp pending không có plan, prompt injection → clarification, thiếu dữ kiện → hỏi lại, mở planning và đổi mục tiêu bằng lời tự nhiên.
+
+Còn mở: chưa có bộ eval LLM đủ lớn (10 câu smoke là dev, không phải held-out); latency phụ thuộc mạng tới DeepSeek; câu người dùng được gửi tới DeepSeek nên chỉ phù hợp dữ liệu giả lập. Engine hội thoại D14 không đưa vào nhánh này theo quyết định của chủ dự án.
+
+Ghi chú cho người làm voice: trên nhánh `feat/voice-input-pipeline`, merge `main` (7d72f8d) làm `tests/test_agent.py` (31 failed, thiếu `snapshot_id` theo contract v0.7) và `tests/test_voice_api.py` (13 errors + 7 failed, `create_app()` không còn nhận `voice_pipeline`) hỏng, vì `app.py` của `main` không mount `/voice/transcribe` và `/agent/speak`. Khi ghép lại, `create_app()` giờ có thêm tham số keyword `intent_interpreter`.
 
 ## 2026-11-30 — Đồng bộ mô tả tool agent
 

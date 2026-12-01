@@ -9,4 +9,6 @@ coverage.xml
 .coverage
 node_modules/
 .next/
-
+evals/asr_bench/data/
+evals/asr_bench/models/
+models/

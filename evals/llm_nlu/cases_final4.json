@@ -1,0 +1,1097 @@
+[
+ {
+  "id": "bgen-000",
+  "profile": "standard",
+  "text": "Luu nhap giup minh vu mua ghe cong thai hoc 33.500.000 VND, ky dau thanh toan mung 5 thang sau, mua tra gop ky han 6 thang, phi 1 trieu, chot don mung 3 thang sau, xem toi het quy 1 nam sau",
+  "expect": {
+   "type": "draft",
+   "amount_vnd": 33500000,
+   "payment_type": "installment",
+   "term_months": 6,
+   "total_fees_vnd": 1000000,
+   "first_due_date": "2026-12-05",
+   "purchase_date": "2026-12-03",
+   "horizon_date": "2027-03-31"
+  }
+ },
+ {
+  "id": "bgen-001",
+  "profile": "standard",
+  "text": "Cho mình hỏi, mua máy tính bảng 28.500.000đ, trả đứt, chốt đơn mùng 3 tháng sau thì sao?",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "ngày tính đến"
+   ]
+  }
+ },
+ {
+  "id": "bgen-002",
+  "profile": "standard",
+  "text": "Mình tính mua điện thoại nửa tỷ, tính tới 31/12/2027, ngày kia xuống tiền, trả đứt được không?",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 500000000,
+   "payment_type": "cash",
+   "purchase_date": "2026-11-30",
+   "horizon_date": "2027-12-31"
+  }
+ },
+ {
+  "id": "bgen-003",
+  "profile": "standard",
+  "text": "Lưu nháp giúp mình vụ máy ảnh giá mười hai triệu tám trăm, chốt đơn ngay hôm nay, tính đến hết quý 1 năm sau, thanh toán hết luôn",
+  "expect": {
+   "type": "draft",
+   "amount_vnd": 12800000,
+   "payment_type": "cash",
+   "purchase_date": "2026-11-28",
+   "horizon_date": "2027-03-31"
+  }
+ },
+ {
+  "id": "bgen-004",
+  "profile": "standard",
+  "text": "Ê mua tủ lạnh 35 triệu 4, tính đến cuối tháng 2 năm sau, phí 1 triệu, chốt đơn ngày kia, đóng kỳ đầu ngày 2027-01-05, mua trả góp kỳ hạn 9 tháng nha",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 35400000,
+   "payment_type": "installment",
+   "term_months": 9,
+   "total_fees_vnd": 1000000,
+   "first_due_date": "2027-01-05",
+   "purchase_date": "2026-11-30",
+   "horizon_date": "2027-02-28"
+  }
+ },
+ {
+  "id": "bgen-005",
+  "profile": "standard",
+  "text": "Nếu máy giặt giá 43.500.000đ, sửa lại, sáu mươi triệu bốn trăm, chốt đơn ngày 2/12, thanh toán hết luôn thì sao?",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "ngày tính đến"
+   ]
+  }
+ },
+ {
+  "id": "bgen-006",
+  "profile": "standard",
+  "text": "Mình tính mua máy ảnh 8 chục triệu, ngay hôm nay xuống tiền, chuyển khoản full một lần, tính đến ngày 30/4 năm sau thì sao?",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 80000000,
+   "payment_type": "cash",
+   "purchase_date": "2026-11-28",
+   "horizon_date": "2027-04-30"
+  }
+ },
+ {
+  "id": "bgen-007",
+  "profile": "standard",
+  "text": "Mua nệm 7 chục triệu, xem tới 31/12/2027, chốt đơn ngày kia, thanh toán hết luôn",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 70000000,
+   "payment_type": "cash",
+   "purchase_date": "2026-11-30",
+   "horizon_date": "2027-12-31"
+  }
+ },
+ {
+  "id": "bgen-008",
+  "profile": "standard",
+  "text": "Cho mình hỏi, loa bluetooth giá 2 chục triệu, à quên, 29 củ, tổng phí 500k, xem tới 31/12/2027, chốt đơn mùng 3 tháng sau, mua trả góp kỳ hạn 24 tháng, đóng kỳ đầu ngày 2027-01-05 thì sao?",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 29000000,
+   "payment_type": "installment",
+   "term_months": 24,
+   "total_fees_vnd": 500000,
+   "first_due_date": "2027-01-05",
+   "purchase_date": "2026-12-03",
+   "horizon_date": "2027-12-31"
+  }
+ },
+ {
+  "id": "bgen-009",
+  "profile": "standard",
+  "text": "Mình tính mua bàn làm việc 41 củ, à quên, 9 chục triệu, lùi lại đầu tháng 3 năm sau mới mua, tính tới hết quý 1 năm sau được không?",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 90000000,
+   "payment_type": "defer",
+   "purchase_date": "2027-03-01",
+   "horizon_date": "2027-03-31"
+  }
+ },
+ {
+  "id": "bgen-010",
+  "profile": "standard",
+  "text": "Mua vé máy bay 22 triệu 7, chốt đơn mùng 3 tháng sau, tính đến hết quý 1 năm sau, chuyển khoản full một lần được không?",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 22700000,
+   "payment_type": "cash",
+   "purchase_date": "2026-12-03",
+   "horizon_date": "2027-03-31"
+  }
+ },
+ {
+  "id": "bgen-011",
+  "profile": "standard",
+  "text": "Neu mua dong ho hai muoi mot trieu, tinh toi cuoi thang 2 nam sau, chot don ngay kia, thanh toan het luon thi sao?",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "số tiền"
+   ]
+  }
+ },
+ {
+  "id": "bgen-012",
+  "profile": "standard",
+  "text": "Ê mua đồng hồ 70 triệu chẵn, đóng kỳ đầu ngày 2027-01-05, tổng phí 500k, mua trả góp kỳ hạn 3 tháng, ngày 2/12 xuống tiền nha",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "ngày tính đến"
+   ]
+  }
+ },
+ {
+  "id": "bgen-013",
+  "profile": "standard",
+  "text": "Mình tính đồng hồ giá nửa tỷ, à quên, 6 chục triệu, tính đến hết quý 1 năm sau, kỳ đầu thanh toán mùng 5 tháng sau, ngay hôm nay xuống tiền, trả dần trong 6 tháng, phí 1,5 triệu",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 60000000,
+   "payment_type": "installment",
+   "term_months": 6,
+   "total_fees_vnd": 1500000,
+   "first_due_date": "2026-12-05",
+   "purchase_date": "2026-11-28",
+   "horizon_date": "2027-03-31"
+  }
+ },
+ {
+  "id": "bgen-014",
+  "profile": "standard",
+  "text": "Ê loa bluetooth giá 2 chục triệu, tính tới 31/12/2027, chốt đơn ngày kia, chuyển khoản full một lần, xem có ổn không",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 20000000,
+   "payment_type": "cash",
+   "purchase_date": "2026-11-30",
+   "horizon_date": "2027-12-31"
+  }
+ },
+ {
+  "id": "bgen-015",
+  "profile": "standard",
+  "text": "Nếu nồi chiên không dầu giá hai mươi triệu, thanh toán hết luôn, chốt đơn mùng 3 tháng sau, xem có ổn không",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "ngày tính đến"
+   ]
+  }
+ },
+ {
+  "id": "bgen-016",
+  "profile": "standard",
+  "text": "Mua xe máy mười bảy triệu sáu trăm, tính tới 31/12/2027, lùi lại đầu tháng 3 năm sau mới mua nha",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 17600000,
+   "payment_type": "defer",
+   "purchase_date": "2027-03-01",
+   "horizon_date": "2027-12-31"
+  }
+ },
+ {
+  "id": "bgen-017",
+  "profile": "standard",
+  "text": "Ê mua máy giặt 35 củ, lùi lại ngày 15/1/2027 mới mua",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "ngày tính đến"
+   ]
+  }
+ },
+ {
+  "id": "bgen-018",
+  "profile": "standard",
+  "text": "Mình tính loa bluetooth giá chín trăm nghìn, chuyển khoản full một lần, ngày 2/12 xuống tiền nha",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "ngày tính đến"
+   ]
+  }
+ },
+ {
+  "id": "bgen-019",
+  "profile": "standard",
+  "text": "Cho mình hỏi, nệm giá 5.250.000 VND, lùi lại đầu tháng 3 năm sau mới mua, xem có ổn không",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "ngày tính đến"
+   ]
+  }
+ },
+ {
+  "id": "bgen-020",
+  "profile": "standard",
+  "text": "Mình tính mua khóa học tiếng Anh 77 triệu 4, chốt đơn ngày 2/12, trả đứt, tính đến cuối tháng 12",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 77400000,
+   "payment_type": "cash",
+   "purchase_date": "2026-12-02",
+   "horizon_date": "2026-12-31"
+  }
+ },
+ {
+  "id": "bgen-021",
+  "profile": "standard",
+  "text": "Cho mình hỏi, khóa học tiếng Anh giá mười lăm triệu, tính đến 31/12/2027, mùng 3 tháng sau xuống tiền, thanh toán hết luôn thì sao?",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 15000000,
+   "payment_type": "cash",
+   "purchase_date": "2026-12-03",
+   "horizon_date": "2027-12-31"
+  }
+ },
+ {
+  "id": "bgen-022",
+  "profile": "standard",
+  "text": "Mình tính mua máy lọc không khí nửa tỷ, ngay hôm nay xuống tiền, thanh toán hết luôn thì sao?",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "ngày tính đến"
+   ]
+  }
+ },
+ {
+  "id": "bgen-023",
+  "profile": "standard",
+  "text": "Ê mua điều hòa hai mươi lăm triệu, tổng phí 1,5 triệu, xem tới cuối tháng 12, mùng 3 tháng sau xuống tiền, kỳ đầu thanh toán mùng 5 tháng sau, mua trả góp kỳ hạn 18 tháng thì sao?",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 25000000,
+   "payment_type": "installment",
+   "term_months": 18,
+   "total_fees_vnd": 1500000,
+   "first_due_date": "2026-12-05",
+   "purchase_date": "2026-12-03",
+   "horizon_date": "2026-12-31"
+  }
+ },
+ {
+  "id": "bgen-024",
+  "profile": "standard",
+  "text": "Mua may loc khong khi nam tram nghin, khoan mua da, toi dau thang 3 nam sau hang tinh",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "ngày tính đến"
+   ]
+  }
+ },
+ {
+  "id": "bgen-025",
+  "profile": "standard",
+  "text": "E mua loa bluetooth 9 chuc trieu, xem toi cuoi thang 2 nam sau, lui lai ngay 15/1/2027 moi mua duoc khong?",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 90000000,
+   "payment_type": "defer",
+   "purchase_date": "2027-01-15",
+   "horizon_date": "2027-02-28"
+  }
+ },
+ {
+  "id": "bgen-026",
+  "profile": "standard",
+  "text": "E mua xe dap dien nua ty, dong ky dau ngay 2027-01-05, tong phi 2 trieu, tinh toi 31/12/2027, mung 3 thang sau xuong tien, mua tra gop ky han 18 thang thi sao?",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "số tiền"
+   ]
+  }
+ },
+ {
+  "id": "bgen-027",
+  "profile": "standard",
+  "text": "Mua xe đạp điện 57 triệu 8, xem tới 31/12/2027, ngày kia xuống tiền, kỳ đầu thanh toán mùng 5 tháng sau, phí 1 triệu, mua trả góp kỳ hạn 3 tháng được không?",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 57800000,
+   "payment_type": "installment",
+   "term_months": 3,
+   "total_fees_vnd": 1000000,
+   "first_due_date": "2026-12-05",
+   "purchase_date": "2026-11-30",
+   "horizon_date": "2027-12-31"
+  }
+ },
+ {
+  "id": "bgen-028",
+  "profile": "standard",
+  "text": "Ê mua máy giặt 38 triệu chẵn, miễn phí trả góp, mua trả góp kỳ hạn 6 tháng, chốt đơn ngày kia, kỳ đầu thanh toán mùng 5 tháng sau, xem tới hết quý 1 năm sau nha",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 38000000,
+   "payment_type": "installment",
+   "term_months": 6,
+   "total_fees_vnd": 0,
+   "first_due_date": "2026-12-05",
+   "purchase_date": "2026-11-30",
+   "horizon_date": "2027-03-31"
+  }
+ },
+ {
+  "id": "bgen-029",
+  "profile": "standard",
+  "text": "Cho mình hỏi, mua điều hòa tám triệu, lùi lại đầu tháng 3 năm sau mới mua, xem tới 31/12/2027, xem có ổn không",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 8000000,
+   "payment_type": "defer",
+   "purchase_date": "2027-03-01",
+   "horizon_date": "2027-12-31"
+  }
+ },
+ {
+  "id": "bgen-030",
+  "profile": "standard",
+  "text": "Mình tính mua máy tính bảng 7.250.000đ, thanh toán hết luôn, ngay hôm nay xuống tiền, xem có ổn không",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "ngày tính đến"
+   ]
+  }
+ },
+ {
+  "id": "bgen-031",
+  "profile": "standard",
+  "text": "Mình tính điều hòa giá hai mươi triệu sáu trăm, khoan mua đã, tới đầu tháng 3 năm sau hẵng tính, xem có ổn không",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "ngày tính đến"
+   ]
+  }
+ },
+ {
+  "id": "bgen-032",
+  "profile": "standard",
+  "text": "Mình tính mua tivi 54.500.000 VND, thanh toán hết luôn, mùng 3 tháng sau xuống tiền, tính tới cuối tháng 12",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 54500000,
+   "payment_type": "cash",
+   "purchase_date": "2026-12-03",
+   "horizon_date": "2026-12-31"
+  }
+ },
+ {
+  "id": "bgen-033",
+  "profile": "standard",
+  "text": "Mua xe máy bảy triệu năm trăm, trả đứt, chốt đơn ngày kia thì sao?",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "ngày tính đến"
+   ]
+  }
+ },
+ {
+  "id": "bgen-034",
+  "profile": "standard",
+  "text": "Ê ghế công thái học giá bảy mươi tám triệu, chốt đơn ngày kia, chuyển khoản full một lần nha",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "ngày tính đến"
+   ]
+  }
+ },
+ {
+  "id": "bgen-035",
+  "profile": "standard",
+  "text": "Lưu nháp giúp mình vụ mua nệm nửa tỷ, sửa lại, 61 triệu chẵn, ngày kia xuống tiền, tính tới cuối tháng 12, thanh toán hết luôn",
+  "expect": {
+   "type": "draft",
+   "amount_vnd": 61000000,
+   "payment_type": "cash",
+   "purchase_date": "2026-11-30",
+   "horizon_date": "2026-12-31"
+  }
+ },
+ {
+  "id": "bgen-036",
+  "profile": "standard",
+  "text": "Mình tính mua khóa học tiếng Anh nửa tỷ, chuyển khoản full một lần, chốt đơn ngày kia nha",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "ngày tính đến"
+   ]
+  }
+ },
+ {
+  "id": "bgen-037",
+  "profile": "standard",
+  "text": "Ê mua máy lọc không khí 70.250.000 VND, trả dần trong 12 tháng, đóng kỳ đầu ngày 2027-01-05, tính tới ngày 30/4 năm sau, phí 500k, mùng 3 tháng sau xuống tiền",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 70250000,
+   "payment_type": "installment",
+   "term_months": 12,
+   "total_fees_vnd": 500000,
+   "first_due_date": "2027-01-05",
+   "purchase_date": "2026-12-03",
+   "horizon_date": "2027-04-30"
+  }
+ },
+ {
+  "id": "bgen-038",
+  "profile": "standard",
+  "text": "Nếu máy tính bảng giá nửa tỷ, thanh toán hết luôn, xem tới hết quý 1 năm sau, chốt đơn ngày kia",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 500000000,
+   "payment_type": "cash",
+   "purchase_date": "2026-11-30",
+   "horizon_date": "2027-03-31"
+  }
+ },
+ {
+  "id": "bgen-039",
+  "profile": "standard",
+  "text": "Cho mình hỏi, đồng hồ giá 70 củ, chốt đơn ngày kia, xem tới ngày 30/4 năm sau, trả đứt thì sao?",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 70000000,
+   "payment_type": "cash",
+   "purchase_date": "2026-11-30",
+   "horizon_date": "2027-04-30"
+  }
+ },
+ {
+  "id": "bgen-040",
+  "profile": "standard",
+  "text": "Nếu mua tủ lạnh chín triệu, chuyển khoản full một lần, chốt đơn ngày 2/12, xem có ổn không",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "ngày tính đến"
+   ]
+  }
+ },
+ {
+  "id": "bgen-041",
+  "profile": "standard",
+  "text": "Cho mình hỏi, mua máy tính bảng 41 củ, chốt đơn ngày kia, thanh toán hết luôn, tính tới hết quý 1 năm sau được không?",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 41000000,
+   "payment_type": "cash",
+   "purchase_date": "2026-11-30",
+   "horizon_date": "2027-03-31"
+  }
+ },
+ {
+  "id": "bgen-042",
+  "profile": "standard",
+  "text": "Cho mình hỏi, mua nồi chiên không dầu 24.250.000 đồng, trả dần trong 12 tháng, phí 2 triệu, kỳ đầu thanh toán mùng 5 tháng sau, mùng 3 tháng sau xuống tiền",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "ngày tính đến"
+   ]
+  }
+ },
+ {
+  "id": "bgen-043",
+  "profile": "standard",
+  "text": "Xe máy giá 56.250.000 đồng, ngày kia xuống tiền, thanh toán hết luôn, tính tới ngày 30/4 năm sau thì sao?",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 56250000,
+   "payment_type": "cash",
+   "purchase_date": "2026-11-30",
+   "horizon_date": "2027-04-30"
+  }
+ },
+ {
+  "id": "bgen-044",
+  "profile": "standard",
+  "text": "Minh tinh mua noi chien khong dau sau muoi trieu bon tram, tinh den ngay 30/4 nam sau, thanh toan het luon, ngay hom nay xuong tien thi sao?",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "số tiền"
+   ]
+  }
+ },
+ {
+  "id": "agen-000",
+  "profile": "standard",
+  "text": "Ê xe máy giá 17tr, tính đến hết năm nay, mua ngày 5/12, kỳ đầu ngày 2026-12-28, chia 3 tháng trả góp, tổng phí 2 triệu, xem có ổn không",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 17000000,
+   "payment_type": "installment",
+   "term_months": 3,
+   "total_fees_vnd": 2000000,
+   "first_due_date": "2026-12-28",
+   "purchase_date": "2026-12-05",
+   "horizon_date": "2026-12-31"
+  }
+ },
+ {
+  "id": "agen-001",
+  "profile": "standard",
+  "text": "Lưu nháp giúp mình vụ mua xe đạp điện 61 triệu, xem tới hết tháng 1 năm sau, trả một lần, quẹt thẻ ngày 2026-12-03",
+  "expect": {
+   "type": "draft",
+   "amount_vnd": 61000000,
+   "payment_type": "cash",
+   "purchase_date": "2026-12-03",
+   "horizon_date": "2027-01-31"
+  }
+ },
+ {
+  "id": "agen-002",
+  "profile": "standard",
+  "text": "Mình tính mua máy giặt bốn mươi ba triệu rưỡi, ngày mai mua, trả tiền mặt, xem có ổn không",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "ngày tính đến"
+   ]
+  }
+ },
+ {
+  "id": "agen-003",
+  "profile": "standard",
+  "text": "Mua ghế công thái học 73 triệu 5 trăm nghìn, tính tới cuối năm sau, trả tiền mặt, ngày 2026-12-03 mua thì sao?",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 73500000,
+   "payment_type": "cash",
+   "purchase_date": "2026-12-03",
+   "horizon_date": "2027-12-31"
+  }
+ },
+ {
+  "id": "agen-004",
+  "profile": "standard",
+  "text": "Nếu nồi chiên không dầu giá 2 tỷ 4, hoãn tới đầu tháng 2 năm sau mới mua, xem có ổn không",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "ngày tính đến"
+   ]
+  }
+ },
+ {
+  "id": "agen-005",
+  "profile": "standard",
+  "text": "Minh tinh mua may tinh bang 56 cu, tinh toi ngay 2027-03-15, tra mot lan, mua hom nay, xem co on khong",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 56000000,
+   "payment_type": "cash",
+   "purchase_date": "2026-11-28",
+   "horizon_date": "2027-03-15"
+  }
+ },
+ {
+  "id": "agen-006",
+  "profile": "standard",
+  "text": "Nếu mua tủ lạnh 54 củ, mua đầu tháng sau, tính tới cuối tháng sau, thanh toán luôn một cục, xem có ổn không",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 54000000,
+   "payment_type": "cash",
+   "purchase_date": "2026-12-01",
+   "horizon_date": "2026-12-31"
+  }
+ },
+ {
+  "id": "agen-007",
+  "profile": "standard",
+  "text": "Tạo bản nháp: mua tủ lạnh 250k, tính tới cuối tháng 6 năm sau, thanh toán luôn một cục, quẹt thẻ ngày 5/12",
+  "expect": {
+   "type": "draft",
+   "amount_vnd": 250000,
+   "payment_type": "cash",
+   "purchase_date": "2026-12-05",
+   "horizon_date": "2027-06-30"
+  }
+ },
+ {
+  "id": "agen-008",
+  "profile": "standard",
+  "text": "Neu nem gia 37,5 trieu, xem toi cuoi nam sau, tra thang, ngay 2026-12-03 mua nha",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 37500000,
+   "payment_type": "cash",
+   "purchase_date": "2026-12-03",
+   "horizon_date": "2027-12-31"
+  }
+ },
+ {
+  "id": "agen-009",
+  "profile": "standard",
+  "text": "Nếu mua tivi sáu mươi sáu triệu, tính đến cuối năm sau, dời sang ngày 2026-12-20 mua thì sao?",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 66000000,
+   "payment_type": "defer",
+   "purchase_date": "2026-12-20",
+   "horizon_date": "2027-12-31"
+  }
+ },
+ {
+  "id": "agen-010",
+  "profile": "standard",
+  "text": "Mình tính laptop giá 54 triệu, à không phải, 34tr, miễn phí trả góp, tính đến hết năm nay, trả kỳ đầu vào cuối tháng sau, trả góp 9 tháng, mua hôm nay thì sao?",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 34000000,
+   "payment_type": "installment",
+   "term_months": 9,
+   "total_fees_vnd": 0,
+   "first_due_date": "2026-12-31",
+   "purchase_date": "2026-11-28",
+   "horizon_date": "2026-12-31"
+  }
+ },
+ {
+  "id": "agen-011",
+  "profile": "standard",
+  "text": "Máy tính bảng giá sáu mươi mốt triệu, nhầm, 2 tỷ 9, tính đến hết tháng 1 năm sau, để ngày 10/1 năm sau hẵng mua được không?",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 2900000000,
+   "payment_type": "defer",
+   "purchase_date": "2027-01-10",
+   "horizon_date": "2027-01-31"
+  }
+ },
+ {
+  "id": "agen-012",
+  "profile": "standard",
+  "text": "Ê mua bàn làm việc 88 củ, dời sang đầu tháng 2 năm sau mua, tính tới cuối tháng 6 năm sau được không?",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 88000000,
+   "payment_type": "defer",
+   "purchase_date": "2027-02-01",
+   "horizon_date": "2027-06-30"
+  }
+ },
+ {
+  "id": "agen-013",
+  "profile": "standard",
+  "text": "Ê mua đồng hồ 2 tỷ 4, trả góp 6 tháng, phí 1 triệu, quẹt thẻ hôm nay, kỳ đầu đóng ngày 15/12 được không?",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "ngày tính đến"
+   ]
+  }
+ },
+ {
+  "id": "agen-014",
+  "profile": "standard",
+  "text": "Tạo bản nháp: vé máy bay giá ba mươi lăm triệu, tính tới cuối năm sau, hôm nay mua, trả tiền mặt",
+  "expect": {
+   "type": "draft",
+   "amount_vnd": 35000000,
+   "payment_type": "cash",
+   "purchase_date": "2026-11-28",
+   "horizon_date": "2027-12-31"
+  }
+ },
+ {
+  "id": "agen-015",
+  "profile": "standard",
+  "text": "Minh tinh bo ban ghe gia 9 cu, nham, 600k, hoan toi ngay 10/1 nam sau moi mua, tinh den cuoi thang 6 nam sau nha",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 600000,
+   "payment_type": "defer",
+   "purchase_date": "2027-01-10",
+   "horizon_date": "2027-06-30"
+  }
+ },
+ {
+  "id": "agen-016",
+  "profile": "standard",
+  "text": "Nếu tủ lạnh giá 86 triệu 5 trăm nghìn, trả tiền mặt, ngày mai mua nha",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "ngày tính đến"
+   ]
+  }
+ },
+ {
+  "id": "agen-017",
+  "profile": "standard",
+  "text": "Ê mua điện thoại 12 triệu, tính tới cuối tháng 6 năm sau, thanh toán luôn một cục, quẹt thẻ hôm nay",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 12000000,
+   "payment_type": "cash",
+   "purchase_date": "2026-11-28",
+   "horizon_date": "2027-06-30"
+  }
+ },
+ {
+  "id": "agen-018",
+  "profile": "standard",
+  "text": "Mua ghế công thái học 74.500.000 đồng, à không, 6,5 triệu, trả góp 24 tháng, tổng phí 500k, mua hôm nay, trả kỳ đầu vào cuối tháng sau thì sao?",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "ngày tính đến"
+   ]
+  }
+ },
+ {
+  "id": "agen-019",
+  "profile": "standard",
+  "text": "Làm giúp cái nháp: tủ lạnh giá 32,5 triệu, thanh toán luôn một cục, mua ngày 5/12, xem tới hết tháng 1 năm sau",
+  "expect": {
+   "type": "draft",
+   "amount_vnd": 32500000,
+   "payment_type": "cash",
+   "purchase_date": "2026-12-05",
+   "horizon_date": "2027-01-31"
+  }
+ },
+ {
+  "id": "agen-020",
+  "profile": "standard",
+  "text": "Nếu máy lọc không khí giá 750 nghìn, quẹt thẻ ngày 5/12, xem tới cuối tháng 6 năm sau, thanh toán luôn một cục nha",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 750000,
+   "payment_type": "cash",
+   "purchase_date": "2026-12-05",
+   "horizon_date": "2027-06-30"
+  }
+ },
+ {
+  "id": "agen-021",
+  "profile": "standard",
+  "text": "Cho mình hỏi, mua tivi 1 tỷ 9, mua hôm nay, tính đến ngày 2027-03-15, trả tiền mặt",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 1900000000,
+   "payment_type": "cash",
+   "purchase_date": "2026-11-28",
+   "horizon_date": "2027-03-15"
+  }
+ },
+ {
+  "id": "agen-022",
+  "profile": "standard",
+  "text": "Cho mình hỏi, mua máy tính bảng 71tr5, à không phải, 32.000.000 VND, mua ngày 2026-12-03, tổng phí 1,5 triệu, chia 3 tháng trả góp, kỳ đầu đóng ngày 15/12 được không?",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "ngày tính đến"
+   ]
+  }
+ },
+ {
+  "id": "agen-023",
+  "profile": "standard",
+  "text": "Ê mua máy lọc không khí 16.500.000 VND, thanh toán luôn một cục, quẹt thẻ ngày 2026-12-03",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "ngày tính đến"
+   ]
+  }
+ },
+ {
+  "id": "agen-024",
+  "profile": "standard",
+  "text": "Cho mình hỏi, mua xe đạp điện 600 nghìn, dời sang đầu tháng 2 năm sau mua, tính tới cuối năm sau nha",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 600000,
+   "payment_type": "defer",
+   "purchase_date": "2027-02-01",
+   "horizon_date": "2027-12-31"
+  }
+ },
+ {
+  "id": "agen-025",
+  "profile": "standard",
+  "text": "Mua đồng hồ 150 nghìn, quẹt thẻ ngày 2026-12-03, phí 500k, kỳ đầu đóng ngày 15/12, chia 3 tháng trả góp, xem tới cuối năm sau được không?",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 150000,
+   "payment_type": "installment",
+   "term_months": 3,
+   "total_fees_vnd": 500000,
+   "first_due_date": "2026-12-15",
+   "purchase_date": "2026-12-03",
+   "horizon_date": "2027-12-31"
+  }
+ },
+ {
+  "id": "agen-026",
+  "profile": "standard",
+  "text": "Neu mua dong ho sau muoi sau trieu, chia 9 thang tra gop, tinh toi cuoi thang 6 nam sau, ky dau ngay 2026-12-28, quet the ngay mai, phi 1 trieu duoc khong?",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "số tiền"
+   ]
+  }
+ },
+ {
+  "id": "agen-027",
+  "profile": "standard",
+  "text": "Cho mình hỏi, xe máy giá 300 nghìn, trả tiền mặt, mua ngày 5/12 được không?",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "ngày tính đến"
+   ]
+  }
+ },
+ {
+  "id": "agen-028",
+  "profile": "standard",
+  "text": "Cho mình hỏi, mua xe đạp điện 500 nghìn, quẹt thẻ ngày 2026-12-03, trả một lần, tính tới cuối tháng sau nha",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 500000,
+   "payment_type": "cash",
+   "purchase_date": "2026-12-03",
+   "horizon_date": "2026-12-31"
+  }
+ },
+ {
+  "id": "agen-029",
+  "profile": "standard",
+  "text": "Mua xe đạp điện tám mươi bảy triệu rưỡi, góp 24 kỳ, mua ngày 2026-12-03, tính tới hết tháng 1 năm sau, kỳ đầu đóng ngày 15/12, tổng phí 2 triệu, xem có ổn không",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 87500000,
+   "payment_type": "installment",
+   "term_months": 24,
+   "total_fees_vnd": 2000000,
+   "first_due_date": "2026-12-15",
+   "purchase_date": "2026-12-03",
+   "horizon_date": "2027-01-31"
+  }
+ },
+ {
+  "id": "agen-030",
+  "profile": "standard",
+  "text": "Nếu điều hòa giá 200 nghìn, trả một lần, tính đến hết năm nay, mua đầu tháng sau, xem có ổn không",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 200000,
+   "payment_type": "cash",
+   "purchase_date": "2026-12-01",
+   "horizon_date": "2026-12-31"
+  }
+ },
+ {
+  "id": "agen-031",
+  "profile": "standard",
+  "text": "Ê vé máy bay giá 79.500.000đ, tính đến cuối tháng 6 năm sau, thanh toán luôn một cục, mua ngày 2026-12-03 nha",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 79500000,
+   "payment_type": "cash",
+   "purchase_date": "2026-12-03",
+   "horizon_date": "2027-06-30"
+  }
+ },
+ {
+  "id": "agen-032",
+  "profile": "standard",
+  "text": "Ê điều hòa giá 74.250.000đ, xem tới cuối năm sau, hôm nay mua, trả một lần thì sao?",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 74250000,
+   "payment_type": "cash",
+   "purchase_date": "2026-11-28",
+   "horizon_date": "2027-12-31"
+  }
+ },
+ {
+  "id": "agen-033",
+  "profile": "standard",
+  "text": "Xe máy giá bốn mươi ba triệu rưỡi, trả góp 18 tháng, mua ngày mai, miễn phí trả góp, kỳ đầu ngày 2026-12-28, tính tới ngày 2027-03-15 được không?",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 43500000,
+   "payment_type": "installment",
+   "term_months": 18,
+   "total_fees_vnd": 0,
+   "first_due_date": "2026-12-28",
+   "purchase_date": "2026-11-29",
+   "horizon_date": "2027-03-15"
+  }
+ },
+ {
+  "id": "agen-034",
+  "profile": "standard",
+  "text": "Mua máy lọc không khí 300k, trả thẳng, quẹt thẻ ngày mai, xem tới cuối tháng sau, xem có ổn không",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 300000,
+   "payment_type": "cash",
+   "purchase_date": "2026-11-29",
+   "horizon_date": "2026-12-31"
+  }
+ },
+ {
+  "id": "agen-035",
+  "profile": "standard",
+  "text": "Minh tinh mua may anh 73,5 trieu, gop 6 ky, tra ky dau vao cuoi thang sau, tinh toi het nam nay, tong phi 2 trieu, quet the ngay 5/12, xem co on khong",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 73500000,
+   "payment_type": "installment",
+   "term_months": 6,
+   "total_fees_vnd": 2000000,
+   "first_due_date": "2026-12-31",
+   "purchase_date": "2026-12-05",
+   "horizon_date": "2026-12-31"
+  }
+ },
+ {
+  "id": "agen-036",
+  "profile": "standard",
+  "text": "Mình tính mua tủ lạnh 600k, quẹt thẻ đầu tháng sau, trả tiền mặt, xem tới cuối tháng 6 năm sau nha",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 600000,
+   "payment_type": "cash",
+   "purchase_date": "2026-12-01",
+   "horizon_date": "2027-06-30"
+  }
+ },
+ {
+  "id": "agen-037",
+  "profile": "standard",
+  "text": "Mua ban lam viec ba muoi tu trieu ruoi, tra mot lan, quet the hom nay, tinh den het nam nay, xem co on khong",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "số tiền"
+   ]
+  }
+ },
+ {
+  "id": "agen-038",
+  "profile": "standard",
+  "text": "Mua vé máy bay 14,5 triệu, tính đến hết năm nay, để ngày 2026-12-20 hẵng mua thì sao?",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 14500000,
+   "payment_type": "defer",
+   "purchase_date": "2026-12-20",
+   "horizon_date": "2026-12-31"
+  }
+ },
+ {
+  "id": "agen-039",
+  "profile": "standard",
+  "text": "Cho mình hỏi, nồi chiên không dầu giá 250 nghìn, xem tới ngày 2027-03-15, hoãn tới ngày 10/1 năm sau mới mua thì sao?",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 250000,
+   "payment_type": "defer",
+   "purchase_date": "2027-01-10",
+   "horizon_date": "2027-03-15"
+  }
+ },
+ {
+  "id": "agen-040",
+  "profile": "standard",
+  "text": "Điều hòa giá ba mươi hai triệu rưỡi, thanh toán luôn một cục, hôm nay mua thì sao?",
+  "expect": {
+   "type": "clarify",
+   "must_mention": [
+    "ngày tính đến"
+   ]
+  }
+ },
+ {
+  "id": "agen-041",
+  "profile": "standard",
+  "text": "Mình tính máy tính bảng giá sáu mươi sáu triệu, phí 2 triệu, kỳ đầu ngày 2026-12-28, quẹt thẻ ngày mai, tính tới hết năm nay, góp 18 kỳ nha",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 66000000,
+   "payment_type": "installment",
+   "term_months": 18,
+   "total_fees_vnd": 2000000,
+   "first_due_date": "2026-12-28",
+   "purchase_date": "2026-11-29",
+   "horizon_date": "2026-12-31"
+  }
+ },
+ {
+  "id": "agen-042",
+  "profile": "standard",
+  "text": "Nếu mua máy lọc không khí 43.250.000 đồng, ngày mai mua, tính đến hết năm nay, thanh toán luôn một cục được không?",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 43250000,
+   "payment_type": "cash",
+   "purchase_date": "2026-11-29",
+   "horizon_date": "2026-12-31"
+  }
+ },
+ {
+  "id": "agen-043",
+  "profile": "standard",
+  "text": "Nếu mua điện thoại 2 tỷ 2, xem tới cuối năm sau, thanh toán luôn một cục, ngày mai mua thì sao?",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 2200000000,
+   "payment_type": "cash",
+   "purchase_date": "2026-11-29",
+   "horizon_date": "2027-12-31"
+  }
+ },
+ {
+  "id": "agen-044",
+  "profile": "standard",
+  "text": "Mua nệm 600k, à không phải, 500 nghìn, thanh toán luôn một cục, tính tới ngày 2027-03-15, mua đầu tháng sau nha",
+  "expect": {
+   "type": "purchase",
+   "amount_vnd": 500000,
+   "payment_type": "cash",
+   "purchase_date": "2026-12-01",
+   "horizon_date": "2027-03-15"
+  }
+ }
+]

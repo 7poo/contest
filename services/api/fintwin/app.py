@@ -37,11 +37,32 @@ from uuid import uuid4
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from sqlalchemy import Engine, and_, create_engine, select
 from sqlalchemy.engine import Connection, Row
 
-from .agent.planning import is_planning_start, parse_planning_command
+from .agent.insights import (
+    CompareInputs,
+    compare_inputs_text,
+    compare_missing_text,
+    compare_request_data,
+    compare_result_text,
+    metric_answer_text,
+    parse_insight_intent,
+    period_label,
+    previous_period,
+    resolve_compare_inputs,
+    ui_only_text,
+)
+from .agent.llm_client import client_from_env
+from .agent.llm_nlu import (
+    Interpretation,
+    LlmIntentInterpreter,
+    PlanningHints,
+    merge_with_rules,
+    rule_is_confident,
+)
+from .agent.planning import PlanningCommand, is_planning_start, parse_planning_command
 from .agent.read_tools import (
     ForecastProvenance,
     LedgerPeriodNotCovered,
@@ -59,7 +80,13 @@ from .agent.semantic_planner import (
     plan_semantic_question,
     semantic_planner_configured,
 )
-from .agent.text_router import missing_purchase_fields, parse_text_intent
+from .agent.text_router import (
+    MetricArguments,
+    PurchaseArguments,
+    TextIntent,
+    missing_purchase_fields,
+    parse_text_intent,
+)
 from .agent.workflows import (
     ActiveWorkflowExists,
     StaleWorkflowRevision,
@@ -620,7 +647,72 @@ def _database_url(explicit: str | None) -> str:
     return f"sqlite+pysqlite:///{db_path}"
 
 
-def create_app(database_url: str | None = None) -> FastAPI:
+_INTERPRETER_FROM_ENV: Any = object()
+
+
+def _interpreter_from_env() -> LlmIntentInterpreter | None:
+    client = client_from_env()
+    return LlmIntentInterpreter(client) if client is not None else None
+
+
+def _planning_command_lacks_goal(command: PlanningCommand) -> bool:
+    """No goal and no option chosen, and nothing the rules flagged as invalid."""
+    return (
+        command.goal_id is None
+        and command.draft_option is None
+        and not command.invalid_date
+        and not command.ambiguous_goal
+    )
+
+
+def _llm_starts_planning(intent: TextIntent, interpretation: Interpretation | None) -> bool:
+    """The model may open planning only where the rules found nothing concrete.
+
+    A rule "purchase" without an amount is usually the draft marker "lập kế
+    hoạch" matching a goal-planning sentence, so it may yield as well.
+    """
+    if interpretation is None or interpretation.planning is None:
+        return False
+    if intent.kind == "unknown":
+        return True
+    return intent.kind == "purchase" and (
+        intent.purchase is None or intent.purchase.amount_vnd is None
+    )
+
+
+_PAYMENT_LABELS = {"cash": "trả thẳng", "installment": "trả góp", "defer": "trì hoãn"}
+
+
+def _understood_purchase_text(purchase: PurchaseArguments) -> str:
+    """Echo the inputs the model extracted so a mis-heard amount is visible."""
+    parts = [
+        f"mua {purchase.amount_vnd:,} VND",
+        _PAYMENT_LABELS.get(purchase.payment_type or "", "chưa rõ cách trả"),
+        f"ngày mua {purchase.purchase_date.isoformat()}" if purchase.purchase_date else None,
+        f"tính đến {purchase.horizon_date.isoformat()}" if purchase.horizon_date else None,
+    ]
+    if purchase.payment_type == "installment":
+        parts.extend(
+            (
+                f"{purchase.term_months} tháng" if purchase.term_months else None,
+                f"tổng phí {purchase.total_fees_vnd:,} VND"
+                if purchase.total_fees_vnd is not None
+                else None,
+                f"kỳ đầu {purchase.first_due_date.isoformat()}" if purchase.first_due_date else None,
+            )
+        )
+    return "Mình hiểu yêu cầu là: " + ", ".join(part for part in parts if part) + ". "
+
+
+def create_app(
+    database_url: str | None = None,
+    *,
+    intent_interpreter: LlmIntentInterpreter | None = _INTERPRETER_FROM_ENV,
+) -> FastAPI:
+    """Build the API. ``intent_interpreter`` defaults to the FINTWIN_LLM_* settings;
+    pass ``None`` to disable the LLM fallback or a fake for tests."""
+    if intent_interpreter is _INTERPRETER_FROM_ENV:
+        intent_interpreter = _interpreter_from_env()
     engine: Engine = create_engine(_database_url(database_url), future=True)
     metadata.create_all(engine, checkfirst=True)
 
@@ -648,6 +740,25 @@ def create_app(database_url: str | None = None) -> FastAPI:
         limit=int(os.environ.get("FINTWIN_AGENT_TURN_RATE_LIMIT", "30")),
         window_seconds=float(os.environ.get("FINTWIN_AGENT_TURN_RATE_WINDOW_S", "60")),
     )
+    # Process-wide cap on paid model calls: per-session limits alone do not
+    # bound cost because anyone can open more demo sessions.
+    llm_call_limiter = _RateLimiter(
+        limit=int(os.environ.get("FINTWIN_LLM_GLOBAL_RATE_LIMIT", "60")),
+        window_seconds=float(os.environ.get("FINTWIN_LLM_GLOBAL_RATE_WINDOW_S", "60")),
+    )
+
+    def _llm_interpret(
+        text: str, *, as_of: date, goal_names: tuple[str, ...], planning_in_progress: bool
+    ) -> Interpretation | None:
+        """Ask the model, or ``None`` when it is off or the global budget is spent."""
+        if intent_interpreter is None or not llm_call_limiter.allow("global"):
+            return None
+        return intent_interpreter.interpret(
+            text,
+            as_of=as_of,
+            goal_names=goal_names,
+            planning_in_progress=planning_in_progress,
+        )
 
     @contextmanager
     def db():
@@ -1389,6 +1500,34 @@ def create_app(database_url: str | None = None) -> FastAPI:
             "minimum_balance_vnd": result["minimum_balance_vnd"],
             "series": result["series"],
         }
+
+    _INVALID_PURCHASE_REASONS = {
+        "horizon precedes purchase": "ngày tính đến đang trước ngày mua",
+        "horizon precedes snapshot": "ngày tính đến đang trước ngày hồ sơ",
+        "invalid amount or purchase date": "số tiền hoặc ngày mua chưa hợp lệ (ngày mua cần từ ngày hồ sơ trở đi)",
+        "first_due_date must be on or after purchase": "kỳ trả góp đầu tiên đang trước ngày mua",
+        "term_months must be 1..60": "số tháng trả góp cần từ 1 đến 60",
+        "installment fees must be known and nonnegative": "phí trả góp chưa hợp lệ",
+    }
+
+    def _simulate_for_turn(
+        purchase_data: dict[str, Any], session: Row
+    ) -> tuple[dict[str, Any] | None, str | None]:
+        """Run the purchase simulation for a chat turn.
+
+        Inputs that fail the route's own validation become a spoken reason the
+        gateway asks about, instead of surfacing as an HTTP 422 to the chat.
+        """
+        try:
+            request = PurchaseRequest(**purchase_data)
+        except ValidationError:
+            return None, "số tiền hoặc các ngày nằm ngoài phạm vi cho phép"
+        try:
+            return simulate(request, session), None
+        except HTTPException as exc:
+            if exc.status_code != 422:
+                raise
+            return None, _INVALID_PURCHASE_REASONS.get(str(exc.detail), "dữ kiện mua hàng chưa nhất quán")
 
     @app.post("/tools/simulate-purchase")
     def simulate(request: PurchaseRequest, session: Annotated[Row, Depends(current_session)]):
@@ -3048,9 +3187,15 @@ def create_app(database_url: str | None = None) -> FastAPI:
         session: Row,
         profile: dict[str, Any],
         turn_id: int,
+        start_hints: PlanningHints | None = None,
     ) -> dict[str, Any] | None:
+        """Planning workflow turn.
+
+        ``start_hints`` comes from the LLM fallback when the rule parser did not
+        recognize a planning request; goal names are resolved to IDs here.
+        """
         start = body.workflow_id is None
-        if start and not is_planning_start(body.input_text):
+        if start and start_hints is None and not is_planning_start(body.input_text):
             return None
 
         if start:
@@ -3065,8 +3210,12 @@ def create_app(database_url: str | None = None) -> FastAPI:
                     typed_profile = _planning_profile(
                         connection, session_id=session.id, snapshot_id=profile["snapshot_id"]
                     )
-                    command = parse_planning_command(
-                        body.input_text, available_goals=typed_profile.goals
+                    command = (
+                        start_hints.to_command(typed_profile.goals)
+                        if start_hints is not None
+                        else parse_planning_command(
+                            body.input_text, available_goals=typed_profile.goals
+                        )
                     )
                     available_goals = _goal_descriptors(typed_profile)
                     state: dict[str, Any] = {
@@ -3181,6 +3330,23 @@ def create_app(database_url: str | None = None) -> FastAPI:
             assert isinstance(typed_profile, ProfileReadResult)
 
         command = parse_planning_command(body.input_text, available_goals=typed_profile.goals)
+        if _planning_command_lacks_goal(command):
+            # The rules found no goal (maybe only a date, maybe nothing). Ask
+            # the model for a goal named in other words; a date the rules did
+            # read stays authoritative.
+            interpretation = _llm_interpret(
+                body.input_text,
+                as_of=date.fromisoformat(profile["as_of"]),
+                goal_names=tuple(goal.name for goal in typed_profile.goals),
+                planning_in_progress=True,
+            )
+            if interpretation is not None and interpretation.planning is not None:
+                hinted = interpretation.planning.to_command(typed_profile.goals)
+                command = PlanningCommand(
+                    goal_id=hinted.goal_id,
+                    horizon_date=command.horizon_date or hinted.horizon_date,
+                    draft_option=hinted.draft_option,
+                )
         if command.ambiguous_goal:
             return _planning_response(
                 record=current,
@@ -3299,11 +3465,262 @@ def create_app(database_url: str | None = None) -> FastAPI:
             assistant_text=_planning_missing_text(current),
         )
 
+    def _read_registry_metric(
+        session: Row, profile: dict[str, Any], arguments: dict[str, Any]
+    ) -> Any:
+        with db() as connection:
+            read_context = bind_authenticated_read_context(
+                connection,
+                authenticated_session_id=session.id,
+                expected_snapshot_id=profile["snapshot_id"],
+            )
+            return ReadToolRegistry(read_context).execute(ReadToolRegistry.METRIC, arguments)
+
+    def _metric_turn_text(intent: TextIntent, session: Row, profile: dict[str, Any]) -> str:
+        """Answer a ledger metric question from the read-only metric tool."""
+        arguments = intent.metric
+        if intent.kind == "historical_expense" and intent.period and not intent.invalid_fields:
+            start_text, end_text = intent.period.split(":")
+            arguments = MetricArguments(
+                metric="actual_expense",
+                period_start=date.fromisoformat(start_text),
+                period_end=date.fromisoformat(end_text),
+            )
+        if arguments is None or arguments.period_start is None or arguments.period_end is None:
+            return "Hãy nêu rõ một tháng và năm, ví dụ tháng 10/2026, để tra tổng chi tiêu thực tế."
+
+        def query(start: date, end: date, **extra: Any) -> Any:
+            call: dict[str, Any] = {
+                "metric": arguments.metric,
+                "source": "ledger",
+                "period": f"{start.isoformat()}:{end.isoformat()}",
+                "metric_version": "v2" if arguments.metric == "savings_rate" else "v1",
+                **extra,
+            }
+            if arguments.category is not None:
+                call["filters"] = {"category": arguments.category}
+            return _read_registry_metric(session, profile, call)
+
+        try:
+            if arguments.breakdown:
+                result = query(arguments.period_start, arguments.period_end, group_by="category")
+            else:
+                result = query(arguments.period_start, arguments.period_end)
+        except StaleReadSnapshot as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except LedgerDatasetNotFound:
+            return (
+                "Phiên này không có lịch sử giao dịch tổng hợp. Tôi chưa có số liệu "
+                "thực tế để trả lời."
+            )
+        except LedgerPeriodNotCovered as exc:
+            return (
+                "Kỳ bạn hỏi nằm ngoài phạm vi dữ liệu giao dịch tổng hợp hiện có "
+                f"({exc.covered_start.isoformat()} đến {exc.covered_end.isoformat()}). "
+                "Tôi chưa có số liệu cho kỳ này."
+            )
+        except SemanticLayerError:
+            return "Không thể đọc dữ liệu giao dịch tổng hợp cho kỳ này."
+        previous = None
+        extra_text = ""
+        if arguments.compare_previous:
+            prev_start, prev_end = previous_period(arguments.period_start, arguments.period_end)
+            try:
+                prev_result = query(prev_start, prev_end)
+            except StaleReadSnapshot as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            except (LedgerPeriodNotCovered, SemanticLayerError):
+                extra_text = (
+                    f" Kỳ trước ({period_label(prev_start, prev_end)}) nằm ngoài dữ liệu hiện có "
+                    "nên mình chưa so sánh được."
+                )
+            else:
+                previous = (prev_start, prev_end, prev_result.value)
+        groups = (
+            [(group.key, group.value) for group in result.groups]
+            if arguments.breakdown and result.groups is not None
+            else None
+        )
+        return metric_answer_text(arguments, result.value, previous=previous, groups=groups) + extra_text
+
+    def _balance_forecast_text(intent: TextIntent, session: Row, as_of: date) -> str:
+        """Projected balance on a date, with the synthetic uncertainty band."""
+        horizon = intent.horizon_date
+        if horizon is None or intent.invalid_fields or horizon < as_of:
+            return "Bạn muốn xem số dư dự kiến đến ngày nào? Hãy nêu một ngày từ ngày hồ sơ trở đi."
+        result = forecast_cashflow_route(ForecastCashflowRequest(horizon_date=horizon), session)
+        points = [point for point in result["series"] if point["date"] <= horizon.isoformat()]
+        if not points:
+            return "Mình chưa có điểm dự báo nào cho ngày này."
+        point = points[-1]
+        return (
+            f"Theo các khoản thu chi trong hồ sơ, số dư dự kiến đến {horizon.isoformat()} khoảng "
+            f"{point['median_vnd']:,} VND (dải giả lập từ {point['p10_vnd']:,} đến "
+            f"{point['p90_vnd']:,} VND). Đây là ước tính, không phải số dư thật."
+        )
+
+    def _spending_forecast_text(intent: TextIntent, session: Row, profile: dict[str, Any]) -> str:
+        """Monthly income/expense forecast from the ledger baseline."""
+        try:
+            with db() as connection:
+                read_context = bind_authenticated_read_context(
+                    connection,
+                    authenticated_session_id=session.id,
+                    expected_snapshot_id=profile["snapshot_id"],
+                )
+                forecast = ReadToolRegistry(read_context).execute(ReadToolRegistry.MONTHLY_FORECAST, {})
+        except StaleReadSnapshot as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except (LedgerDatasetNotFoundError, LedgerDatasetNotFound):
+            return "Phiên này không có lịch sử giao dịch tổng hợp nên mình chưa dự báo được."
+        except (InsufficientLedgerHistoryError, LedgerForecastError):
+            return "Lịch sử giao dịch chưa đủ ba tháng trọn vẹn nên mình chưa dự báo được."
+        assert isinstance(forecast, MonthlyForecastReadResult)
+        year, month = forecast.forecast_month.split("-")
+        label = f"{month}/{year}"
+        training = ", ".join(
+            f"{value.split('-')[1]}/{value.split('-')[0]}" for value in forecast.provenance.training_months
+        )
+        prefix = ""
+        if intent.period is not None and intent.period != forecast.forecast_month:
+            prefix = f"Mình chỉ có dự báo cho tháng {label}. "
+        return (
+            f"{prefix}Dự báo tháng {label}, lấy trung vị ba tháng {training} của dữ liệu giao dịch "
+            f"tổng hợp mô phỏng: thu nhập khoảng {forecast.predicted_income_vnd:,} VND, chi tiêu khoảng "
+            f"{forecast.predicted_expense_vnd:,} VND, còn dư khoảng {forecast.predicted_net_vnd:,} VND."
+        )
+
+    def _profile_text(profile: dict[str, Any]) -> str:
+        """Read the current profile back; every figure is copied from the snapshot."""
+        text = (
+            f"Hồ sơ ngày {profile['as_of']}: số dư {profile['balance_vnd']:,} VND, quỹ dự trữ "
+            f"{profile['reserve_vnd']:,} VND."
+        )
+        items = profile.get("items") or []
+        if items:
+            listed = "; ".join(
+                f"{'thu' if item['kind'] == 'income' else 'chi'} {item['label']} {item['amount_vnd']:,} VND"
+                f"{' mỗi tháng' if item.get('recurrence') == 'monthly' else ''}"
+                for item in items
+            )
+            text += f" Các khoản thu chi: {listed}."
+        goals = profile.get("goals") or []
+        if goals:
+            listed = "; ".join(
+                f"{goal['name']} (đã có {goal['funded_vnd']:,}/{goal['target_vnd']:,} VND, hạn {goal['deadline']})"
+                for goal in goals
+            )
+            text += f" Mục tiêu: {listed}."
+        else:
+            text += " Chưa có mục tiêu nào."
+        return text
+
+    def _compare_payment_turn(
+        intent: TextIntent, session: Row, profile: dict[str, Any], turn_id: int, as_of: date
+    ) -> tuple[str, list[dict[str, Any]]]:
+        """Simulate each payment option for one purchase and compare the stored scenarios."""
+        inputs, missing = resolve_compare_inputs(intent, as_of=as_of)
+        if inputs is None:
+            return compare_missing_text(missing), []
+        echo = compare_inputs_text(inputs)
+        scenario_ids: list[str] = []
+        for option in inputs.options:
+            scenario, invalid_reason = _simulate_for_turn(compare_request_data(inputs, option), session)
+            if scenario is None:
+                return (
+                    echo + f"Mình chưa mô phỏng được vì dữ kiện chưa hợp lệ: {invalid_reason}. "
+                    "Bạn kiểm tra lại số tiền và các ngày giúp mình. Tôi chưa tạo bản nháp.",
+                    [],
+                )
+            if scenario["snapshot_id"] != profile["snapshot_id"]:
+                raise HTTPException(
+                    status_code=409,
+                    detail="snapshot changed before simulation; retry with current profile",
+                )
+            scenario_ids.append(scenario["scenario_id"])
+        comparison = compare_options(
+            CompareOptionsRequest(scenario_ids=scenario_ids, horizon_date=inputs.horizon_date), session
+        )
+        event = UiEvent(
+            schema_version=1,
+            session_id=session.id,
+            turn_id=turn_id,
+            tool_call_id=str(uuid4()),
+            snapshot_id=profile["snapshot_id"],
+            type="ui.comparison",
+            payload=comparison,
+        )
+        if not accept_event(
+            event, session_id=session.id, active_turn=turn_id, snapshot_id=profile["snapshot_id"]
+        ):
+            raise HTTPException(status_code=409, detail="generated UI event is stale")
+        return echo + compare_result_text(comparison["options"]), [asdict(event)]
+
+    def _proactive_purchase_advice(
+        amount_vnd: int, session: Row, profile: dict[str, Any], turn_id: int, as_of: date
+    ) -> tuple[str, list[dict[str, Any]]]:
+        """Compare safe defaults so a budget question receives advice, not a form."""
+        inputs = CompareInputs(
+            options=("cash", "installment"),
+            amount_vnd=amount_vnd,
+            purchase_date=as_of,
+            horizon_date=_add_months(as_of, 6),
+            term_months=6,
+            total_fees_vnd=0,
+            first_due_date=_add_months(as_of, 1),
+            defer_date=None,
+            assumed=(),
+        )
+        scenario_ids: list[str] = []
+        for option in inputs.options:
+            scenario, invalid_reason = _simulate_for_turn(compare_request_data(inputs, option), session)
+            if scenario is None:
+                return f"Mình chưa thể đưa ra phương án an toàn: {invalid_reason}. Chưa tạo bản nháp nào.", []
+            if scenario["snapshot_id"] != profile["snapshot_id"]:
+                raise HTTPException(status_code=409, detail="snapshot changed before purchase advice")
+            scenario_ids.append(scenario["scenario_id"])
+        comparison = compare_options(
+            CompareOptionsRequest(scenario_ids=scenario_ids, horizon_date=inputs.horizon_date), session
+        )
+        event = UiEvent(
+            schema_version=1,
+            session_id=session.id,
+            turn_id=turn_id,
+            tool_call_id=str(uuid4()),
+            snapshot_id=profile["snapshot_id"],
+            type="ui.comparison",
+            payload=comparison,
+        )
+        if not accept_event(
+            event, session_id=session.id, active_turn=turn_id, snapshot_id=profile["snapshot_id"]
+        ):
+            raise HTTPException(status_code=409, detail="generated UI event is stale")
+        intro = (
+            f"Với ngân sách {amount_vnd:,} VND, mình đã tự so sánh hai phương án theo hồ sơ hiện tại. "
+            f"Giả định minh bạch: mua hôm nay ({as_of.isoformat()}), trả góp 6 tháng, phí 0 VND, "
+            f"kỳ đầu {_add_months(as_of, 1).isoformat()}, và xem dòng tiền đến {_add_months(as_of, 6).isoformat()}. "
+        )
+        outro = (
+            "Bạn có thể đổi giả định bằng câu tự nhiên, ví dụ: “so sánh trả góp 12 tháng, phí 300 nghìn”; "
+            "mình chưa tạo bản nháp hay lưu kế hoạch nào."
+        )
+        return intro + compare_result_text(comparison["options"]) + " " + outro, [asdict(event)]
+
     @app.post("/agent/turns")
     def agent_text_turn(
         body: AgentTurnRequest, session: Annotated[Row, Depends(current_session)]
     ):
         """Route demo intents to typed tools, with explicit opt-in for semantic questions."""
+        """Text gateway through the existing typed BE routes.
+
+        Deterministic parsers run first. Only when they find no actionable
+        intent does the optional LLM fallback (``intent_interpreter``) map the
+        text onto the same closed intent set; its output is validated and the
+        rule-extracted fields win. Every financial number still comes from the
+        summary/simulation/draft/planning routes, and nothing commits without
+        the UI confirm click. Text nobody understands gets clarification
+        without a tool call.
+        """
         if not agent_turn_limiter.allow(session.id):
             raise HTTPException(status_code=429, detail="too many agent turns; slow down")
         with db() as connection:
@@ -3323,6 +3740,64 @@ def create_app(database_url: str | None = None) -> FastAPI:
             if planning_response is not None:
                 return planning_response
         intent = parse_text_intent("" if semantic_request else body.input_text, as_of=as_of)
+        planning_response = _agent_planning_turn(body, session, profile, turn_id)
+        if planning_response is not None:
+            return planning_response
+        intent = parse_insight_intent(body.input_text, as_of=as_of) or parse_text_intent(
+            body.input_text, as_of=as_of
+        )
+        # Echo purchase inputs whenever they did not come from a confident rule
+        # reading (model reading, or a doubtful rule reading kept because the
+        # model was unavailable), so a misread amount or date is visible.
+        confident = rule_is_confident(intent, body.input_text)
+        echo_purchase_inputs = not confident
+        if not confident:
+            interpretation = _llm_interpret(
+                body.input_text,
+                as_of=as_of,
+                goal_names=tuple(goal["name"] for goal in profile["goals"]),
+                planning_in_progress=False,
+            )
+            if _llm_starts_planning(intent, interpretation):
+                assert interpretation is not None and interpretation.planning is not None
+                return _agent_planning_turn(
+                    body, session, profile, turn_id, start_hints=interpretation.planning
+                )
+            if interpretation is not None and interpretation.intent is not None:
+                intent = merge_with_rules(intent, interpretation.intent, body.input_text)
+        # A stated budget with no payment method is an advice request. Give a
+        # profile-backed comparison with explicit assumptions instead of
+        # making the person fill a purchase form. Explicit purchase terms and
+        # draft requests continue through the validation path below.
+        if (
+            intent.kind == "purchase"
+            and intent.purchase is not None
+            and intent.purchase.amount_vnd is not None
+            and intent.purchase.payment_type is None
+            and not intent.create_draft
+        ):
+            assistant_text, advice_events = _proactive_purchase_advice(
+                intent.purchase.amount_vnd, session, profile, turn_id, as_of
+            )
+            with db() as connection:
+                latest_profile = _load_profile(connection, session.id)
+            if latest_profile["snapshot_id"] != profile["snapshot_id"]:
+                raise HTTPException(
+                    status_code=409,
+                    detail="snapshot changed while processing the turn; retry with current profile",
+                )
+            return {
+                "schema_version": 1,
+                "session_id": session.id,
+                "turn_id": turn_id,
+                "snapshot_id": profile["snapshot_id"],
+                "assistant_text": assistant_text,
+                "events": advice_events,
+                "workflow_id": None,
+                "workflow_revision": None,
+                "workflow": None,
+            }
+
         events: list[dict[str, Any]] = []
         assistant_text: str
 
@@ -3387,49 +3862,19 @@ def create_app(database_url: str | None = None) -> FastAPI:
                     f"Theo phép tính trên hồ sơ hiện tại {when}, mức có thể chi an toàn là "
                     f"{result['available_vnd']:,} VND; dự trữ là {result['reserve_vnd']:,} VND."
                 )
-        elif intent.kind == "historical_expense":
-            if intent.period is None or intent.invalid_fields:
-                assistant_text = (
-                    "Hãy nêu rõ một tháng và năm, ví dụ tháng 10/2026, để tra tổng chi tiêu thực tế."
-                )
-            else:
-                try:
-                    with db() as connection:
-                        read_context = bind_authenticated_read_context(
-                            connection,
-                            authenticated_session_id=session.id,
-                            expected_snapshot_id=profile["snapshot_id"],
-                        )
-                        metric = ReadToolRegistry(read_context).execute(
-                            ReadToolRegistry.METRIC,
-                            {
-                                "metric": "actual_expense",
-                                "source": "ledger",
-                                "period": intent.period,
-                            },
-                        )
-                except StaleReadSnapshot as exc:
-                    raise HTTPException(status_code=409, detail=str(exc)) from exc
-                except LedgerDatasetNotFound:
-                    assistant_text = (
-                        "Phiên này không có lịch sử giao dịch tổng hợp. Tôi chưa có số liệu "
-                        "thực tế để trả lời."
-                    )
-                except LedgerPeriodNotCovered as exc:
-                    assistant_text = (
-                        "Tháng bạn hỏi nằm ngoài phạm vi dữ liệu giao dịch tổng hợp hiện có "
-                        f"({exc.covered_start.isoformat()} đến {exc.covered_end.isoformat()}). "
-                        "Tôi chưa có số liệu cho kỳ này."
-                    )
-                except SemanticLayerError:
-                    assistant_text = "Không thể đọc dữ liệu giao dịch tổng hợp cho tháng này."
-                else:
-                    month = date.fromisoformat(metric.period_start)
-                    month_label = f"{month.month:02d}/{month.year}"
-                    assistant_text = (
-                        f"Trong tháng {month_label}, tổng chi tiêu thực tế ghi nhận trong dữ liệu "
-                        f"giao dịch tổng hợp mô phỏng là {metric.value:,} VND."
-                    )
+        elif intent.kind in ("historical_expense", "metric"):
+            assistant_text = _metric_turn_text(intent, session, profile)
+        elif intent.kind == "balance_forecast":
+            assistant_text = _balance_forecast_text(intent, session, as_of)
+        elif intent.kind == "spending_forecast":
+            assistant_text = _spending_forecast_text(intent, session, profile)
+        elif intent.kind == "profile":
+            assistant_text = _profile_text(profile)
+        elif intent.kind == "ui_only":
+            assistant_text = ui_only_text(intent.ui_action)
+        elif intent.kind == "compare_payment":
+            assistant_text, compare_events = _compare_payment_turn(intent, session, profile, turn_id, as_of)
+            events.extend(compare_events)
         elif intent.kind == "purchase":
             missing = missing_purchase_fields(intent)
             if missing:
@@ -3462,84 +3907,94 @@ def create_app(database_url: str | None = None) -> FastAPI:
                         total_fees_vnd=purchase.total_fees_vnd,
                         first_due_date=purchase.first_due_date,
                     )
-                scenario = simulate(PurchaseRequest(**purchase_data), session)
-                if scenario["snapshot_id"] != profile["snapshot_id"]:
-                    raise HTTPException(
-                        status_code=409,
-                        detail="snapshot changed before simulation; retry with current profile",
+                scenario, invalid_reason = _simulate_for_turn(purchase_data, session)
+                if scenario is None:
+                    assistant_text = (
+                        _understood_purchase_text(purchase)
+                        + f"Mình chưa mô phỏng được vì dữ kiện chưa hợp lệ: {invalid_reason}. "
+                        "Bạn kiểm tra lại số tiền và các ngày giúp mình. Tôi chưa tạo scenario hoặc bản nháp."
                     )
-                result = scenario["result"]
-                cashflow_event = UiEvent(
-                    schema_version=1,
-                    session_id=session.id,
-                    turn_id=turn_id,
-                    tool_call_id=str(uuid4()),
-                    snapshot_id=profile["snapshot_id"],
-                    type="ui.cashflow",
-                    payload={
-                        "source": "simulate_purchase",
-                        "snapshot_id": scenario["snapshot_id"],
-                        "reserve_vnd": profile["reserve_vnd"],
-                        "series": result["series"],
-                        "scenario": {
-                            "payment_type": result["payment_type"],
-                            "amount_vnd": result["amount_vnd"],
-                            "total_cost_vnd": result["total_cost_vnd"],
-                            "fees_vnd": result["fees_vnd"],
-                            "minimum_balance_vnd": result["minimum_balance_vnd"],
-                            "reserve_shortfall_vnd": result["reserve_shortfall_vnd"],
-                        },
-                    },
-                )
-                if not accept_event(
-                    cashflow_event,
-                    session_id=session.id,
-                    active_turn=turn_id,
-                    snapshot_id=profile["snapshot_id"],
-                ):
-                    raise HTTPException(status_code=409, detail="generated UI event is stale")
-                if intent.create_draft:
-                    draft_result = create_plan_draft(
-                        PlanDraftRequest(
-                            scenario_id=scenario["scenario_id"],
-                            base_snapshot_id=profile["snapshot_id"],
-                            base_version=profile["version"],
-                        ),
-                        session,
-                    )
-                    event = UiEvent(
+                else:
+                    if scenario["snapshot_id"] != profile["snapshot_id"]:
+                        raise HTTPException(
+                            status_code=409,
+                            detail="snapshot changed before simulation; retry with current profile",
+                        )
+                    result = scenario["result"]
+                    cashflow_event = UiEvent(
                         schema_version=1,
                         session_id=session.id,
                         turn_id=turn_id,
                         tool_call_id=str(uuid4()),
                         snapshot_id=profile["snapshot_id"],
-                        type="ui.draft",
-                        payload=draft_result,
+                        type="ui.cashflow",
+                        payload={
+                            "source": "simulate_purchase",
+                            "snapshot_id": scenario["snapshot_id"],
+                            "reserve_vnd": profile["reserve_vnd"],
+                            "series": result["series"],
+                            "scenario": {
+                                "payment_type": result["payment_type"],
+                                "amount_vnd": result["amount_vnd"],
+                                "total_cost_vnd": result["total_cost_vnd"],
+                                "fees_vnd": result["fees_vnd"],
+                                "minimum_balance_vnd": result["minimum_balance_vnd"],
+                                "reserve_shortfall_vnd": result["reserve_shortfall_vnd"],
+                            },
+                        },
                     )
                     if not accept_event(
-                        event,
+                        cashflow_event,
                         session_id=session.id,
                         active_turn=turn_id,
                         snapshot_id=profile["snapshot_id"],
                     ):
                         raise HTTPException(status_code=409, detail="generated UI event is stale")
-                    events.extend((asdict(cashflow_event), asdict(event)))
-                    assistant_text = (
-                        "Đã chuẩn bị bản nháp để bạn xem lại và xác nhận trên màn hình. "
-                        "Chưa có gì được lưu thành kế hoạch."
-                    )
-                else:
-                    events.append(asdict(cashflow_event))
-                    assistant_text = (
-                        f"Theo mô phỏng từ hồ sơ hiện tại, tổng chi phí là "
-                        f"{result['total_cost_vnd']:,} VND; số dư thấp nhất là "
-                        f"{result['minimum_balance_vnd']:,} VND và phần thiếu so với "
-                        f"quỹ dự trữ là {result['reserve_shortfall_vnd']:,} VND."
-                    )
+                    if intent.create_draft:
+                        draft_result = create_plan_draft(
+                            PlanDraftRequest(
+                                scenario_id=scenario["scenario_id"],
+                                base_snapshot_id=profile["snapshot_id"],
+                                base_version=profile["version"],
+                            ),
+                            session,
+                        )
+                        event = UiEvent(
+                            schema_version=1,
+                            session_id=session.id,
+                            turn_id=turn_id,
+                            tool_call_id=str(uuid4()),
+                            snapshot_id=profile["snapshot_id"],
+                            type="ui.draft",
+                            payload=draft_result,
+                        )
+                        if not accept_event(
+                            event,
+                            session_id=session.id,
+                            active_turn=turn_id,
+                            snapshot_id=profile["snapshot_id"],
+                        ):
+                            raise HTTPException(status_code=409, detail="generated UI event is stale")
+                        events.extend((asdict(cashflow_event), asdict(event)))
+                        assistant_text = (
+                            "Đã chuẩn bị bản nháp để bạn xem lại và xác nhận trên màn hình. "
+                            "Chưa có gì được lưu thành kế hoạch."
+                        )
+                    else:
+                        events.append(asdict(cashflow_event))
+                        assistant_text = (
+                            f"Theo mô phỏng từ hồ sơ hiện tại, tổng chi phí là "
+                            f"{result['total_cost_vnd']:,} VND; số dư thấp nhất là "
+                            f"{result['minimum_balance_vnd']:,} VND và phần thiếu so với "
+                            f"quỹ dự trữ là {result['reserve_shortfall_vnd']:,} VND."
+                        )
+                    if echo_purchase_inputs:
+                        assistant_text = _understood_purchase_text(purchase) + assistant_text
         else:
             assistant_text = (
-                "Tôi chưa nhận diện được yêu cầu. Bạn có thể hỏi số tiền an toàn để chi "
-                "hoặc mô tả mô phỏng mua hàng với số tiền, cách thanh toán và các ngày liên quan."
+                "Tôi chưa nhận diện được yêu cầu. Bạn có thể hỏi số tiền an toàn để chi, chi tiêu "
+                "hoặc thu nhập của một tháng đã qua, dự báo số dư hay chi tiêu, xem lại hồ sơ, mô phỏng "
+                "hoặc so sánh cách trả khi mua một món, hay lập kế hoạch cho mục tiêu."
             )
 
         with db() as connection:

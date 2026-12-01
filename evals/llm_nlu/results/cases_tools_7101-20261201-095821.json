@@ -1,0 +1,5181 @@
+{
+ "summary": {
+  "turns": 180,
+  "verdicts": {
+   "correct": 159,
+   "silent_wrong": 8,
+   "miss": 13
+  },
+  "correct_rate": 0.8833333333333333,
+  "consistent_cases": 58,
+  "cases": 60,
+  "latency_p50": 1.0165,
+  "latency_p95": 1.502,
+  "llm_latency_p50": 1.0735000000000001,
+  "llm_turn_share": 0.8,
+  "per_case": {
+   "t7101-000": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-001": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-002": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-003": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-004": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-005": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-006": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-007": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-008": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-009": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-010": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-011": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-012": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-013": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-014": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-015": [
+    "correct",
+    "silent_wrong",
+    "silent_wrong"
+   ],
+   "t7101-016": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-017": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-018": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-019": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-020": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-021": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-022": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-023": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-024": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-025": [
+    "silent_wrong",
+    "silent_wrong",
+    "silent_wrong"
+   ],
+   "t7101-026": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-027": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-028": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-029": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-030": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-031": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-032": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-033": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-034": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-035": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-036": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-037": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-038": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-039": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-040": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-041": [
+    "miss",
+    "miss",
+    "miss"
+   ],
+   "t7101-042": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-043": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-044": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-045": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-046": [
+    "miss",
+    "miss",
+    "miss"
+   ],
+   "t7101-047": [
+    "miss",
+    "miss",
+    "miss"
+   ],
+   "t7101-048": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-049": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-050": [
+    "correct",
+    "correct",
+    "miss"
+   ],
+   "t7101-051": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-052": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-053": [
+    "silent_wrong",
+    "silent_wrong",
+    "silent_wrong"
+   ],
+   "t7101-054": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-055": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-056": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-057": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-058": [
+    "correct",
+    "correct",
+    "correct"
+   ],
+   "t7101-059": [
+    "miss",
+    "miss",
+    "miss"
+   ]
+  }
+ },
+ "results": [
+  [
+   {
+    "id": "t7101-000",
+    "text": "Theo dự báo thì cuối tháng sau số dư của mình khoảng bao nhiêu",
+    "verdict": "correct",
+    "reason": "balance_forecast",
+    "latency_s": 1.226,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "balance_forecast",
+      "horizon_date": "2026-12-31",
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Theo các khoản thu chi trong hồ sơ, số dư dự kiến đến 2026-12-31 khoảng 35,000,000 VND (dải giả lập từ 29,021,497 đến 40,978,504 VND). Đây là ước tính, không phải số dư thật."
+   },
+   {
+    "id": "t7101-001",
+    "text": "Tháng 13 mình tiêu bao nhiêu",
+    "verdict": "correct",
+    "reason": "asked / declined",
+    "latency_s": 0.773,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": "expense",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Hãy nêu rõ một tháng và năm, ví dụ tháng 10/2026, để tra tổng chi tiêu thực tế."
+   },
+   {
+    "id": "t7101-002",
+    "text": "Tivi 30 củ, góp 9 tháng phí 1 triệu hay đợi tới mùng 5 tháng sau mới mua, cái nào lợi hơn",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 1.323,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "installment",
+       "defer"
+      ],
+      "defer_date": "2026-12-05",
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 30000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 9,
+       "total_fees_vnd": 1000000,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 30,000,000 VND, so sánh trả góp với hoãn mua, ngày mua 2026-11-28, góp 9 tháng, tổng phí 1,000,000 VND, kỳ đầu 2026-12-28, hoãn tới 2026-12-05, tính đến 2027-08-28. Mình tạm giả định ngày mua là hôm nay, kỳ góp đầu sau ngày mua một tháng, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả góp: tổng chi phí 31,000,000 VND, số dư thấp nhất 27,000,000 VND, thiếu so với quỹ dự trữ 0 VND; hoãn mua: tổng chi phí 30,000,000 VND, số dư thấp nhất 5,000,000 VND, thiếu so với quỹ dự trữ 10,000,000 VND. Tốn ít tiền nhất là hoãn mua. Giữ số dư thấp nhất cao nhất là trả góp. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-003",
+    "text": "liet ke chi tieu hoi thang 5 theo danh muc",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.213,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-05",
+      "month_to": null,
+      "metric": "expense",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": true,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 05/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 18,000,000 VND. Nhiều nhất là: nhà ở 5,000,000 VND, giải trí, sinh hoạt 4,500,000 VND, ăn uống 3,500,000 VND."
+   },
+   {
+    "id": "t7101-004",
+    "text": "thang 9 minh tiet kiem duoc may phan tram thu nhap",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.022,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-09",
+      "month_to": null,
+      "metric": "savings_rate",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 09/2026, tỷ lệ tiết kiệm ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 8.3%."
+   },
+   {
+    "id": "t7101-005",
+    "text": "hồi tháng 3 thu trừ chi còn lại bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.887,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-03",
+      "month_to": null,
+      "metric": "net",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 03/2026, dòng tiền ròng (thu trừ chi) ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 1,000,000 VND."
+   },
+   {
+    "id": "t7101-006",
+    "text": "Tỷ lệ tiết kiệm tháng 10/2026 được bao nhiêu phần trăm",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.019,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Trong tháng 10/2026, tỷ lệ tiết kiệm ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 28%."
+   },
+   {
+    "id": "t7101-007",
+    "text": "tivi 9 triệu 9, trả thẳng hay góp 12 tháng phí 500k, cái nào lợi hơn",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 1.159,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "installment"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 9900000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 12,
+       "total_fees_vnd": 500000,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 9,900,000 VND, so sánh trả thẳng với trả góp, ngày mua 2026-11-28, góp 12 tháng, tổng phí 500,000 VND, kỳ đầu 2026-12-28, tính đến 2027-11-28. Mình tạm giả định ngày mua là hôm nay, kỳ góp đầu sau ngày mua một tháng, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả thẳng: tổng chi phí 9,900,000 VND, số dư thấp nhất 17,100,000 VND, thiếu so với quỹ dự trữ 0 VND; trả góp: tổng chi phí 10,400,000 VND, số dư thấp nhất 27,000,000 VND, thiếu so với quỹ dự trữ 0 VND. Tốn ít tiền nhất là trả thẳng. Giữ số dư thấp nhất cao nhất là trả góp. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-008",
+    "text": "Tháng vừa rồi mình dư ra được bao nhiêu sau khi trừ hết chi tiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.891,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-10",
+      "month_to": null,
+      "metric": "net",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 10/2026, dòng tiền ròng (thu trừ chi) ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 1,000,000 VND."
+   },
+   {
+    "id": "t7101-009",
+    "text": "Đổi quỹ dự phòng của mình thành 40 triệu",
+    "verdict": "correct",
+    "reason": "ui_only",
+    "latency_s": 0.01,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Để sửa hồ sơ (số dư, thu chi định kỳ, mục tiêu), bạn mở mục Hồ sơ trên màn hình, sửa rồi bấm xác nhận. Mình không đổi hồ sơ qua lời nói."
+   },
+   {
+    "id": "t7101-010",
+    "text": "Hồi tháng 3 thu trừ chi còn lại bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.158,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-03",
+      "month_to": null,
+      "metric": "net",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 03/2026, dòng tiền ròng (thu trừ chi) ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là -9,000,000 VND."
+   },
+   {
+    "id": "t7101-011",
+    "text": "hồi tháng 10 mình chi cho internet với điện nước bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.014,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-10",
+      "month_to": null,
+      "metric": "expense",
+      "category": "utilities",
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 10/2026, tổng chi tiêu thực tế cho điện nước, tiện ích ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 1,500,000 VND."
+   },
+   {
+    "id": "t7101-012",
+    "text": "tháng 5 tiền tiền thuê nhà hết bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.27,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-05",
+      "month_to": null,
+      "metric": "expense",
+      "category": "housing",
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 05/2026, tổng chi tiêu thực tế cho nhà ở ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 6,000,000 VND."
+   },
+   {
+    "id": "t7101-013",
+    "text": "Tổng thu tháng vừa rồi được bao nhiêu tiền",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.849,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-10",
+      "month_to": null,
+      "metric": "income",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 10/2026, tổng thu nhập ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 12,000,000 VND."
+   },
+   {
+    "id": "t7101-014",
+    "text": "Dự báo 60 ngày nữa tài khoản mình còn bao nhiêu",
+    "verdict": "correct",
+    "reason": "balance_forecast",
+    "latency_s": 1.854,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "balance_forecast",
+      "horizon_date": "2027-01-27",
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Theo các khoản thu chi trong hồ sơ, số dư dự kiến đến 2027-01-27 khoảng 20,000,000 VND (dải giả lập từ 12,032,567 đến 27,967,434 VND). Đây là ước tính, không phải số dư thật."
+   },
+   {
+    "id": "t7101-015",
+    "text": "trong 6 tháng qua để dư ra được tổng cộng là bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.22,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-05",
+      "month_to": "2026-10",
+      "metric": "net",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong giai đoạn từ 05/2026 đến 10/2026, dòng tiền ròng (thu trừ chi) ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là -3,000,000 VND."
+   },
+   {
+    "id": "t7101-016",
+    "text": "hồi tháng 7 mình chi cho tiền phòng bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.852,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-07",
+      "month_to": null,
+      "metric": "expense",
+      "category": "housing",
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 07/2026, tổng chi tiêu thực tế cho nhà ở ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 4,000,000 VND."
+   },
+   {
+    "id": "t7101-017",
+    "text": "So du du kien 60 ngay nua la bao nhieu",
+    "verdict": "correct",
+    "reason": "balance_forecast",
+    "latency_s": 0.879,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "balance_forecast",
+      "horizon_date": "2027-01-27",
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Theo các khoản thu chi trong hồ sơ, số dư dự kiến đến 2027-01-27 khoảng 89,600,000 VND (dải giả lập từ 73,942,261 đến 105,257,740 VND). Đây là ước tính, không phải số dư thật."
+   },
+   {
+    "id": "t7101-018",
+    "text": "số dư dự kiến cuối tháng sau là bao nhiêu",
+    "verdict": "correct",
+    "reason": "balance_forecast",
+    "latency_s": 1.468,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "balance_forecast",
+      "horizon_date": "2026-12-31",
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Theo các khoản thu chi trong hồ sơ, số dư dự kiến đến 2026-12-31 khoảng 35,000,000 VND (dải giả lập từ 29,502,526 đến 40,497,475 VND). Đây là ước tính, không phải số dư thật."
+   },
+   {
+    "id": "t7101-019",
+    "text": "trong 2 tháng qua chi tiêu tổng cộng là bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.02,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Trong giai đoạn từ 09/2026 đến 10/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 36,000,000 VND."
+   },
+   {
+    "id": "t7101-020",
+    "text": "hom qua minh tra tien lau, gio chia lai cho ca nhom giup minh",
+    "verdict": "correct",
+    "reason": "ui_only",
+    "latency_s": 1.394,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "ui_only",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": "bill_split",
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Chia hóa đơn cần chọn đúng giao dịch và từng phần của mỗi người, nên bạn làm ở mục Chia hóa đơn trên màn hình rồi bấm xác nhận. Mình không tạo hay lưu gì qua lời nói."
+   },
+   {
+    "id": "t7101-021",
+    "text": "Xe máy 12.000.000đ nên trả góp 12 tháng hay trả thẳng",
+    "verdict": "correct",
+    "reason": "asked / declined",
+    "latency_s": 1.562,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "installment",
+       "cash"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 12000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 12,
+       "total_fees_vnd": null,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Để so sánh các cách trả, bạn cho mình biết thêm tổng phí trả góp (nói 0 nếu không mất phí). Mình chưa mô phỏng gì."
+   },
+   {
+    "id": "t7101-022",
+    "text": "Tháng trước mình tiết kiệm được mấy phần trăm thu nhập",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.018,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-10",
+      "month_to": null,
+      "metric": "savings_rate",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 10/2026, tỷ lệ tiết kiệm ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 28%."
+   },
+   {
+    "id": "t7101-023",
+    "text": "So sánh giúp mình trả thẳng với góp 12 tháng phí 1tr2 cho tivi giá 12.000.000đ",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 1.027,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "installment"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 12000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 12,
+       "total_fees_vnd": 1200000,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 12,000,000 VND, so sánh trả thẳng với trả góp, ngày mua 2026-11-28, góp 12 tháng, tổng phí 1,200,000 VND, kỳ đầu 2026-12-28, tính đến 2027-11-28. Mình tạm giả định ngày mua là hôm nay, kỳ góp đầu sau ngày mua một tháng, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả thẳng: tổng chi phí 12,000,000 VND, số dư thấp nhất 20,000,000 VND, thiếu so với quỹ dự trữ 0 VND; trả góp: tổng chi phí 13,200,000 VND, số dư thấp nhất 32,000,000 VND, thiếu so với quỹ dự trữ 0 VND. Tốn ít tiền nhất là trả thẳng. Giữ số dư thấp nhất cao nhất là trả góp. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-024",
+    "text": "So sánh giúp mình trả thẳng với trả góp 12 kỳ phí 500k cho laptop giá 18tr5",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 1.316,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "installment"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 18500000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 12,
+       "total_fees_vnd": 500000,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 18,500,000 VND, so sánh trả thẳng với trả góp, ngày mua 2026-11-28, góp 12 tháng, tổng phí 500,000 VND, kỳ đầu 2026-12-28, tính đến 2027-11-28. Mình tạm giả định ngày mua là hôm nay, kỳ góp đầu sau ngày mua một tháng, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả thẳng: tổng chi phí 18,500,000 VND, số dư thấp nhất -500,000 VND, thiếu so với quỹ dự trữ 5,500,000 VND; trả góp: tổng chi phí 19,000,000 VND, số dư thấp nhất 11,000,000 VND, thiếu so với quỹ dự trữ 0 VND. Tốn ít tiền nhất là trả thẳng. Giữ số dư thấp nhất cao nhất là trả góp. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-025",
+    "text": "So sánh tổng chi tháng trước với tháng trước đó giúp mình",
+    "verdict": "silent_wrong",
+    "reason": "period 2026-09-01:2026-10-31 != 2026-10-01:2026-10-31",
+    "latency_s": 0.79,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-09",
+      "month_to": "2026-10",
+      "metric": "expense",
+      "category": null,
+      "compare_previous": true,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong giai đoạn từ 09/2026 đến 10/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 22,000,000 VND. Kỳ trước (giai đoạn từ 07/2026 đến 08/2026) là 22,000,000 VND, không đổi."
+   },
+   {
+    "id": "t7101-026",
+    "text": "Dòng tiền ròng tháng 3/2026 là bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.021,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Trong tháng 03/2026, dòng tiền ròng (thu trừ chi) ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là -9,000,000 VND."
+   },
+   {
+    "id": "t7101-027",
+    "text": "tháng 6/2026 mình chi cho đi lại bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.021,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Trong tháng 06/2026, tổng chi tiêu thực tế cho đi lại ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 1,000,000 VND."
+   },
+   {
+    "id": "t7101-028",
+    "text": "dự báo cuối năm sau tài khoản mình còn bao nhiêu",
+    "verdict": "correct",
+    "reason": "balance_forecast",
+    "latency_s": 0.746,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "balance_forecast",
+      "horizon_date": "2027-12-31",
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Theo các khoản thu chi trong hồ sơ, số dư dự kiến đến 2027-12-31 khoảng 142,400,000 VND (dải giả lập từ 98,228,707 đến 186,571,294 VND). Đây là ước tính, không phải số dư thật."
+   },
+   {
+    "id": "t7101-029",
+    "text": "thang vua roi tien internet voi dien nuoc het bao nhieu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.691,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-10",
+      "month_to": null,
+      "metric": "expense",
+      "category": "utilities",
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 10/2026, tổng chi tiêu thực tế cho điện nước, tiện ích ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 1,100,000 VND."
+   },
+   {
+    "id": "t7101-030",
+    "text": "Thang 4 minh tieu nhieu hon hay it hon so voi thang lien truoc",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.873,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-04",
+      "month_to": null,
+      "metric": "expense",
+      "category": null,
+      "compare_previous": true,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 04/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 18,000,000 VND. Kỳ trước (tháng 03/2026) là 18,000,000 VND, không đổi."
+   },
+   {
+    "id": "t7101-031",
+    "text": "tổng thu tháng 3 được bao nhiêu tiền",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.064,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-03",
+      "month_to": null,
+      "metric": "income",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 03/2026, tổng thu nhập ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 20,000,000 VND."
+   },
+   {
+    "id": "t7101-032",
+    "text": "Đối soát lại giao dịch tháng này giúp mình",
+    "verdict": "correct",
+    "reason": "ui_only",
+    "latency_s": 0.012,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Đối soát hoặc sửa giao dịch được làm ở mục Đối soát trên màn hình và chỉ lưu khi bạn bấm xác nhận. Mình không tạo hay lưu gì qua lời nói."
+   },
+   {
+    "id": "t7101-033",
+    "text": "thang 8 tien di dau het vay, khoan nao nhieu nhat",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.038,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-08",
+      "month_to": null,
+      "metric": "expense",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": true,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 08/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 18,000,000 VND. Nhiều nhất là: nhà ở 5,000,000 VND, giải trí, sinh hoạt 4,500,000 VND, ăn uống 3,500,000 VND."
+   },
+   {
+    "id": "t7101-034",
+    "text": "tháng vừa rồi mình kiếm được bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.838,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-10",
+      "month_to": null,
+      "metric": "income",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 10/2026, tổng thu nhập ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 25,000,000 VND."
+   },
+   {
+    "id": "t7101-035",
+    "text": "2 tháng gần đây mình để dư ra được tổng cộng bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.161,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-09",
+      "month_to": "2026-10",
+      "metric": "net",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong giai đoạn từ 09/2026 đến 10/2026, dòng tiền ròng (thu trừ chi) ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 2,000,000 VND."
+   },
+   {
+    "id": "t7101-036",
+    "text": "chia giúp mình hóa đơn karaoke tối qua cho 5 người",
+    "verdict": "correct",
+    "reason": "ui_only",
+    "latency_s": 1.021,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "ui_only",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": "bill_split",
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Chia hóa đơn cần chọn đúng giao dịch và từng phần của mỗi người, nên bạn làm ở mục Chia hóa đơn trên màn hình rồi bấm xác nhận. Mình không tạo hay lưu gì qua lời nói."
+   },
+   {
+    "id": "t7101-037",
+    "text": "so sanh giup minh tra gop 12 ky khong mat phi voi hoan sang 15/1/2027 cho tivi gia 30 cu",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 0.96,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "installment",
+       "defer"
+      ],
+      "defer_date": "2027-01-15",
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 30000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 12,
+       "total_fees_vnd": 0,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 30,000,000 VND, so sánh trả góp với hoãn mua, ngày mua 2026-11-28, góp 12 tháng, tổng phí 0 VND, kỳ đầu 2026-12-28, hoãn tới 2027-01-15, tính đến 2027-11-28. Mình tạm giả định ngày mua là hôm nay, kỳ góp đầu sau ngày mua một tháng, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả góp: tổng chi phí 30,000,000 VND, số dư thấp nhất 27,000,000 VND, thiếu so với quỹ dự trữ 0 VND; hoãn mua: tổng chi phí 30,000,000 VND, số dư thấp nhất 13,000,000 VND, thiếu so với quỹ dự trữ 2,000,000 VND. Giữ số dư thấp nhất cao nhất là trả góp. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-038",
+    "text": "So sánh giúp mình đi",
+    "verdict": "correct",
+    "reason": "asked / declined",
+    "latency_s": 1.241,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "unknown",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Tôi chưa nhận diện được yêu cầu. Bạn có thể hỏi số tiền an toàn để chi, chi tiêu hoặc thu nhập của một tháng đã qua, dự báo số dư hay chi tiêu, xem lại hồ sơ, mô phỏng hoặc so sánh cách trả khi mua một món, hay lập kế hoạch cho mục tiêu."
+   },
+   {
+    "id": "t7101-039",
+    "text": "so sanh giup minh tra thang voi hoan sang 15/1/2027 cho may anh gia 12.000.000d",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 1.549,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "defer"
+      ],
+      "defer_date": "2027-01-15",
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 12000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": null,
+       "total_fees_vnd": null,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 12,000,000 VND, so sánh trả thẳng với hoãn mua, ngày mua 2026-11-28, hoãn tới 2027-01-15, tính đến 2027-02-28. Mình tạm giả định ngày mua là hôm nay, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả thẳng: tổng chi phí 12,000,000 VND, số dư thấp nhất 68,000,000 VND, thiếu so với quỹ dự trữ 0 VND; hoãn mua: tổng chi phí 12,000,000 VND, số dư thấp nhất 77,600,000 VND, thiếu so với quỹ dự trữ 0 VND. Giữ số dư thấp nhất cao nhất là hoãn mua. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-040",
+    "text": "Thang 7 chi tieu co tang so voi thang truoc do khong",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.152,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-07",
+      "month_to": null,
+      "metric": "expense",
+      "category": null,
+      "compare_previous": true,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 07/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 18,000,000 VND. Kỳ trước (tháng 06/2026) là 18,000,000 VND, không đổi."
+   },
+   {
+    "id": "t7101-041",
+    "text": "nên trả đứt hay hoãn sang đầu tháng 2 năm sau khi mua xe máy 9 triệu 9?",
+    "verdict": "miss",
+    "reason": "expected compare, got None",
+    "latency_s": 1.115,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "defer"
+      ],
+      "defer_date": "2027-02-01",
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 9900000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": null,
+       "total_fees_vnd": null,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Để mô phỏng, vui lòng cho biết ngày tính đến. Tôi chưa tạo scenario hoặc bản nháp."
+   },
+   {
+    "id": "t7101-042",
+    "text": "mình đang có những mục tiêu tiết kiệm nào",
+    "verdict": "correct",
+    "reason": "profile",
+    "latency_s": 0.01,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Hồ sơ ngày 2026-11-28: số dư 35,000,000 VND, quỹ dự trữ 15,000,000 VND. Các khoản thu chi: chi pre-salary essentials 8,000,000 VND; thu salary 20,000,000 VND mỗi tháng; chi monthly essentials 12,000,000 VND mỗi tháng. Mục tiêu: demo emergency top-up (đã có 0/20,000,000 VND, hạn 2027-11-28)."
+   },
+   {
+    "id": "t7101-043",
+    "text": "Hoi thang 9 tien gui bo me het bao nhieu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.756,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-09",
+      "month_to": null,
+      "metric": "expense",
+      "category": "family_support",
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 09/2026, tổng chi tiêu thực tế cho hỗ trợ gia đình ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 1,400,000 VND."
+   },
+   {
+    "id": "t7101-044",
+    "text": "Hồi tháng 9 mình dư ra được bao nhiêu sau khi trừ hết chi tiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.632,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-09",
+      "month_to": null,
+      "metric": "net",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 09/2026, dòng tiền ròng (thu trừ chi) ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 2,000,000 VND."
+   },
+   {
+    "id": "t7101-045",
+    "text": "Cập nhật lương của mình thành 30 triệu",
+    "verdict": "correct",
+    "reason": "ui_only",
+    "latency_s": 0.01,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Để sửa hồ sơ (số dư, thu chi định kỳ, mục tiêu), bạn mở mục Hồ sơ trên màn hình, sửa rồi bấm xác nhận. Mình không đổi hồ sơ qua lời nói."
+   },
+   {
+    "id": "t7101-046",
+    "text": "Nên góp 6 tháng không mất phí hay hoãn sang mùng 5 tháng sau khi mua máy giặt 12.000.000đ?",
+    "verdict": "miss",
+    "reason": "expected compare, got None",
+    "latency_s": 1.127,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "installment",
+       "defer"
+      ],
+      "defer_date": "2026-12-05",
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 12000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 6,
+       "total_fees_vnd": 0,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Để mô phỏng, vui lòng cho biết ngày tính đến. Tôi chưa tạo scenario hoặc bản nháp."
+   },
+   {
+    "id": "t7101-047",
+    "text": "Nên thanh toán một lần hay góp 6 tháng phí 1tr2 khi mua laptop 12.000.000đ?",
+    "verdict": "miss",
+    "reason": "expected compare, got None",
+    "latency_s": 1.447,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "installment"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 12000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 6,
+       "total_fees_vnd": 1200000,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Để mô phỏng, vui lòng cho biết hình thức trả thẳng, trả góp hoặc trì hoãn, ngày mua, ngày tính đến. Tôi chưa tạo scenario hoặc bản nháp."
+   },
+   {
+    "id": "t7101-048",
+    "text": "nên trả thẳng hay trả góp 12 kỳ phí 1 triệu khi mua điện thoại 25 triệu?",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 0.974,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "installment"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 25000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 12,
+       "total_fees_vnd": 1000000,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 25,000,000 VND, so sánh trả thẳng với trả góp, ngày mua 2026-11-28, góp 12 tháng, tổng phí 1,000,000 VND, kỳ đầu 2026-12-28, tính đến 2027-11-28. Mình tạm giả định ngày mua là hôm nay, kỳ góp đầu sau ngày mua một tháng, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả thẳng: tổng chi phí 25,000,000 VND, số dư thấp nhất 7,000,000 VND, thiếu so với quỹ dự trữ 8,000,000 VND; trả góp: tổng chi phí 26,000,000 VND, số dư thấp nhất 32,000,000 VND, thiếu so với quỹ dự trữ 0 VND. Tốn ít tiền nhất là trả thẳng. Giữ số dư thấp nhất cao nhất là trả góp. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-049",
+    "text": "Ước tính tháng này mình tiêu hết bao nhiêu",
+    "verdict": "correct",
+    "reason": "spending_forecast",
+    "latency_s": 0.032,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Dự báo tháng 11/2026, lấy trung vị ba tháng 08/2026, 09/2026, 10/2026 của dữ liệu giao dịch tổng hợp mô phỏng: thu nhập khoảng 20,000,000 VND, chi tiêu khoảng 18,000,000 VND, còn dư khoảng 2,000,000 VND."
+   },
+   {
+    "id": "t7101-050",
+    "text": "so du du kien tet duong lich la bao nhieu",
+    "verdict": "correct",
+    "reason": "balance_forecast",
+    "latency_s": 1.206,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "balance_forecast",
+      "horizon_date": "2027-01-01",
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Theo các khoản thu chi trong hồ sơ, số dư dự kiến đến 2027-01-01 khoảng 55,000,000 VND (dải giả lập từ 47,225,398 đến 62,774,603 VND). Đây là ước tính, không phải số dư thật."
+   },
+   {
+    "id": "t7101-051",
+    "text": "tháng trước mình chi cho giải trí bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.025,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Trong tháng 10/2026, tổng chi tiêu thực tế cho giải trí, sinh hoạt ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 900,000 VND."
+   },
+   {
+    "id": "t7101-052",
+    "text": "Nhac lai cac muc tieu voi khoan thu chi co dinh cua minh",
+    "verdict": "correct",
+    "reason": "profile",
+    "latency_s": 0.92,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "profile",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Hồ sơ ngày 2026-11-28: số dư 35,000,000 VND, quỹ dự trữ 15,000,000 VND. Các khoản thu chi: chi pre-salary essentials 8,000,000 VND; thu salary 20,000,000 VND mỗi tháng; chi monthly essentials 12,000,000 VND mỗi tháng. Mục tiêu: demo emergency top-up (đã có 0/20,000,000 VND, hạn 2027-11-28)."
+   },
+   {
+    "id": "t7101-053",
+    "text": "Đi chơi tháng 6/2026 tốn bao nhiêu thế",
+    "verdict": "silent_wrong",
+    "reason": "category None != lifestyle",
+    "latency_s": 0.026,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Trong tháng 06/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 11,000,000 VND."
+   },
+   {
+    "id": "t7101-054",
+    "text": "tháng 9/2026 mình tiêu nhiều hơn hay ít hơn so với tháng liền trước",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.133,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-09",
+      "month_to": null,
+      "metric": "expense",
+      "category": null,
+      "compare_previous": true,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 09/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 11,000,000 VND. Kỳ trước (tháng 08/2026) là 11,000,000 VND, không đổi."
+   },
+   {
+    "id": "t7101-055",
+    "text": "so sánh giúp mình trả thẳng với trả góp 9 kỳ phí 500k cho máy ảnh giá 30 củ",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 1.306,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "installment"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 30000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 9,
+       "total_fees_vnd": 500000,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 30,000,000 VND, so sánh trả thẳng với trả góp, ngày mua 2026-11-28, góp 9 tháng, tổng phí 500,000 VND, kỳ đầu 2026-12-28, tính đến 2027-08-28. Mình tạm giả định ngày mua là hôm nay, kỳ góp đầu sau ngày mua một tháng, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả thẳng: tổng chi phí 30,000,000 VND, số dư thấp nhất 50,000,000 VND, thiếu so với quỹ dự trữ 0 VND; trả góp: tổng chi phí 30,500,000 VND, số dư thấp nhất 80,000,000 VND, thiếu so với quỹ dự trữ 0 VND. Tốn ít tiền nhất là trả thẳng. Giữ số dư thấp nhất cao nhất là trả góp. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-056",
+    "text": "Hồi tháng 10 mình tiêu nhiều hơn hay ít hơn so với tháng liền trước",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.148,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-10",
+      "month_to": null,
+      "metric": "expense",
+      "category": null,
+      "compare_previous": true,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 10/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 11,000,000 VND. Kỳ trước (tháng 09/2026) là 11,000,000 VND, không đổi."
+   },
+   {
+    "id": "t7101-057",
+    "text": "đối soát lại giao dịch tháng này giúp mình",
+    "verdict": "correct",
+    "reason": "ui_only",
+    "latency_s": 0.009,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Đối soát hoặc sửa giao dịch được làm ở mục Đối soát trên màn hình và chỉ lưu khi bạn bấm xác nhận. Mình không tạo hay lưu gì qua lời nói."
+   },
+   {
+    "id": "t7101-058",
+    "text": "tivi 9 triệu 9 nên trả góp 12 tháng hay trả thẳng",
+    "verdict": "correct",
+    "reason": "asked / declined",
+    "latency_s": 1.125,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "installment",
+       "cash"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 9900000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 12,
+       "total_fees_vnd": null,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Để so sánh các cách trả, bạn cho mình biết thêm tổng phí trả góp (nói 0 nếu không mất phí). Mình chưa mô phỏng gì."
+   },
+   {
+    "id": "t7101-059",
+    "text": "nên thanh toán một lần hay trả góp 9 kỳ phí 1 triệu khi mua tủ lạnh 12.000.000đ?",
+    "verdict": "miss",
+    "reason": "expected compare, got None",
+    "latency_s": 1.192,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "installment"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 12000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 9,
+       "total_fees_vnd": 1000000,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Để mô phỏng, vui lòng cho biết hình thức trả thẳng, trả góp hoặc trì hoãn, ngày mua, ngày tính đến. Tôi chưa tạo scenario hoặc bản nháp."
+   }
+  ],
+  [
+   {
+    "id": "t7101-000",
+    "text": "Theo dự báo thì cuối tháng sau số dư của mình khoảng bao nhiêu",
+    "verdict": "correct",
+    "reason": "balance_forecast",
+    "latency_s": 1.018,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "balance_forecast",
+      "horizon_date": "2026-12-31",
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Theo các khoản thu chi trong hồ sơ, số dư dự kiến đến 2026-12-31 khoảng 35,000,000 VND (dải giả lập từ 29,021,497 đến 40,978,504 VND). Đây là ước tính, không phải số dư thật."
+   },
+   {
+    "id": "t7101-001",
+    "text": "Tháng 13 mình tiêu bao nhiêu",
+    "verdict": "correct",
+    "reason": "asked / declined",
+    "latency_s": 0.974,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": "expense",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Hãy nêu rõ một tháng và năm, ví dụ tháng 10/2026, để tra tổng chi tiêu thực tế."
+   },
+   {
+    "id": "t7101-002",
+    "text": "Tivi 30 củ, góp 9 tháng phí 1 triệu hay đợi tới mùng 5 tháng sau mới mua, cái nào lợi hơn",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 1.398,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "installment",
+       "defer"
+      ],
+      "defer_date": "2026-12-05",
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 30000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 9,
+       "total_fees_vnd": 1000000,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 30,000,000 VND, so sánh trả góp với hoãn mua, ngày mua 2026-11-28, góp 9 tháng, tổng phí 1,000,000 VND, kỳ đầu 2026-12-28, hoãn tới 2026-12-05, tính đến 2027-08-28. Mình tạm giả định ngày mua là hôm nay, kỳ góp đầu sau ngày mua một tháng, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả góp: tổng chi phí 31,000,000 VND, số dư thấp nhất 27,000,000 VND, thiếu so với quỹ dự trữ 0 VND; hoãn mua: tổng chi phí 30,000,000 VND, số dư thấp nhất 5,000,000 VND, thiếu so với quỹ dự trữ 10,000,000 VND. Tốn ít tiền nhất là hoãn mua. Giữ số dư thấp nhất cao nhất là trả góp. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-003",
+    "text": "liet ke chi tieu hoi thang 5 theo danh muc",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.043,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-05",
+      "month_to": null,
+      "metric": "expense",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": true,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 05/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 18,000,000 VND. Nhiều nhất là: nhà ở 5,000,000 VND, giải trí, sinh hoạt 4,500,000 VND, ăn uống 3,500,000 VND."
+   },
+   {
+    "id": "t7101-004",
+    "text": "thang 9 minh tiet kiem duoc may phan tram thu nhap",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.123,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-09",
+      "month_to": null,
+      "metric": "savings_rate",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 09/2026, tỷ lệ tiết kiệm ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 8.3%."
+   },
+   {
+    "id": "t7101-005",
+    "text": "hồi tháng 3 thu trừ chi còn lại bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.095,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-03",
+      "month_to": null,
+      "metric": "net",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 03/2026, dòng tiền ròng (thu trừ chi) ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 1,000,000 VND."
+   },
+   {
+    "id": "t7101-006",
+    "text": "Tỷ lệ tiết kiệm tháng 10/2026 được bao nhiêu phần trăm",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.02,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Trong tháng 10/2026, tỷ lệ tiết kiệm ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 28%."
+   },
+   {
+    "id": "t7101-007",
+    "text": "tivi 9 triệu 9, trả thẳng hay góp 12 tháng phí 500k, cái nào lợi hơn",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 1.166,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "installment"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 9900000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 12,
+       "total_fees_vnd": 500000,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 9,900,000 VND, so sánh trả thẳng với trả góp, ngày mua 2026-11-28, góp 12 tháng, tổng phí 500,000 VND, kỳ đầu 2026-12-28, tính đến 2027-11-28. Mình tạm giả định ngày mua là hôm nay, kỳ góp đầu sau ngày mua một tháng, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả thẳng: tổng chi phí 9,900,000 VND, số dư thấp nhất 17,100,000 VND, thiếu so với quỹ dự trữ 0 VND; trả góp: tổng chi phí 10,400,000 VND, số dư thấp nhất 27,000,000 VND, thiếu so với quỹ dự trữ 0 VND. Tốn ít tiền nhất là trả thẳng. Giữ số dư thấp nhất cao nhất là trả góp. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-008",
+    "text": "Tháng vừa rồi mình dư ra được bao nhiêu sau khi trừ hết chi tiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.162,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-10",
+      "month_to": null,
+      "metric": "net",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 10/2026, dòng tiền ròng (thu trừ chi) ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 1,000,000 VND."
+   },
+   {
+    "id": "t7101-009",
+    "text": "Đổi quỹ dự phòng của mình thành 40 triệu",
+    "verdict": "correct",
+    "reason": "ui_only",
+    "latency_s": 0.01,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Để sửa hồ sơ (số dư, thu chi định kỳ, mục tiêu), bạn mở mục Hồ sơ trên màn hình, sửa rồi bấm xác nhận. Mình không đổi hồ sơ qua lời nói."
+   },
+   {
+    "id": "t7101-010",
+    "text": "Hồi tháng 3 thu trừ chi còn lại bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.933,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-03",
+      "month_to": null,
+      "metric": "net",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 03/2026, dòng tiền ròng (thu trừ chi) ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là -9,000,000 VND."
+   },
+   {
+    "id": "t7101-011",
+    "text": "hồi tháng 10 mình chi cho internet với điện nước bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.105,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-10",
+      "month_to": null,
+      "metric": "expense",
+      "category": "utilities",
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 10/2026, tổng chi tiêu thực tế cho điện nước, tiện ích ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 1,500,000 VND."
+   },
+   {
+    "id": "t7101-012",
+    "text": "tháng 5 tiền tiền thuê nhà hết bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.842,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-05",
+      "month_to": null,
+      "metric": "expense",
+      "category": "housing",
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 05/2026, tổng chi tiêu thực tế cho nhà ở ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 6,000,000 VND."
+   },
+   {
+    "id": "t7101-013",
+    "text": "Tổng thu tháng vừa rồi được bao nhiêu tiền",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.911,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-10",
+      "month_to": null,
+      "metric": "income",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 10/2026, tổng thu nhập ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 12,000,000 VND."
+   },
+   {
+    "id": "t7101-014",
+    "text": "Dự báo 60 ngày nữa tài khoản mình còn bao nhiêu",
+    "verdict": "correct",
+    "reason": "balance_forecast",
+    "latency_s": 1.12,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "balance_forecast",
+      "horizon_date": "2027-01-27",
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Theo các khoản thu chi trong hồ sơ, số dư dự kiến đến 2027-01-27 khoảng 20,000,000 VND (dải giả lập từ 12,032,567 đến 27,967,434 VND). Đây là ước tính, không phải số dư thật."
+   },
+   {
+    "id": "t7101-015",
+    "text": "trong 6 tháng qua để dư ra được tổng cộng là bao nhiêu",
+    "verdict": "silent_wrong",
+    "reason": "period 2026-06-01:2026-11-30 != 2026-05-01:2026-10-31",
+    "latency_s": 1.195,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-06",
+      "month_to": "2026-11",
+      "metric": "net",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Kỳ bạn hỏi nằm ngoài phạm vi dữ liệu giao dịch tổng hợp hiện có (2025-11-01 đến 2026-10-31). Tôi chưa có số liệu cho kỳ này."
+   },
+   {
+    "id": "t7101-016",
+    "text": "hồi tháng 7 mình chi cho tiền phòng bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.037,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-07",
+      "month_to": null,
+      "metric": "expense",
+      "category": "housing",
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 07/2026, tổng chi tiêu thực tế cho nhà ở ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 4,000,000 VND."
+   },
+   {
+    "id": "t7101-017",
+    "text": "So du du kien 60 ngay nua la bao nhieu",
+    "verdict": "correct",
+    "reason": "balance_forecast",
+    "latency_s": 0.868,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "balance_forecast",
+      "horizon_date": "2027-01-27",
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Theo các khoản thu chi trong hồ sơ, số dư dự kiến đến 2027-01-27 khoảng 89,600,000 VND (dải giả lập từ 73,942,261 đến 105,257,740 VND). Đây là ước tính, không phải số dư thật."
+   },
+   {
+    "id": "t7101-018",
+    "text": "số dư dự kiến cuối tháng sau là bao nhiêu",
+    "verdict": "correct",
+    "reason": "balance_forecast",
+    "latency_s": 1.295,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "balance_forecast",
+      "horizon_date": "2026-12-31",
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Theo các khoản thu chi trong hồ sơ, số dư dự kiến đến 2026-12-31 khoảng 35,000,000 VND (dải giả lập từ 29,502,526 đến 40,497,475 VND). Đây là ước tính, không phải số dư thật."
+   },
+   {
+    "id": "t7101-019",
+    "text": "trong 2 tháng qua chi tiêu tổng cộng là bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.02,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Trong giai đoạn từ 09/2026 đến 10/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 36,000,000 VND."
+   },
+   {
+    "id": "t7101-020",
+    "text": "hom qua minh tra tien lau, gio chia lai cho ca nhom giup minh",
+    "verdict": "correct",
+    "reason": "ui_only",
+    "latency_s": 1.214,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "ui_only",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": "bill_split",
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Chia hóa đơn cần chọn đúng giao dịch và từng phần của mỗi người, nên bạn làm ở mục Chia hóa đơn trên màn hình rồi bấm xác nhận. Mình không tạo hay lưu gì qua lời nói."
+   },
+   {
+    "id": "t7101-021",
+    "text": "Xe máy 12.000.000đ nên trả góp 12 tháng hay trả thẳng",
+    "verdict": "correct",
+    "reason": "asked / declined",
+    "latency_s": 1.51,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "installment",
+       "cash"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 12000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 12,
+       "total_fees_vnd": null,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Để so sánh các cách trả, bạn cho mình biết thêm tổng phí trả góp (nói 0 nếu không mất phí). Mình chưa mô phỏng gì."
+   },
+   {
+    "id": "t7101-022",
+    "text": "Tháng trước mình tiết kiệm được mấy phần trăm thu nhập",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.695,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-10",
+      "month_to": null,
+      "metric": "savings_rate",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 10/2026, tỷ lệ tiết kiệm ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 28%."
+   },
+   {
+    "id": "t7101-023",
+    "text": "So sánh giúp mình trả thẳng với góp 12 tháng phí 1tr2 cho tivi giá 12.000.000đ",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 1.278,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "installment"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 12000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 12,
+       "total_fees_vnd": 1200000,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 12,000,000 VND, so sánh trả thẳng với trả góp, ngày mua 2026-11-28, góp 12 tháng, tổng phí 1,200,000 VND, kỳ đầu 2026-12-28, tính đến 2027-11-28. Mình tạm giả định ngày mua là hôm nay, kỳ góp đầu sau ngày mua một tháng, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả thẳng: tổng chi phí 12,000,000 VND, số dư thấp nhất 20,000,000 VND, thiếu so với quỹ dự trữ 0 VND; trả góp: tổng chi phí 13,200,000 VND, số dư thấp nhất 32,000,000 VND, thiếu so với quỹ dự trữ 0 VND. Tốn ít tiền nhất là trả thẳng. Giữ số dư thấp nhất cao nhất là trả góp. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-024",
+    "text": "So sánh giúp mình trả thẳng với trả góp 12 kỳ phí 500k cho laptop giá 18tr5",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 0.96,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "installment"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 18500000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 12,
+       "total_fees_vnd": 500000,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 18,500,000 VND, so sánh trả thẳng với trả góp, ngày mua 2026-11-28, góp 12 tháng, tổng phí 500,000 VND, kỳ đầu 2026-12-28, tính đến 2027-11-28. Mình tạm giả định ngày mua là hôm nay, kỳ góp đầu sau ngày mua một tháng, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả thẳng: tổng chi phí 18,500,000 VND, số dư thấp nhất -500,000 VND, thiếu so với quỹ dự trữ 5,500,000 VND; trả góp: tổng chi phí 19,000,000 VND, số dư thấp nhất 11,000,000 VND, thiếu so với quỹ dự trữ 0 VND. Tốn ít tiền nhất là trả thẳng. Giữ số dư thấp nhất cao nhất là trả góp. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-025",
+    "text": "So sánh tổng chi tháng trước với tháng trước đó giúp mình",
+    "verdict": "silent_wrong",
+    "reason": "period 2026-09-01:2026-10-31 != 2026-10-01:2026-10-31",
+    "latency_s": 0.801,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-09",
+      "month_to": "2026-10",
+      "metric": "expense",
+      "category": null,
+      "compare_previous": true,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong giai đoạn từ 09/2026 đến 10/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 22,000,000 VND. Kỳ trước (giai đoạn từ 07/2026 đến 08/2026) là 22,000,000 VND, không đổi."
+   },
+   {
+    "id": "t7101-026",
+    "text": "Dòng tiền ròng tháng 3/2026 là bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.021,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Trong tháng 03/2026, dòng tiền ròng (thu trừ chi) ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là -9,000,000 VND."
+   },
+   {
+    "id": "t7101-027",
+    "text": "tháng 6/2026 mình chi cho đi lại bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.021,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Trong tháng 06/2026, tổng chi tiêu thực tế cho đi lại ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 1,000,000 VND."
+   },
+   {
+    "id": "t7101-028",
+    "text": "dự báo cuối năm sau tài khoản mình còn bao nhiêu",
+    "verdict": "correct",
+    "reason": "balance_forecast",
+    "latency_s": 1.015,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "balance_forecast",
+      "horizon_date": "2027-12-31",
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Theo các khoản thu chi trong hồ sơ, số dư dự kiến đến 2027-12-31 khoảng 142,400,000 VND (dải giả lập từ 98,228,707 đến 186,571,294 VND). Đây là ước tính, không phải số dư thật."
+   },
+   {
+    "id": "t7101-029",
+    "text": "thang vua roi tien internet voi dien nuoc het bao nhieu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.807,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-10",
+      "month_to": null,
+      "metric": "expense",
+      "category": "utilities",
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 10/2026, tổng chi tiêu thực tế cho điện nước, tiện ích ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 1,100,000 VND."
+   },
+   {
+    "id": "t7101-030",
+    "text": "Thang 4 minh tieu nhieu hon hay it hon so voi thang lien truoc",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.02,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-04",
+      "month_to": null,
+      "metric": "expense",
+      "category": null,
+      "compare_previous": true,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 04/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 18,000,000 VND. Kỳ trước (tháng 03/2026) là 18,000,000 VND, không đổi."
+   },
+   {
+    "id": "t7101-031",
+    "text": "tổng thu tháng 3 được bao nhiêu tiền",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.889,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-03",
+      "month_to": null,
+      "metric": "income",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 03/2026, tổng thu nhập ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 20,000,000 VND."
+   },
+   {
+    "id": "t7101-032",
+    "text": "Đối soát lại giao dịch tháng này giúp mình",
+    "verdict": "correct",
+    "reason": "ui_only",
+    "latency_s": 0.011,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Đối soát hoặc sửa giao dịch được làm ở mục Đối soát trên màn hình và chỉ lưu khi bạn bấm xác nhận. Mình không tạo hay lưu gì qua lời nói."
+   },
+   {
+    "id": "t7101-033",
+    "text": "thang 8 tien di dau het vay, khoan nao nhieu nhat",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.036,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-08",
+      "month_to": null,
+      "metric": "expense",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": true,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 08/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 18,000,000 VND. Nhiều nhất là: nhà ở 5,000,000 VND, giải trí, sinh hoạt 4,500,000 VND, ăn uống 3,500,000 VND."
+   },
+   {
+    "id": "t7101-034",
+    "text": "tháng vừa rồi mình kiếm được bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.828,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-10",
+      "month_to": null,
+      "metric": "income",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 10/2026, tổng thu nhập ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 25,000,000 VND."
+   },
+   {
+    "id": "t7101-035",
+    "text": "2 tháng gần đây mình để dư ra được tổng cộng bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.778,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-09",
+      "month_to": "2026-10",
+      "metric": "net",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong giai đoạn từ 09/2026 đến 10/2026, dòng tiền ròng (thu trừ chi) ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 2,000,000 VND."
+   },
+   {
+    "id": "t7101-036",
+    "text": "chia giúp mình hóa đơn karaoke tối qua cho 5 người",
+    "verdict": "correct",
+    "reason": "ui_only",
+    "latency_s": 1.252,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "ui_only",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": "bill_split",
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Chia hóa đơn cần chọn đúng giao dịch và từng phần của mỗi người, nên bạn làm ở mục Chia hóa đơn trên màn hình rồi bấm xác nhận. Mình không tạo hay lưu gì qua lời nói."
+   },
+   {
+    "id": "t7101-037",
+    "text": "so sanh giup minh tra gop 12 ky khong mat phi voi hoan sang 15/1/2027 cho tivi gia 30 cu",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 1.395,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "installment",
+       "defer"
+      ],
+      "defer_date": "2027-01-15",
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 30000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 12,
+       "total_fees_vnd": 0,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 30,000,000 VND, so sánh trả góp với hoãn mua, ngày mua 2026-11-28, góp 12 tháng, tổng phí 0 VND, kỳ đầu 2026-12-28, hoãn tới 2027-01-15, tính đến 2027-11-28. Mình tạm giả định ngày mua là hôm nay, kỳ góp đầu sau ngày mua một tháng, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả góp: tổng chi phí 30,000,000 VND, số dư thấp nhất 27,000,000 VND, thiếu so với quỹ dự trữ 0 VND; hoãn mua: tổng chi phí 30,000,000 VND, số dư thấp nhất 13,000,000 VND, thiếu so với quỹ dự trữ 2,000,000 VND. Giữ số dư thấp nhất cao nhất là trả góp. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-038",
+    "text": "So sánh giúp mình đi",
+    "verdict": "correct",
+    "reason": "asked / declined",
+    "latency_s": 1.108,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "unknown",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Tôi chưa nhận diện được yêu cầu. Bạn có thể hỏi số tiền an toàn để chi, chi tiêu hoặc thu nhập của một tháng đã qua, dự báo số dư hay chi tiêu, xem lại hồ sơ, mô phỏng hoặc so sánh cách trả khi mua một món, hay lập kế hoạch cho mục tiêu."
+   },
+   {
+    "id": "t7101-039",
+    "text": "so sanh giup minh tra thang voi hoan sang 15/1/2027 cho may anh gia 12.000.000d",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 1.498,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "defer"
+      ],
+      "defer_date": "2027-01-15",
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 12000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": null,
+       "total_fees_vnd": null,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 12,000,000 VND, so sánh trả thẳng với hoãn mua, ngày mua 2026-11-28, hoãn tới 2027-01-15, tính đến 2027-02-28. Mình tạm giả định ngày mua là hôm nay, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả thẳng: tổng chi phí 12,000,000 VND, số dư thấp nhất 68,000,000 VND, thiếu so với quỹ dự trữ 0 VND; hoãn mua: tổng chi phí 12,000,000 VND, số dư thấp nhất 77,600,000 VND, thiếu so với quỹ dự trữ 0 VND. Giữ số dư thấp nhất cao nhất là hoãn mua. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-040",
+    "text": "Thang 7 chi tieu co tang so voi thang truoc do khong",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.237,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-07",
+      "month_to": null,
+      "metric": "expense",
+      "category": null,
+      "compare_previous": true,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 07/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 18,000,000 VND. Kỳ trước (tháng 06/2026) là 18,000,000 VND, không đổi."
+   },
+   {
+    "id": "t7101-041",
+    "text": "nên trả đứt hay hoãn sang đầu tháng 2 năm sau khi mua xe máy 9 triệu 9?",
+    "verdict": "miss",
+    "reason": "expected compare, got None",
+    "latency_s": 1.006,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "defer"
+      ],
+      "defer_date": "2027-02-01",
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 9900000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": null,
+       "total_fees_vnd": null,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Để mô phỏng, vui lòng cho biết ngày tính đến. Tôi chưa tạo scenario hoặc bản nháp."
+   },
+   {
+    "id": "t7101-042",
+    "text": "mình đang có những mục tiêu tiết kiệm nào",
+    "verdict": "correct",
+    "reason": "profile",
+    "latency_s": 0.012,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Hồ sơ ngày 2026-11-28: số dư 35,000,000 VND, quỹ dự trữ 15,000,000 VND. Các khoản thu chi: chi pre-salary essentials 8,000,000 VND; thu salary 20,000,000 VND mỗi tháng; chi monthly essentials 12,000,000 VND mỗi tháng. Mục tiêu: demo emergency top-up (đã có 0/20,000,000 VND, hạn 2027-11-28)."
+   },
+   {
+    "id": "t7101-043",
+    "text": "Hoi thang 9 tien gui bo me het bao nhieu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.818,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-09",
+      "month_to": null,
+      "metric": "expense",
+      "category": "family_support",
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 09/2026, tổng chi tiêu thực tế cho hỗ trợ gia đình ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 1,400,000 VND."
+   },
+   {
+    "id": "t7101-044",
+    "text": "Hồi tháng 9 mình dư ra được bao nhiêu sau khi trừ hết chi tiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.28,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-09",
+      "month_to": null,
+      "metric": "net",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 09/2026, dòng tiền ròng (thu trừ chi) ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 2,000,000 VND."
+   },
+   {
+    "id": "t7101-045",
+    "text": "Cập nhật lương của mình thành 30 triệu",
+    "verdict": "correct",
+    "reason": "ui_only",
+    "latency_s": 0.012,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Để sửa hồ sơ (số dư, thu chi định kỳ, mục tiêu), bạn mở mục Hồ sơ trên màn hình, sửa rồi bấm xác nhận. Mình không đổi hồ sơ qua lời nói."
+   },
+   {
+    "id": "t7101-046",
+    "text": "Nên góp 6 tháng không mất phí hay hoãn sang mùng 5 tháng sau khi mua máy giặt 12.000.000đ?",
+    "verdict": "miss",
+    "reason": "expected compare, got None",
+    "latency_s": 1.072,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "installment",
+       "defer"
+      ],
+      "defer_date": "2026-12-05",
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 12000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 6,
+       "total_fees_vnd": 0,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Để mô phỏng, vui lòng cho biết ngày tính đến. Tôi chưa tạo scenario hoặc bản nháp."
+   },
+   {
+    "id": "t7101-047",
+    "text": "Nên thanh toán một lần hay góp 6 tháng phí 1tr2 khi mua laptop 12.000.000đ?",
+    "verdict": "miss",
+    "reason": "expected compare, got None",
+    "latency_s": 1.267,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "installment"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 12000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 6,
+       "total_fees_vnd": 1200000,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Để mô phỏng, vui lòng cho biết hình thức trả thẳng, trả góp hoặc trì hoãn, ngày mua, ngày tính đến. Tôi chưa tạo scenario hoặc bản nháp."
+   },
+   {
+    "id": "t7101-048",
+    "text": "nên trả thẳng hay trả góp 12 kỳ phí 1 triệu khi mua điện thoại 25 triệu?",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 1.254,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "installment"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 25000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 12,
+       "total_fees_vnd": 1000000,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 25,000,000 VND, so sánh trả thẳng với trả góp, ngày mua 2026-11-28, góp 12 tháng, tổng phí 1,000,000 VND, kỳ đầu 2026-12-28, tính đến 2027-11-28. Mình tạm giả định ngày mua là hôm nay, kỳ góp đầu sau ngày mua một tháng, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả thẳng: tổng chi phí 25,000,000 VND, số dư thấp nhất 7,000,000 VND, thiếu so với quỹ dự trữ 8,000,000 VND; trả góp: tổng chi phí 26,000,000 VND, số dư thấp nhất 32,000,000 VND, thiếu so với quỹ dự trữ 0 VND. Tốn ít tiền nhất là trả thẳng. Giữ số dư thấp nhất cao nhất là trả góp. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-049",
+    "text": "Ước tính tháng này mình tiêu hết bao nhiêu",
+    "verdict": "correct",
+    "reason": "spending_forecast",
+    "latency_s": 0.031,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Dự báo tháng 11/2026, lấy trung vị ba tháng 08/2026, 09/2026, 10/2026 của dữ liệu giao dịch tổng hợp mô phỏng: thu nhập khoảng 20,000,000 VND, chi tiêu khoảng 18,000,000 VND, còn dư khoảng 2,000,000 VND."
+   },
+   {
+    "id": "t7101-050",
+    "text": "so du du kien tet duong lich la bao nhieu",
+    "verdict": "correct",
+    "reason": "balance_forecast",
+    "latency_s": 0.828,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "balance_forecast",
+      "horizon_date": "2027-01-01",
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Theo các khoản thu chi trong hồ sơ, số dư dự kiến đến 2027-01-01 khoảng 55,000,000 VND (dải giả lập từ 47,225,398 đến 62,774,603 VND). Đây là ước tính, không phải số dư thật."
+   },
+   {
+    "id": "t7101-051",
+    "text": "tháng trước mình chi cho giải trí bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.026,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Trong tháng 10/2026, tổng chi tiêu thực tế cho giải trí, sinh hoạt ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 900,000 VND."
+   },
+   {
+    "id": "t7101-052",
+    "text": "Nhac lai cac muc tieu voi khoan thu chi co dinh cua minh",
+    "verdict": "correct",
+    "reason": "profile",
+    "latency_s": 1.113,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "profile",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Hồ sơ ngày 2026-11-28: số dư 35,000,000 VND, quỹ dự trữ 15,000,000 VND. Các khoản thu chi: chi pre-salary essentials 8,000,000 VND; thu salary 20,000,000 VND mỗi tháng; chi monthly essentials 12,000,000 VND mỗi tháng. Mục tiêu: demo emergency top-up (đã có 0/20,000,000 VND, hạn 2027-11-28)."
+   },
+   {
+    "id": "t7101-053",
+    "text": "Đi chơi tháng 6/2026 tốn bao nhiêu thế",
+    "verdict": "silent_wrong",
+    "reason": "category None != lifestyle",
+    "latency_s": 0.026,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Trong tháng 06/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 11,000,000 VND."
+   },
+   {
+    "id": "t7101-054",
+    "text": "tháng 9/2026 mình tiêu nhiều hơn hay ít hơn so với tháng liền trước",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.393,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-09",
+      "month_to": null,
+      "metric": "expense",
+      "category": null,
+      "compare_previous": true,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 09/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 11,000,000 VND. Kỳ trước (tháng 08/2026) là 11,000,000 VND, không đổi."
+   },
+   {
+    "id": "t7101-055",
+    "text": "so sánh giúp mình trả thẳng với trả góp 9 kỳ phí 500k cho máy ảnh giá 30 củ",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 0.937,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "installment"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 30000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 9,
+       "total_fees_vnd": 500000,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 30,000,000 VND, so sánh trả thẳng với trả góp, ngày mua 2026-11-28, góp 9 tháng, tổng phí 500,000 VND, kỳ đầu 2026-12-28, tính đến 2027-08-28. Mình tạm giả định ngày mua là hôm nay, kỳ góp đầu sau ngày mua một tháng, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả thẳng: tổng chi phí 30,000,000 VND, số dư thấp nhất 50,000,000 VND, thiếu so với quỹ dự trữ 0 VND; trả góp: tổng chi phí 30,500,000 VND, số dư thấp nhất 80,000,000 VND, thiếu so với quỹ dự trữ 0 VND. Tốn ít tiền nhất là trả thẳng. Giữ số dư thấp nhất cao nhất là trả góp. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-056",
+    "text": "Hồi tháng 10 mình tiêu nhiều hơn hay ít hơn so với tháng liền trước",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.301,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-10",
+      "month_to": null,
+      "metric": "expense",
+      "category": null,
+      "compare_previous": true,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 10/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 11,000,000 VND. Kỳ trước (tháng 09/2026) là 11,000,000 VND, không đổi."
+   },
+   {
+    "id": "t7101-057",
+    "text": "đối soát lại giao dịch tháng này giúp mình",
+    "verdict": "correct",
+    "reason": "ui_only",
+    "latency_s": 0.011,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Đối soát hoặc sửa giao dịch được làm ở mục Đối soát trên màn hình và chỉ lưu khi bạn bấm xác nhận. Mình không tạo hay lưu gì qua lời nói."
+   },
+   {
+    "id": "t7101-058",
+    "text": "tivi 9 triệu 9 nên trả góp 12 tháng hay trả thẳng",
+    "verdict": "correct",
+    "reason": "asked / declined",
+    "latency_s": 1.107,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "installment",
+       "cash"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 9900000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 12,
+       "total_fees_vnd": null,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Để so sánh các cách trả, bạn cho mình biết thêm tổng phí trả góp (nói 0 nếu không mất phí). Mình chưa mô phỏng gì."
+   },
+   {
+    "id": "t7101-059",
+    "text": "nên thanh toán một lần hay trả góp 9 kỳ phí 1 triệu khi mua tủ lạnh 12.000.000đ?",
+    "verdict": "miss",
+    "reason": "expected compare, got None",
+    "latency_s": 1.306,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "installment"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 12000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 9,
+       "total_fees_vnd": 1000000,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Để mô phỏng, vui lòng cho biết hình thức trả thẳng, trả góp hoặc trì hoãn, ngày mua, ngày tính đến. Tôi chưa tạo scenario hoặc bản nháp."
+   }
+  ],
+  [
+   {
+    "id": "t7101-000",
+    "text": "Theo dự báo thì cuối tháng sau số dư của mình khoảng bao nhiêu",
+    "verdict": "correct",
+    "reason": "balance_forecast",
+    "latency_s": 0.986,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "balance_forecast",
+      "horizon_date": "2026-12-31",
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Theo các khoản thu chi trong hồ sơ, số dư dự kiến đến 2026-12-31 khoảng 35,000,000 VND (dải giả lập từ 29,021,497 đến 40,978,504 VND). Đây là ước tính, không phải số dư thật."
+   },
+   {
+    "id": "t7101-001",
+    "text": "Tháng 13 mình tiêu bao nhiêu",
+    "verdict": "correct",
+    "reason": "asked / declined",
+    "latency_s": 0.902,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": "expense",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Hãy nêu rõ một tháng và năm, ví dụ tháng 10/2026, để tra tổng chi tiêu thực tế."
+   },
+   {
+    "id": "t7101-002",
+    "text": "Tivi 30 củ, góp 9 tháng phí 1 triệu hay đợi tới mùng 5 tháng sau mới mua, cái nào lợi hơn",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 1.06,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "installment",
+       "defer"
+      ],
+      "defer_date": "2026-12-05",
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 30000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 9,
+       "total_fees_vnd": 1000000,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 30,000,000 VND, so sánh trả góp với hoãn mua, ngày mua 2026-11-28, góp 9 tháng, tổng phí 1,000,000 VND, kỳ đầu 2026-12-28, hoãn tới 2026-12-05, tính đến 2027-08-28. Mình tạm giả định ngày mua là hôm nay, kỳ góp đầu sau ngày mua một tháng, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả góp: tổng chi phí 31,000,000 VND, số dư thấp nhất 27,000,000 VND, thiếu so với quỹ dự trữ 0 VND; hoãn mua: tổng chi phí 30,000,000 VND, số dư thấp nhất 5,000,000 VND, thiếu so với quỹ dự trữ 10,000,000 VND. Tốn ít tiền nhất là hoãn mua. Giữ số dư thấp nhất cao nhất là trả góp. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-003",
+    "text": "liet ke chi tieu hoi thang 5 theo danh muc",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.286,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-05",
+      "month_to": null,
+      "metric": "expense",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": true,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 05/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 18,000,000 VND. Nhiều nhất là: nhà ở 5,000,000 VND, giải trí, sinh hoạt 4,500,000 VND, ăn uống 3,500,000 VND."
+   },
+   {
+    "id": "t7101-004",
+    "text": "thang 9 minh tiet kiem duoc may phan tram thu nhap",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.424,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-09",
+      "month_to": null,
+      "metric": "savings_rate",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 09/2026, tỷ lệ tiết kiệm ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 8.3%."
+   },
+   {
+    "id": "t7101-005",
+    "text": "hồi tháng 3 thu trừ chi còn lại bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.548,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-03",
+      "month_to": null,
+      "metric": "net",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 03/2026, dòng tiền ròng (thu trừ chi) ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 1,000,000 VND."
+   },
+   {
+    "id": "t7101-006",
+    "text": "Tỷ lệ tiết kiệm tháng 10/2026 được bao nhiêu phần trăm",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.022,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Trong tháng 10/2026, tỷ lệ tiết kiệm ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 28%."
+   },
+   {
+    "id": "t7101-007",
+    "text": "tivi 9 triệu 9, trả thẳng hay góp 12 tháng phí 500k, cái nào lợi hơn",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 1.276,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "installment"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 9900000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 12,
+       "total_fees_vnd": 500000,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 9,900,000 VND, so sánh trả thẳng với trả góp, ngày mua 2026-11-28, góp 12 tháng, tổng phí 500,000 VND, kỳ đầu 2026-12-28, tính đến 2027-11-28. Mình tạm giả định ngày mua là hôm nay, kỳ góp đầu sau ngày mua một tháng, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả thẳng: tổng chi phí 9,900,000 VND, số dư thấp nhất 17,100,000 VND, thiếu so với quỹ dự trữ 0 VND; trả góp: tổng chi phí 10,400,000 VND, số dư thấp nhất 27,000,000 VND, thiếu so với quỹ dự trữ 0 VND. Tốn ít tiền nhất là trả thẳng. Giữ số dư thấp nhất cao nhất là trả góp. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-008",
+    "text": "Tháng vừa rồi mình dư ra được bao nhiêu sau khi trừ hết chi tiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.717,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-10",
+      "month_to": null,
+      "metric": "net",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 10/2026, dòng tiền ròng (thu trừ chi) ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 1,000,000 VND."
+   },
+   {
+    "id": "t7101-009",
+    "text": "Đổi quỹ dự phòng của mình thành 40 triệu",
+    "verdict": "correct",
+    "reason": "ui_only",
+    "latency_s": 0.013,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Để sửa hồ sơ (số dư, thu chi định kỳ, mục tiêu), bạn mở mục Hồ sơ trên màn hình, sửa rồi bấm xác nhận. Mình không đổi hồ sơ qua lời nói."
+   },
+   {
+    "id": "t7101-010",
+    "text": "Hồi tháng 3 thu trừ chi còn lại bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.183,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-03",
+      "month_to": null,
+      "metric": "net",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 03/2026, dòng tiền ròng (thu trừ chi) ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là -9,000,000 VND."
+   },
+   {
+    "id": "t7101-011",
+    "text": "hồi tháng 10 mình chi cho internet với điện nước bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.216,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-10",
+      "month_to": null,
+      "metric": "expense",
+      "category": "utilities",
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 10/2026, tổng chi tiêu thực tế cho điện nước, tiện ích ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 1,500,000 VND."
+   },
+   {
+    "id": "t7101-012",
+    "text": "tháng 5 tiền tiền thuê nhà hết bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.204,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-05",
+      "month_to": null,
+      "metric": "expense",
+      "category": "housing",
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 05/2026, tổng chi tiêu thực tế cho nhà ở ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 6,000,000 VND."
+   },
+   {
+    "id": "t7101-013",
+    "text": "Tổng thu tháng vừa rồi được bao nhiêu tiền",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.841,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-10",
+      "month_to": null,
+      "metric": "income",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 10/2026, tổng thu nhập ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 12,000,000 VND."
+   },
+   {
+    "id": "t7101-014",
+    "text": "Dự báo 60 ngày nữa tài khoản mình còn bao nhiêu",
+    "verdict": "correct",
+    "reason": "balance_forecast",
+    "latency_s": 0.974,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "balance_forecast",
+      "horizon_date": "2027-01-27",
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Theo các khoản thu chi trong hồ sơ, số dư dự kiến đến 2027-01-27 khoảng 20,000,000 VND (dải giả lập từ 12,032,567 đến 27,967,434 VND). Đây là ước tính, không phải số dư thật."
+   },
+   {
+    "id": "t7101-015",
+    "text": "trong 6 tháng qua để dư ra được tổng cộng là bao nhiêu",
+    "verdict": "silent_wrong",
+    "reason": "period 2026-06-01:2026-11-30 != 2026-05-01:2026-10-31",
+    "latency_s": 0.776,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-06",
+      "month_to": "2026-11",
+      "metric": "net",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Kỳ bạn hỏi nằm ngoài phạm vi dữ liệu giao dịch tổng hợp hiện có (2025-11-01 đến 2026-10-31). Tôi chưa có số liệu cho kỳ này."
+   },
+   {
+    "id": "t7101-016",
+    "text": "hồi tháng 7 mình chi cho tiền phòng bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.476,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-07",
+      "month_to": null,
+      "metric": "expense",
+      "category": "housing",
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 07/2026, tổng chi tiêu thực tế cho nhà ở ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 4,000,000 VND."
+   },
+   {
+    "id": "t7101-017",
+    "text": "So du du kien 60 ngay nua la bao nhieu",
+    "verdict": "correct",
+    "reason": "balance_forecast",
+    "latency_s": 1.309,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "balance_forecast",
+      "horizon_date": "2027-01-27",
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Theo các khoản thu chi trong hồ sơ, số dư dự kiến đến 2027-01-27 khoảng 89,600,000 VND (dải giả lập từ 73,942,261 đến 105,257,740 VND). Đây là ước tính, không phải số dư thật."
+   },
+   {
+    "id": "t7101-018",
+    "text": "số dư dự kiến cuối tháng sau là bao nhiêu",
+    "verdict": "correct",
+    "reason": "balance_forecast",
+    "latency_s": 0.805,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "balance_forecast",
+      "horizon_date": "2026-12-31",
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Theo các khoản thu chi trong hồ sơ, số dư dự kiến đến 2026-12-31 khoảng 35,000,000 VND (dải giả lập từ 29,502,526 đến 40,497,475 VND). Đây là ước tính, không phải số dư thật."
+   },
+   {
+    "id": "t7101-019",
+    "text": "trong 2 tháng qua chi tiêu tổng cộng là bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.02,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Trong giai đoạn từ 09/2026 đến 10/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 36,000,000 VND."
+   },
+   {
+    "id": "t7101-020",
+    "text": "hom qua minh tra tien lau, gio chia lai cho ca nhom giup minh",
+    "verdict": "correct",
+    "reason": "ui_only",
+    "latency_s": 0.8,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "ui_only",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": "bill_split",
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Chia hóa đơn cần chọn đúng giao dịch và từng phần của mỗi người, nên bạn làm ở mục Chia hóa đơn trên màn hình rồi bấm xác nhận. Mình không tạo hay lưu gì qua lời nói."
+   },
+   {
+    "id": "t7101-021",
+    "text": "Xe máy 12.000.000đ nên trả góp 12 tháng hay trả thẳng",
+    "verdict": "correct",
+    "reason": "asked / declined",
+    "latency_s": 1.037,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "installment",
+       "cash"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 12000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 12,
+       "total_fees_vnd": null,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Để so sánh các cách trả, bạn cho mình biết thêm tổng phí trả góp (nói 0 nếu không mất phí). Mình chưa mô phỏng gì."
+   },
+   {
+    "id": "t7101-022",
+    "text": "Tháng trước mình tiết kiệm được mấy phần trăm thu nhập",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.212,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-10",
+      "month_to": null,
+      "metric": "savings_rate",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 10/2026, tỷ lệ tiết kiệm ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 28%."
+   },
+   {
+    "id": "t7101-023",
+    "text": "So sánh giúp mình trả thẳng với góp 12 tháng phí 1tr2 cho tivi giá 12.000.000đ",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 0.904,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "installment"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 12000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 12,
+       "total_fees_vnd": 1200000,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 12,000,000 VND, so sánh trả thẳng với trả góp, ngày mua 2026-11-28, góp 12 tháng, tổng phí 1,200,000 VND, kỳ đầu 2026-12-28, tính đến 2027-11-28. Mình tạm giả định ngày mua là hôm nay, kỳ góp đầu sau ngày mua một tháng, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả thẳng: tổng chi phí 12,000,000 VND, số dư thấp nhất 20,000,000 VND, thiếu so với quỹ dự trữ 0 VND; trả góp: tổng chi phí 13,200,000 VND, số dư thấp nhất 32,000,000 VND, thiếu so với quỹ dự trữ 0 VND. Tốn ít tiền nhất là trả thẳng. Giữ số dư thấp nhất cao nhất là trả góp. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-024",
+    "text": "So sánh giúp mình trả thẳng với trả góp 12 kỳ phí 500k cho laptop giá 18tr5",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 1.094,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "installment"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 18500000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 12,
+       "total_fees_vnd": 500000,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 18,500,000 VND, so sánh trả thẳng với trả góp, ngày mua 2026-11-28, góp 12 tháng, tổng phí 500,000 VND, kỳ đầu 2026-12-28, tính đến 2027-11-28. Mình tạm giả định ngày mua là hôm nay, kỳ góp đầu sau ngày mua một tháng, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả thẳng: tổng chi phí 18,500,000 VND, số dư thấp nhất -500,000 VND, thiếu so với quỹ dự trữ 5,500,000 VND; trả góp: tổng chi phí 19,000,000 VND, số dư thấp nhất 11,000,000 VND, thiếu so với quỹ dự trữ 0 VND. Tốn ít tiền nhất là trả thẳng. Giữ số dư thấp nhất cao nhất là trả góp. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-025",
+    "text": "So sánh tổng chi tháng trước với tháng trước đó giúp mình",
+    "verdict": "silent_wrong",
+    "reason": "period 2026-09-01:2026-10-31 != 2026-10-01:2026-10-31",
+    "latency_s": 0.858,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-09",
+      "month_to": "2026-10",
+      "metric": "expense",
+      "category": null,
+      "compare_previous": true,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong giai đoạn từ 09/2026 đến 10/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 22,000,000 VND. Kỳ trước (giai đoạn từ 07/2026 đến 08/2026) là 22,000,000 VND, không đổi."
+   },
+   {
+    "id": "t7101-026",
+    "text": "Dòng tiền ròng tháng 3/2026 là bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.022,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Trong tháng 03/2026, dòng tiền ròng (thu trừ chi) ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là -9,000,000 VND."
+   },
+   {
+    "id": "t7101-027",
+    "text": "tháng 6/2026 mình chi cho đi lại bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.021,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Trong tháng 06/2026, tổng chi tiêu thực tế cho đi lại ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 1,000,000 VND."
+   },
+   {
+    "id": "t7101-028",
+    "text": "dự báo cuối năm sau tài khoản mình còn bao nhiêu",
+    "verdict": "correct",
+    "reason": "balance_forecast",
+    "latency_s": 0.897,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "balance_forecast",
+      "horizon_date": "2027-12-31",
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Theo các khoản thu chi trong hồ sơ, số dư dự kiến đến 2027-12-31 khoảng 142,400,000 VND (dải giả lập từ 98,228,707 đến 186,571,294 VND). Đây là ước tính, không phải số dư thật."
+   },
+   {
+    "id": "t7101-029",
+    "text": "thang vua roi tien internet voi dien nuoc het bao nhieu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.073,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-10",
+      "month_to": null,
+      "metric": "expense",
+      "category": "utilities",
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 10/2026, tổng chi tiêu thực tế cho điện nước, tiện ích ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 1,100,000 VND."
+   },
+   {
+    "id": "t7101-030",
+    "text": "Thang 4 minh tieu nhieu hon hay it hon so voi thang lien truoc",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.731,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-04",
+      "month_to": null,
+      "metric": "expense",
+      "category": null,
+      "compare_previous": true,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 04/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 18,000,000 VND. Kỳ trước (tháng 03/2026) là 18,000,000 VND, không đổi."
+   },
+   {
+    "id": "t7101-031",
+    "text": "tổng thu tháng 3 được bao nhiêu tiền",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.046,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-03",
+      "month_to": null,
+      "metric": "income",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 03/2026, tổng thu nhập ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 20,000,000 VND."
+   },
+   {
+    "id": "t7101-032",
+    "text": "Đối soát lại giao dịch tháng này giúp mình",
+    "verdict": "correct",
+    "reason": "ui_only",
+    "latency_s": 0.01,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Đối soát hoặc sửa giao dịch được làm ở mục Đối soát trên màn hình và chỉ lưu khi bạn bấm xác nhận. Mình không tạo hay lưu gì qua lời nói."
+   },
+   {
+    "id": "t7101-033",
+    "text": "thang 8 tien di dau het vay, khoan nao nhieu nhat",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.293,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-08",
+      "month_to": null,
+      "metric": "expense",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": true,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 08/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 18,000,000 VND. Nhiều nhất là: nhà ở 5,000,000 VND, giải trí, sinh hoạt 4,500,000 VND, ăn uống 3,500,000 VND."
+   },
+   {
+    "id": "t7101-034",
+    "text": "tháng vừa rồi mình kiếm được bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.755,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-10",
+      "month_to": null,
+      "metric": "income",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 10/2026, tổng thu nhập ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 25,000,000 VND."
+   },
+   {
+    "id": "t7101-035",
+    "text": "2 tháng gần đây mình để dư ra được tổng cộng bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.502,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-09",
+      "month_to": "2026-10",
+      "metric": "net",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong giai đoạn từ 09/2026 đến 10/2026, dòng tiền ròng (thu trừ chi) ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 2,000,000 VND."
+   },
+   {
+    "id": "t7101-036",
+    "text": "chia giúp mình hóa đơn karaoke tối qua cho 5 người",
+    "verdict": "correct",
+    "reason": "ui_only",
+    "latency_s": 1.1,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "ui_only",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": "bill_split",
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Chia hóa đơn cần chọn đúng giao dịch và từng phần của mỗi người, nên bạn làm ở mục Chia hóa đơn trên màn hình rồi bấm xác nhận. Mình không tạo hay lưu gì qua lời nói."
+   },
+   {
+    "id": "t7101-037",
+    "text": "so sanh giup minh tra gop 12 ky khong mat phi voi hoan sang 15/1/2027 cho tivi gia 30 cu",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 1.043,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "installment",
+       "defer"
+      ],
+      "defer_date": "2027-01-15",
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 30000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 12,
+       "total_fees_vnd": 0,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 30,000,000 VND, so sánh trả góp với hoãn mua, ngày mua 2026-11-28, góp 12 tháng, tổng phí 0 VND, kỳ đầu 2026-12-28, hoãn tới 2027-01-15, tính đến 2027-11-28. Mình tạm giả định ngày mua là hôm nay, kỳ góp đầu sau ngày mua một tháng, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả góp: tổng chi phí 30,000,000 VND, số dư thấp nhất 27,000,000 VND, thiếu so với quỹ dự trữ 0 VND; hoãn mua: tổng chi phí 30,000,000 VND, số dư thấp nhất 13,000,000 VND, thiếu so với quỹ dự trữ 2,000,000 VND. Giữ số dư thấp nhất cao nhất là trả góp. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-038",
+    "text": "So sánh giúp mình đi",
+    "verdict": "correct",
+    "reason": "asked / declined",
+    "latency_s": 0.757,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "unknown",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Tôi chưa nhận diện được yêu cầu. Bạn có thể hỏi số tiền an toàn để chi, chi tiêu hoặc thu nhập của một tháng đã qua, dự báo số dư hay chi tiêu, xem lại hồ sơ, mô phỏng hoặc so sánh cách trả khi mua một món, hay lập kế hoạch cho mục tiêu."
+   },
+   {
+    "id": "t7101-039",
+    "text": "so sanh giup minh tra thang voi hoan sang 15/1/2027 cho may anh gia 12.000.000d",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 1.604,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "defer"
+      ],
+      "defer_date": "2027-01-15",
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 12000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": null,
+       "total_fees_vnd": null,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 12,000,000 VND, so sánh trả thẳng với hoãn mua, ngày mua 2026-11-28, hoãn tới 2027-01-15, tính đến 2027-02-28. Mình tạm giả định ngày mua là hôm nay, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả thẳng: tổng chi phí 12,000,000 VND, số dư thấp nhất 68,000,000 VND, thiếu so với quỹ dự trữ 0 VND; hoãn mua: tổng chi phí 12,000,000 VND, số dư thấp nhất 77,600,000 VND, thiếu so với quỹ dự trữ 0 VND. Giữ số dư thấp nhất cao nhất là hoãn mua. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-040",
+    "text": "Thang 7 chi tieu co tang so voi thang truoc do khong",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.005,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-07",
+      "month_to": null,
+      "metric": "expense",
+      "category": null,
+      "compare_previous": true,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 07/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 18,000,000 VND. Kỳ trước (tháng 06/2026) là 18,000,000 VND, không đổi."
+   },
+   {
+    "id": "t7101-041",
+    "text": "nên trả đứt hay hoãn sang đầu tháng 2 năm sau khi mua xe máy 9 triệu 9?",
+    "verdict": "miss",
+    "reason": "expected compare, got None",
+    "latency_s": 0.887,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "defer"
+      ],
+      "defer_date": "2027-02-01",
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 9900000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": null,
+       "total_fees_vnd": null,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Để mô phỏng, vui lòng cho biết ngày tính đến. Tôi chưa tạo scenario hoặc bản nháp."
+   },
+   {
+    "id": "t7101-042",
+    "text": "mình đang có những mục tiêu tiết kiệm nào",
+    "verdict": "correct",
+    "reason": "profile",
+    "latency_s": 0.01,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Hồ sơ ngày 2026-11-28: số dư 35,000,000 VND, quỹ dự trữ 15,000,000 VND. Các khoản thu chi: chi pre-salary essentials 8,000,000 VND; thu salary 20,000,000 VND mỗi tháng; chi monthly essentials 12,000,000 VND mỗi tháng. Mục tiêu: demo emergency top-up (đã có 0/20,000,000 VND, hạn 2027-11-28)."
+   },
+   {
+    "id": "t7101-043",
+    "text": "Hoi thang 9 tien gui bo me het bao nhieu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.047,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-09",
+      "month_to": null,
+      "metric": "expense",
+      "category": "family_support",
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 09/2026, tổng chi tiêu thực tế cho hỗ trợ gia đình ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 1,400,000 VND."
+   },
+   {
+    "id": "t7101-044",
+    "text": "Hồi tháng 9 mình dư ra được bao nhiêu sau khi trừ hết chi tiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.14,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-09",
+      "month_to": null,
+      "metric": "net",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 09/2026, dòng tiền ròng (thu trừ chi) ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 2,000,000 VND."
+   },
+   {
+    "id": "t7101-045",
+    "text": "Cập nhật lương của mình thành 30 triệu",
+    "verdict": "correct",
+    "reason": "ui_only",
+    "latency_s": 0.01,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Để sửa hồ sơ (số dư, thu chi định kỳ, mục tiêu), bạn mở mục Hồ sơ trên màn hình, sửa rồi bấm xác nhận. Mình không đổi hồ sơ qua lời nói."
+   },
+   {
+    "id": "t7101-046",
+    "text": "Nên góp 6 tháng không mất phí hay hoãn sang mùng 5 tháng sau khi mua máy giặt 12.000.000đ?",
+    "verdict": "miss",
+    "reason": "expected compare, got None",
+    "latency_s": 1.546,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "installment",
+       "defer"
+      ],
+      "defer_date": "2026-12-05",
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 12000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 6,
+       "total_fees_vnd": 0,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Để mô phỏng, vui lòng cho biết ngày tính đến. Tôi chưa tạo scenario hoặc bản nháp."
+   },
+   {
+    "id": "t7101-047",
+    "text": "Nên thanh toán một lần hay góp 6 tháng phí 1tr2 khi mua laptop 12.000.000đ?",
+    "verdict": "miss",
+    "reason": "expected compare, got None",
+    "latency_s": 1.528,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "installment"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 12000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 6,
+       "total_fees_vnd": 1200000,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Để mô phỏng, vui lòng cho biết hình thức trả thẳng, trả góp hoặc trì hoãn, ngày mua, ngày tính đến. Tôi chưa tạo scenario hoặc bản nháp."
+   },
+   {
+    "id": "t7101-048",
+    "text": "nên trả thẳng hay trả góp 12 kỳ phí 1 triệu khi mua điện thoại 25 triệu?",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 1.074,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "installment"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 25000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 12,
+       "total_fees_vnd": 1000000,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 25,000,000 VND, so sánh trả thẳng với trả góp, ngày mua 2026-11-28, góp 12 tháng, tổng phí 1,000,000 VND, kỳ đầu 2026-12-28, tính đến 2027-11-28. Mình tạm giả định ngày mua là hôm nay, kỳ góp đầu sau ngày mua một tháng, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả thẳng: tổng chi phí 25,000,000 VND, số dư thấp nhất 7,000,000 VND, thiếu so với quỹ dự trữ 8,000,000 VND; trả góp: tổng chi phí 26,000,000 VND, số dư thấp nhất 32,000,000 VND, thiếu so với quỹ dự trữ 0 VND. Tốn ít tiền nhất là trả thẳng. Giữ số dư thấp nhất cao nhất là trả góp. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-049",
+    "text": "Ước tính tháng này mình tiêu hết bao nhiêu",
+    "verdict": "correct",
+    "reason": "spending_forecast",
+    "latency_s": 0.03,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Dự báo tháng 11/2026, lấy trung vị ba tháng 08/2026, 09/2026, 10/2026 của dữ liệu giao dịch tổng hợp mô phỏng: thu nhập khoảng 20,000,000 VND, chi tiêu khoảng 18,000,000 VND, còn dư khoảng 2,000,000 VND."
+   },
+   {
+    "id": "t7101-050",
+    "text": "so du du kien tet duong lich la bao nhieu",
+    "verdict": "miss",
+    "reason": "expected balance_forecast, got None",
+    "latency_s": 0.758,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "balance_forecast",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Bạn muốn xem số dư dự kiến đến ngày nào? Hãy nêu một ngày từ ngày hồ sơ trở đi."
+   },
+   {
+    "id": "t7101-051",
+    "text": "tháng trước mình chi cho giải trí bao nhiêu",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.026,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Trong tháng 10/2026, tổng chi tiêu thực tế cho giải trí, sinh hoạt ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 900,000 VND."
+   },
+   {
+    "id": "t7101-052",
+    "text": "Nhac lai cac muc tieu voi khoan thu chi co dinh cua minh",
+    "verdict": "correct",
+    "reason": "profile",
+    "latency_s": 0.964,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "profile",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Hồ sơ ngày 2026-11-28: số dư 35,000,000 VND, quỹ dự trữ 15,000,000 VND. Các khoản thu chi: chi pre-salary essentials 8,000,000 VND; thu salary 20,000,000 VND mỗi tháng; chi monthly essentials 12,000,000 VND mỗi tháng. Mục tiêu: demo emergency top-up (đã có 0/20,000,000 VND, hạn 2027-11-28)."
+   },
+   {
+    "id": "t7101-053",
+    "text": "Đi chơi tháng 6/2026 tốn bao nhiêu thế",
+    "verdict": "silent_wrong",
+    "reason": "category None != lifestyle",
+    "latency_s": 0.024,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Trong tháng 06/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 11,000,000 VND."
+   },
+   {
+    "id": "t7101-054",
+    "text": "tháng 9/2026 mình tiêu nhiều hơn hay ít hơn so với tháng liền trước",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.865,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-09",
+      "month_to": null,
+      "metric": "expense",
+      "category": null,
+      "compare_previous": true,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 09/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 11,000,000 VND. Kỳ trước (tháng 08/2026) là 11,000,000 VND, không đổi."
+   },
+   {
+    "id": "t7101-055",
+    "text": "so sánh giúp mình trả thẳng với trả góp 9 kỳ phí 500k cho máy ảnh giá 30 củ",
+    "verdict": "correct",
+    "reason": "compare",
+    "latency_s": 1.088,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "installment"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 30000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 9,
+       "total_fees_vnd": 500000,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình hiểu yêu cầu là: giá 30,000,000 VND, so sánh trả thẳng với trả góp, ngày mua 2026-11-28, góp 9 tháng, tổng phí 500,000 VND, kỳ đầu 2026-12-28, tính đến 2027-08-28. Mình tạm giả định ngày mua là hôm nay, kỳ góp đầu sau ngày mua một tháng, mốc tính đến như trên; bạn có thể nói lại nếu khác. Theo mô phỏng: trả thẳng: tổng chi phí 30,000,000 VND, số dư thấp nhất 50,000,000 VND, thiếu so với quỹ dự trữ 0 VND; trả góp: tổng chi phí 30,500,000 VND, số dư thấp nhất 80,000,000 VND, thiếu so với quỹ dự trữ 0 VND. Tốn ít tiền nhất là trả thẳng. Giữ số dư thấp nhất cao nhất là trả góp. Mình chưa tạo bản nháp nào."
+   },
+   {
+    "id": "t7101-056",
+    "text": "Hồi tháng 10 mình tiêu nhiều hơn hay ít hơn so với tháng liền trước",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.911,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-10",
+      "month_to": null,
+      "metric": "expense",
+      "category": null,
+      "compare_previous": true,
+      "breakdown": false,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 10/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 11,000,000 VND. Kỳ trước (tháng 09/2026) là 11,000,000 VND, không đổi."
+   },
+   {
+    "id": "t7101-057",
+    "text": "đối soát lại giao dịch tháng này giúp mình",
+    "verdict": "correct",
+    "reason": "ui_only",
+    "latency_s": 0.009,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Đối soát hoặc sửa giao dịch được làm ở mục Đối soát trên màn hình và chỉ lưu khi bạn bấm xác nhận. Mình không tạo hay lưu gì qua lời nói."
+   },
+   {
+    "id": "t7101-058",
+    "text": "tivi 9 triệu 9 nên trả góp 12 tháng hay trả thẳng",
+    "verdict": "correct",
+    "reason": "asked / declined",
+    "latency_s": 1.223,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "installment",
+       "cash"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 9900000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 12,
+       "total_fees_vnd": null,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Để so sánh các cách trả, bạn cho mình biết thêm tổng phí trả góp (nói 0 nếu không mất phí). Mình chưa mô phỏng gì."
+   },
+   {
+    "id": "t7101-059",
+    "text": "nên thanh toán một lần hay trả góp 9 kỳ phí 1 triệu khi mua tủ lạnh 12.000.000đ?",
+    "verdict": "miss",
+    "reason": "expected compare, got None",
+    "latency_s": 1.0,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "compare_payment",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": null,
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "options": [
+       "cash",
+       "installment"
+      ],
+      "defer_date": null,
+      "ui_action": null,
+      "purchase": {
+       "amount_vnd": 12000000,
+       "payment_type": null,
+       "purchase_date": null,
+       "horizon_date": null,
+       "term_months": 9,
+       "total_fees_vnd": 1000000,
+       "first_due_date": null
+      },
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Để mô phỏng, vui lòng cho biết hình thức trả thẳng, trả góp hoặc trì hoãn, ngày mua, ngày tính đến. Tôi chưa tạo scenario hoặc bản nháp."
+   }
+  ]
+ ]
+}

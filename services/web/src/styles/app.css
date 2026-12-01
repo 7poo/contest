@@ -51,11 +51,13 @@ button:focus-visible, input:focus-visible, .suggestion-chip:focus-visible {
   padding: 0 16px calc(var(--input-bar-height) + 96px);
   display: flex;
   flex-direction: column;
+  font-size: 15px;
+  line-height: 1.45;
 }
 
 /* Header */
-.header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 0; }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.1rem; white-space: nowrap; }
+.header { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0; }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 1rem; white-space: nowrap; }
 .demo-badge {
   border: 1px solid #edb5d6;
   border-radius: var(--radius-pill);
@@ -127,16 +129,18 @@ button:focus-visible, input:focus-visible, .suggestion-chip:focus-visible {
   box-shadow: 0 8px 20px #63385a0d;
 }
 
-/* Transcript */
-.transcript { display: flex; flex-direction: column; gap: 12px; padding: 12px 0; }
-.chat-row { display: flex; align-items: flex-end; gap: 8px; }
+/* Transcript: compact enough for a 390 px phone viewport, while 14 px text
+   remains above the usual minimum readable mobile body size. */
+.transcript { display: flex; flex-direction: column; gap: 8px; padding: 8px 0; }
+.chat-row { display: flex; align-items: flex-end; gap: 6px; }
 .chat-row--user { justify-content: flex-end; }
 .chat-bubble {
   margin: 0;
-  max-width: 78%;
-  padding: 12px 16px;
+  max-width: calc(100% - 38px);
+  padding: 10px 12px;
   border-radius: var(--radius-bubble);
-  line-height: 1.5;
+  font-size: 14px;
+  line-height: 1.45;
   overflow-wrap: anywhere;
 }
 .chat-bubble--user {
@@ -152,9 +156,9 @@ button:focus-visible, input:focus-visible, .suggestion-chip:focus-visible {
 }
 
 /* Workspace */
-.workspace { display: grid; gap: 14px; padding: 8px 0 16px; }
+.workspace { display: grid; gap: 10px; padding: 6px 0 14px; }
 .panel {
-  padding: 20px;
+  padding: 14px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
   background: var(--color-surface);
@@ -548,9 +552,12 @@ footer { margin: 24px 0 8px; color: var(--color-body); font-size: .8rem; text-al
 .metric-month-row--head { color: var(--color-body); font-weight: 800; background: var(--color-surface-tint); }
 
 @media (max-width: 480px) {
-  .app { padding: 0 14px calc(var(--input-bar-height) + 110px); }
+  .app { padding: 0 12px calc(var(--input-bar-height) + 104px); font-size: 14px; }
+  .header { padding: 10px 0; }
+  .demo-badge { padding: 5px 10px; font-size: .74rem; }
   .metrics { grid-template-columns: 1fr; }
-  .chat-bubble { max-width: 86%; }
+  .chat-bubble { max-width: calc(100% - 34px); padding: 9px 11px; font-size: 14px; }
+  .panel { padding: 12px; border-radius: 18px; }
   .input-bar-row { gap: 6px; }
   .composer-field { padding-left: 10px; gap: 5px; }
   .composer-sparkle { width: 18px; height: 18px; }
