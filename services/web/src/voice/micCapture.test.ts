@@ -46,6 +46,31 @@ it("caps continuous speech at 30 seconds of PCM", () => {
   expect(onUtterance.mock.calls[0][0].byteLength).toBe(2 * 512 * Math.floor(MAX_CAPTURE_SAMPLES / 512));
 });
 
+it("keeps short pauses in one turn and finalizes after 700 ms of silence", () => {
+  const onUtterance = vi.fn();
+  const endpoint = new VoiceEndpoint({ speechStartMs: 64, silenceMs: 700, onUtterance });
+  const speech = new Float32Array(512 * 9).fill(0.12);
+  endpoint.push(speech, PCM_SAMPLE_RATE);
+  endpoint.push(new Float32Array(512 * 15), PCM_SAMPLE_RATE);
+  expect(onUtterance).not.toHaveBeenCalled();
+  endpoint.push(speech, PCM_SAMPLE_RATE);
+  endpoint.push(new Float32Array(512 * 21), PCM_SAMPLE_RATE);
+  expect(onUtterance).not.toHaveBeenCalled();
+  endpoint.push(new Float32Array(512), PCM_SAMPLE_RATE);
+  expect(onUtterance).toHaveBeenCalledOnce();
+});
+
+it("can send a quiet utterance missed by VAD without replaying buffered audio", () => {
+  const onUtterance = vi.fn();
+  const endpoint = new VoiceEndpoint({ onUtterance });
+  endpoint.push(new Float32Array(512 * 12).fill(0.01), PCM_SAMPLE_RATE);
+  expect(onUtterance).not.toHaveBeenCalled();
+  expect(endpoint.finish()).toBe(true);
+  expect(endpoint.finish()).toBe(false);
+  endpoint.push(new Float32Array(512 * 30), PCM_SAMPLE_RATE);
+  expect(onUtterance).toHaveBeenCalledOnce();
+});
+
 it("uses Silero probabilities when ready and discards in-flight detections on abort", async () => {
   let finish!: (probability: number) => void;
   const dispose = vi.fn();

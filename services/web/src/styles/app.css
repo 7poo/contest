@@ -492,6 +492,17 @@ button:focus-visible, input:focus-visible, .suggestion-chip:focus-visible {
   line-height: 1.35;
 }
 
+.call-send-button {
+  display: block;
+  min-height: 44px;
+  margin: 0 auto;
+  padding: 0 12px;
+  background: transparent;
+  color: var(--color-heading);
+  text-decoration: underline;
+}
+.call-send-button:disabled { opacity: .5; }
+
 footer { margin: 24px 0 8px; color: var(--color-body); font-size: .8rem; text-align: center; }
 
 .bill-split-flow { display: grid; gap: 14px; }

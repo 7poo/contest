@@ -31,6 +31,7 @@ try {
   const transcriptions = [];
   const playbacks = [];
   let realtimeRequests = 0;
+  let emptyTranscript = false;
   page.on("pageerror", (error) => pageErrors.push(error.message));
   page.on("request", (request) => {
     if (new URL(request.url()).pathname.endsWith("/realtime/session")) realtimeRequests += 1;
@@ -66,6 +67,7 @@ try {
     };
 
     navigator.mediaDevices.getUserMedia = async () => {
+      if (window.voiceTest.denyMic) throw new DOMException("Denied", "NotAllowedError");
       window.voiceTest.capturedFrames = 0;
       const context = new AudioContext();
       const destination = context.createMediaStreamDestination();
@@ -77,9 +79,9 @@ try {
       gain.connect(destination);
       oscillator.start();
       await context.resume();
-      window.voiceTest.speak = () => {
+      window.voiceTest.speak = (seconds = 0.35) => {
         gain.gain.setValueAtTime(0.4, context.currentTime);
-        gain.gain.setValueAtTime(0, context.currentTime + 0.35);
+        gain.gain.setValueAtTime(0, context.currentTime + seconds);
       };
       const [track] = destination.stream.getAudioTracks();
       window.voiceTest.track = track;
@@ -102,7 +104,7 @@ try {
       bytes: pcm?.length,
       nonSilent: pcm?.some((byte) => byte !== 0),
     });
-    await route.fulfill({ json: { transcript: QUESTION } });
+    await route.fulfill({ json: { transcript: emptyTranscript ? "" : QUESTION } });
   });
   await page.route("**/voice/speech", async (route) => {
     const request = route.request();
@@ -164,6 +166,7 @@ try {
     await page.waitForFunction(() => window.voiceTest.capturedFrames >= 10);
     const endCall = page.getByRole("button", { name: "Kết thúc cuộc gọi", exact: true });
     await endCall.waitFor();
+    await page.locator(".voice-status").getByText(/chưa thấy tín hiệu từ mic/i).waitFor();
 
     let starts = await page.evaluate(() => window.voiceTest.starts);
     const stops = await page.evaluate(() => window.voiceTest.stops);
@@ -181,11 +184,26 @@ try {
     assert.equal(playbacks.length, 4);
     assert.ok(playbacks[3].body.turn_id > thirdTurnId);
 
+    emptyTranscript = true;
+    const framesBeforeManualSend = await page.evaluate(() => {
+      window.voiceTest.speak(2);
+      return window.voiceTest.capturedFrames;
+    });
+    await page.waitForFunction((count) => window.voiceTest.capturedFrames >= count + 10, framesBeforeManualSend);
+    await page.getByRole("button", { name: "Gửi câu vừa nói", exact: true }).click();
+    await page.locator(".voice-status").getByText(/chưa nghe rõ lời nói/i).waitFor();
+    assert.ok(await endCall.isVisible());
+    assert.equal(playbacks.length, 4);
+
     await endCall.click();
     await page.waitForFunction(() => window.voiceTest.track.readyState === "ended");
-    await page.getByRole("button", { name: "Gọi trực tiếp", exact: true }).waitFor();
+    const startCall = page.getByRole("button", { name: "Gọi trực tiếp", exact: true });
+    await page.evaluate(() => { window.voiceTest.denyMic = true; });
+    await startCall.click();
+    await page.locator(".voice-status").getByText(/mic đang bị chặn/i).waitFor();
+    assert.ok(await startCall.isVisible());
   }
-  assert.equal(transcriptions.length, CHECK_DUPLEX ? 4 : 2);
+  assert.equal(transcriptions.length, CHECK_DUPLEX ? 5 : 2);
   for (const transmission of transcriptions) {
     assert.ok(transmission.authenticated);
     assert.equal(transmission.contentType, "application/octet-stream");

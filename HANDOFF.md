@@ -1,5 +1,15 @@
 # Handoff log
 
+## 2026-12-02 — Chốt câu thoại nhanh hơn và gửi thủ công trong cuộc gọi
+
+Giảm ngưỡng im lặng của call từ 1.000 xuống 700 ms, yêu cầu tự điều chỉnh độ khuếch đại mic và thêm nút **Gửi câu vừa nói**. Nút gửi dùng đoạn đang thu hoặc tối đa 12 giây audio gần nhất nếu VAD chưa bắt được đoạn nói. Buffer nằm trong bộ nhớ trình duyệt và được xóa sau khi gửi. Kết quả chép lời rỗng, thiếu tín hiệu và bị chặn mic có thông báo riêng.
+
+- `npm --prefix services/web test` → 95 passed. `npm --prefix services/web run build` với hai cờ voice bật → pass.
+- `node services/web/e2e/local-voice.spec.mjs` với `WEB_URL=http://127.0.0.1:5174/`, `VOICE_E2E_DUPLEX=1` → pass, gồm gửi thủ công trước khi tự chốt, transcript rỗng và quyền mic bị chặn.
+- `node services/web/e2e/voice-models.spec.mjs` với `VOICE_E2E_DUPLEX=1` và WAV giả lập → pass với Zipformer và VieNeu thật. `git diff --check` và `uv run --frozen --extra dev ruff check .` → pass.
+
+Demo local vẫn chạy ở http://127.0.0.1:5174/. Kết quả trên mic và môi trường người hỏi cần thử lại. Chữ xuất hiện khi đoạn nói đã chốt và Zipformer trả transcript.
+
 ## 2026-12-02 — Tham chiếu phương án và bàn giao bản build
 
 V06, V08, V19 và V20 dùng các kết quả đã được server trả về. Phương án mua được đọc lại từ kho scenario theo bearer, snapshot và version. Planning dùng đúng cặp phương án của revision hiện hành. Chọn mơ hồ thì hỏi số thứ tự. Chọn rõ chỉ tạo một nháp và chờ xác nhận trên UI. Bộ nhớ tham chiếu chỉ giữ ID và thứ tự trong tiến trình API.

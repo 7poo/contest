@@ -159,6 +159,7 @@ export interface ChatState {
   callAvailable: boolean;
   callActive: boolean;
   toggleCall: () => void;
+  sendCallUtterance: () => void;
   /** Honest "voice fell back to text" indicator for the mic button's status line; null once there is nothing to report. */
   voiceFallbackNotice: string | null;
   /** Clears structured results after a receipt or snapshot change. */
@@ -176,8 +177,11 @@ const FALLBACK_NOTICE: Record<FallbackReason, string> = {
   no_provider_configured: "Giọng nói chưa được cấu hình trong bản demo này — hãy nhập câu hỏi để tiếp tục bằng văn bản.",
   webrtc_connect_failed: "Không kết nối được dịch vụ giọng nói — hãy nhập câu hỏi để tiếp tục bằng văn bản.",
   provider_disconnected: "Mất kết nối giọng nói — hãy nhập câu hỏi để tiếp tục bằng văn bản.",
+  no_speech_detected: "Chưa nghe rõ lời nói. Hãy nói lại gần mic hoặc nhập câu hỏi.",
   explicit_user_choice: "Đã chọn dùng văn bản — hãy nhập câu hỏi để gửi.",
 };
+
+const CALL_NO_MIC_SIGNAL = "Chưa thấy tín hiệu từ mic. Hãy nói thử và kiểm tra mic đang chọn trong trình duyệt.";
 
 function errorMessage(cause: unknown): string {
   if (!(cause instanceof ApiError)) return "Không gửi được câu hỏi. Kiểm tra kết nối rồi thử lại.";
@@ -225,7 +229,7 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
   const contextRef = useRef({ sessionId, snapshotId, version: profileVersion });
   const controllerRef = useRef<AbortController | null>(null);
   const [speechPlayer] = useState(() => new StreamingSpeechPlayer());
-  const callRef = useRef<{ close: () => void } | null>(null);
+  const callRef = useRef<{ close: () => void; send: () => void } | null>(null);
   const voiceStartControllerRef = useRef<AbortController | null>(null);
   const activeVoiceRef = useRef<{
     adapter: VoiceProviderAdapter;
@@ -630,11 +634,14 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
     stopActiveVoice();
     const lifetime = new AbortController();
     let capture: Awaited<ReturnType<typeof openMicCapture>> | undefined;
+    let microphoneSignal = false;
+    let signalCheck: number | undefined;
     const close = () => {
       if (callRef.current?.close !== close) return;
       callRef.current = null;
       lifetime.abort();
       window.clearTimeout(deadline);
+      window.clearTimeout(signalCheck);
       controllerRef.current?.abort();
       capture?.close();
       endpoint.reset();
@@ -645,7 +652,8 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
       setCallActive(false);
     };
     const endpoint = new VoiceEndpoint({
-      silenceMs: 1_000,
+      silenceMs: 700,
+      speechStartMs: 64,
       onSpeechStart: () => {
         if (lifetime.signal.aborted) return;
         controllerRef.current?.abort();
@@ -657,7 +665,7 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
         void runTurn("", async (context, signal, requestId) => {
           const transcript = await transcribeVoice(context.token, pcm, signal);
           if (signal.aborted || lifetime.signal.aborted) throw new DOMException("Aborted", "AbortError");
-          if (!transcript.trim()) throw new Error("empty transcript");
+          setVoiceFallbackNotice(null);
           setMessages((previous) => [...previous, { id: crypto.randomUUID(), role: "user", text: transcript }]);
           const cursor = workflowRef.current;
           const workflowFields =
@@ -677,14 +685,26 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
       },
     });
     const deadline = window.setTimeout(close, 5 * 60_000);
-    callRef.current = { close };
+    callRef.current = {
+      close,
+      send: () => {
+        if (!endpoint.finish()) setVoiceFallbackNotice(CALL_NO_MIC_SIGNAL);
+      },
+    };
     void endpoint.enableSilero(lifetime.signal);
     setVoiceFallbackNotice(null);
     setCallActive(true);
     voice.setProcessing(true);
     void openMicCapture({
       signal: lifetime.signal,
-      onAudio: (samples, sampleRate) => endpoint.push(samples, sampleRate),
+      onAudio: (samples, sampleRate) => {
+        if (!microphoneSignal && samples.some((sample) => Math.abs(sample) >= 0.005)) {
+          microphoneSignal = true;
+          window.clearTimeout(signalCheck);
+          setVoiceFallbackNotice((notice) => notice === CALL_NO_MIC_SIGNAL ? null : notice);
+        }
+        endpoint.push(samples, sampleRate);
+      },
       onMicrophoneStream: voice.setMicrophoneStream,
       onEnded: close,
     }).then((handle) => {
@@ -694,12 +714,28 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
       }
       capture = handle;
       voice.setListening(true);
-    }).catch(() => {
+      if (!microphoneSignal) {
+        signalCheck = window.setTimeout(() => {
+          if (!lifetime.signal.aborted && !microphoneSignal) setVoiceFallbackNotice(CALL_NO_MIC_SIGNAL);
+        }, 6_000);
+      }
+    }).catch((cause) => {
       if (lifetime.signal.aborted) return;
       close();
-      setVoiceFallbackNotice("Không mở được cuộc gọi. Bạn có thể tiếp tục bằng văn bản.");
+      const reason = cause instanceof ProviderUnavailableError ? cause.reason : "mic_unavailable";
+      if (reason === "mic_permission_denied") {
+        voice.setPermission("denied");
+        setVoiceFallbackNotice("Mic đang bị chặn. Hãy cấp quyền mic cho trang này rồi bấm gọi lại.");
+      } else {
+        voice.setPermission("unavailable");
+        setVoiceFallbackNotice(window.isSecureContext
+          ? "Không mở được mic. Kiểm tra mic đang chọn trong trình duyệt rồi thử lại."
+          : "Trang cần chạy trên localhost hoặc HTTPS để dùng mic.");
+      }
     });
   }, [session, profile, busy, speechPlayer, stopActiveVoice, stopSpeech, voice, runTurn]);
+
+  const sendCallUtterance = useCallback(() => callRef.current?.send(), []);
 
   const askSuggestion = useCallback(
     (suggestion: Suggestion, asOf: string) => {
@@ -746,6 +782,7 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
     callAvailable: duplexVoiceEnabled(),
     callActive,
     toggleCall,
+    sendCallUtterance,
     voiceFallbackNotice,
     clearWorkspace,
   };

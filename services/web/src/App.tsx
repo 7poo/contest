@@ -69,6 +69,7 @@ export default function App() {
               callAvailable={chat.callAvailable}
               callActive={chat.callActive}
               onToggleCall={chat.toggleCall}
+              onSendCallUtterance={chat.sendCallUtterance}
               voiceFallbackNotice={chat.voiceFallbackNotice}
             />
           </>

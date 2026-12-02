@@ -75,7 +75,7 @@ Cài [worker và model](services/voice_call/README.md#worker-audio-riêng-cho-ap
 .\scripts\start-voice-local.ps1
 ```
 
-Mở http://127.0.0.1:5174/. Nút **Nói** bắt đầu hoặc chốt một lượt. Nút hình điện thoại mở hoặc kết thúc cuộc gọi thử nghiệm. Script tải model khi cần và làm nóng bằng một câu giả lập trước khi báo sẵn sàng. Dùng `-TtsEngine turbo-fp32` nếu không có CUDA hoặc `-SkipWarmup` để bỏ qua bước làm nóng. API và worker chạy trên loopback, với DB demo riêng trong thư mục tạm. [Kế hoạch và bảng nghiệm thu](docs/voice-implementation-plan.md)
+Mở http://127.0.0.1:5174/. Nút **Nói** bắt đầu hoặc chốt một lượt. Nút hình điện thoại mở hoặc kết thúc cuộc gọi thử nghiệm. Khi chưa tự chốt được do tiếng nền, bấm **Gửi câu vừa nói** để gửi đoạn thu gần nhất mà vẫn ở trong cuộc gọi. Script tải model khi cần và làm nóng bằng một câu giả lập trước khi báo sẵn sàng. Dùng `-TtsEngine turbo-fp32` nếu không có CUDA hoặc `-SkipWarmup` để bỏ qua bước làm nóng. API và worker chạy trên loopback, với DB demo riêng trong thư mục tạm. [Kế hoạch và bảng nghiệm thu](docs/voice-implementation-plan.md)
 
 Khi triển khai qua HTTPS, API kết nối worker trên mạng nội bộ. Với Nginx, mount riêng bản Silero đã tải vào `/usr/share/nginx/html/voice-models/silero_vad.onnx` ở chế độ chỉ đọc. Trình duyệt kiểm hash của model và xử lý phát hiện tiếng nói tại thiết bị. Khi thiếu model, trình duyệt dùng phát hiện theo mức âm lượng. Độ chính xác và hiện tượng vọng âm cần kiểm trên từng thiết bị.
 

@@ -14,6 +14,7 @@ interface InputBarProps {
   callAvailable?: boolean;
   callActive?: boolean;
   onToggleCall?: () => void;
+  onSendCallUtterance?: () => void;
   /** Honest "voice fell back to text" status line; null when there is nothing to report. */
   voiceFallbackNotice: string | null;
 }
@@ -44,6 +45,7 @@ export default function InputBar({
   callAvailable,
   callActive,
   onToggleCall,
+  onSendCallUtterance,
   voiceFallbackNotice,
 }: InputBarProps) {
   const [text, setText] = useState("");
@@ -207,11 +209,23 @@ export default function InputBar({
         </div>
       )}
       <p id={statusId} className="voice-status" role="status">
-        {STATE_LABEL[voice.voiceState]}
+        {callActive && voice.voiceState === "listening"
+          ? "Cuộc gọi đang nghe. Bạn nói trước, rồi ngừng một nhịp để gửi."
+          : STATE_LABEL[voice.voiceState]}
         {voice.permission === "denied" && !voiceFallbackNotice && " · Trình duyệt từ chối quyền dùng mic — hãy nhập câu hỏi bằng văn bản."}
         {voice.permission === "unavailable" && !voiceFallbackNotice && " · Thiết bị này không hỗ trợ mic — hãy nhập câu hỏi bằng văn bản."}
         {voiceFallbackNotice && ` · ${voiceFallbackNotice}`}
       </p>
+      {callActive && voice.voiceState === "listening" && (
+        <button
+          type="button"
+          className="call-send-button"
+          disabled={disabled || busy}
+          onClick={onSendCallUtterance}
+        >
+          Gửi câu vừa nói
+        </button>
+      )}
     </div>
   );
 }

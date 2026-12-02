@@ -22,9 +22,11 @@ export async function transcribeVoice(token: string, pcm: ArrayBuffer, signal?: 
     throw new ProviderUnavailableError("provider_disconnected");
   }
   signal?.throwIfAborted();
-  const text = typeof response?.transcript === "string" ? response.transcript.trim() : "";
-  if (!text || text.length > MAX_TRANSCRIPT_LENGTH) {
+  if (typeof response?.transcript !== "string") {
     throw new ProviderUnavailableError("provider_disconnected");
   }
+  const text = response.transcript.trim();
+  if (!text) throw new ProviderUnavailableError("no_speech_detected");
+  if (text.length > MAX_TRANSCRIPT_LENGTH) throw new ProviderUnavailableError("provider_disconnected");
   return text;
 }
