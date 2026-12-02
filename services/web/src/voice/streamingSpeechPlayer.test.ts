@@ -4,6 +4,7 @@ import { StreamingSpeechPlayer } from "./streamingSpeechPlayer";
 class FakeSource {
   buffer?: { duration: number; samples: Float32Array };
   onended: (() => void) | null = null;
+  playbackRate = { value: 1 };
   connect = vi.fn();
   disconnect = vi.fn();
   start = vi.fn();

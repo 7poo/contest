@@ -110,7 +110,8 @@ def test_missing_installment_terms_are_asked_one_at_a_time(demo):
     _turn(api, headers, profile, "mua laptop 25 triệu trả góp")
     term_only = _turn(api, headers, profile, "12 tháng")
     assert term_only["events"] == []
-    assert "tổng phí trả góp" in term_only["assistant_text"]
+    assert "tổng phí trả góp bao nhiêu" in term_only["assistant_text"].casefold()
+    assert term_only["assistant_text"].count("?") == 1
     free = _turn(api, headers, profile, "miễn phí")
     simulated = _payload(free, "ui.cashflow")["scenario"]
     assert (simulated["amount_vnd"], simulated["fees_vnd"]) == (25_000_000, 0)
@@ -252,7 +253,7 @@ def test_new_price_replaces_the_old_only_when_supported(demo):
     vague = _turn(api, headers, profile, "thế còn khoảng 22 triệu thì sao?")
     # An unconfirmed price is asked for; neither the old nor the vague one runs.
     assert vague["events"] == []
-    assert "số tiền mua bằng VND" in vague["assistant_text"]
+    assert "món này giá bao nhiêu?" in vague["assistant_text"].casefold()
     assert _count(url, scenarios) == before
 
 

@@ -1,5 +1,32 @@
 # Handoff log
 
+## 2026-12-02 — Giao diện Hupa, tháng gần nhất và tốc độ giọng
+
+- Đưa `services/web/` về giao diện của Hupa (`26f6337`). Bỏ code voice cũ không còn ai dùng (`state/conversation.ts`, `voice/useVoiceInput.ts`, `api/voice.ts`), thêm kiểu `VoiceTranscribeResponse`, bỏ `adoptDraft` thiếu `sessionId`. `ChatMessage` lấy từ `state/chat`.
+- `app.py` (`_metric_turn_text`): câu hỏi chi tiêu không nêu tháng, hoặc nêu kỳ sau dữ liệu mới nhất (tháng này, tháng 11), dùng tháng gần nhất có trong ledger và nói rõ điều đó. Kỳ trước dữ liệu bắt đầu vẫn bị từ chối. Cập nhật một test cũ yêu cầu hỏi lại, thêm test cho "tháng này".
+- Giọng đọc phát nhanh hơn 15% (`PLAYBACK_RATE = 1.15` trong `streamingSpeechPlayer.ts`, đổi pitch nhẹ). Thời gian im lặng để chốt câu nói giảm 700 → 500 ms trong `chat.ts`.
+- `uv run --frozen --extra dev python -m pytest -q` → 697 passed, 1 failed (test cũ nói trên, đã sửa; hai file `test_agent_tools.py` và `test_agent_text.py` chạy lại → 48 passed). `uv run --frozen --extra dev ruff check .` → pass. Trong `services/web`: `npm.cmd run typecheck` → pass, `npm.cmd test` → 110 passed, `npm.cmd run build` → pass (trước khi chỉnh tốc độ).
+- Còn mở: chưa nghe thử tốc độ 1.15 và ngưỡng 500 ms bằng người thật; câu hỏi theo ngày ("hôm qua") hiện trả số của cả tháng gần nhất; `origin/master` đang có commit revert giao diện (PR #5) nên chưa merge vào nhánh này.
+
+## 2026-12-02 — Web Bootstrap và hội thoại theo lượt
+
+- Ba agent Luna Max triển khai frontend, hội thoại và đóng gói. Review tích hợp kiểm bố cục, quyền mic, khôi phục kế hoạch, chỉnh sửa hồ sơ, bảo vệ bản nháp cũ và thứ tự ghi tin nhắn. Web có một cột trên điện thoại, hai cột trên desktop và composer trong tầm chạm. Hồ sơ, kế hoạch, chia bill, đối soát, thu chi và lịch sử chat có đường vào trong UI.
+- Mic PCM, WebRTC và text qua cùng API hội thoại đã xác thực. Câu hỏi tài chính dùng typed gateway và chỉ hỏi thêm từng dữ kiện. Số dư người dùng tự nêu cần cập nhật qua bản nháp Hồ sơ nếu muốn dùng để tính. Ngữ cảnh mua và phương án được giới hạn theo chat. Planning workflow vẫn giới hạn theo phiên và guard chạy trong tiến trình API.
+- `pwsh -NoProfile -File scripts/check.ps1` với PostgreSQL 16 cô lập, `OMP_NUM_THREADS=1` và `OPENBLAS_NUM_THREADS=1` → 708 passed, 6 skipped, Ruff pass. Script chạy `uv run --frozen --extra dev python -m pytest -q` và `uv run --frozen --extra dev ruff check .`.
+- Trong `services/web`: `npm.cmd test` → 109 passed, `npm.cmd run build` → pass. `npm.cmd run test:e2e` và `npm.cmd run test:e2e:layout` qua Nginx/PostgreSQL tại `http://127.0.0.1:38080/` → pass, gồm 320/375/1280 px, luồng draft/confirm, profile, restore, bill, đối soát và thu chi. Build còn cảnh báo chunk JS 789 kB.
+- `$env:VOICE_E2E_DUPLEX='1'; node services/web/e2e/local-voice.spec.mjs` → pass ở bản voice local. Gửi câu mua bằng mic, trả lời kỳ hạn bằng text và tải lại giữ chung lịch sử. `node services/web/e2e/voice-models.spec.mjs` → pass với WAV giả lập và model Zipformer/VieNeu thật ở chế độ bấm nói và duplex. Bản xem trước có mic tại `http://127.0.0.1:5174/`.
+- Node `fetch` dùng CA xuất từ Caddy xác thực HTTPS localhost, kiểm `/api/health` và tiếp tục hội thoại mua trả góp qua Caddy/Nginx/API. PostgreSQL chạy migration đến head trên stack riêng. Còn mở việc phát hành công khai qua domain và nghiệm thu mic trên thiết bị thứ hai.
+- Đã bỏ theo dõi Git hai SQLite QA trong `.local/` và giữ file tại máy. Bỏ các test route prototype WAV chưa được nối, chuyển ca kiểm WAV còn hữu ích sang pipeline test. Route PCM hiện hành có kiểm xác thực, giới hạn byte, TTS theo lượt/snapshot và không nhận văn bản tùy ý.
+
+## 2026-12-02 — Đóng gói triển khai HTTPS
+
+- Thêm profile Compose `deploy` với Caddy trước Nginx/web, tự cấp TLS, redirect HTTP→HTTPS và lưu trạng thái Caddy trong named volumes. API/DB/web tiếp tục bind loopback trên host; có thể đổi host port qua biến `FINTWIN_HOST_*`. API nhận `FINTWIN_WEB_ORIGIN`, cờ tin proxy, key WebRTC server-side và các Vite build flags công khai. Mật khẩu DB mới là `FINTWIN_DB_PASSWORD`; vẫn nhận tên cũ `FINTWIN_DEV_DB_PASSWORD`.
+- Nginx chuyển `X-Forwarded-For`/proto tới API, thêm response headers, stream route PCM voice có xác thực với giới hạn body 1 MiB; `.dockerignore` loại `.local`, SQLite, model và cache khỏi build context. Thêm [hướng dẫn triển khai](docs/deployment.md), cập nhật README và `.env.example`.
+- `docker compose --profile deploy config --quiet` → pass; `nginx -t` với cấu hình đã mount → pass; `caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile` → pass.
+- Với biến môi trường giả và project/ports cô lập: `docker compose -p fintwin-deploy-smoke --profile deploy build api web` → pass; `docker compose -p fintwin-deploy-smoke --profile deploy up -d` → DB/migration/API/web/Caddy chạy, DB/API healthy. `https://localhost:18443/` qua `curl -k` → 200; `/api/health` → `{"status":"ok"}`; tạo demo session và đọc `/api/profile` bằng bearer → pass; HTTP port 18081 → 308 HTTPS. Stack cô lập đang để lại tại HTTP `127.0.0.1:38080` cho browser E2E của integration.
+- Sau clarification cuối của API, `docker compose -p fintwin-deploy-smoke --profile deploy build api migrate` và `up -d api` → pass. Qua HTTPS bằng `Invoke-RestMethod -SkipCertificateCheck`, mở demo session/hội thoại, gửi “Tôi có thể chi 5 triệu an toàn không?” rồi tải lại hội thoại: amount được echo, phân biệt với số dư hiện tại, đúng một câu hỏi, không có UI event và assistant message lưu khớp lượt trả về. API/DB healthy; migration exited 0; Caddy/web đang chạy.
+- Còn mở: domain công khai, DNS/firewall và cấp cert ACME chưa thử; HTTPS localhost dùng chứng chỉ CA riêng của Caddy nên kiểm tra bằng `curl -k`, không phải nghiệm thu HTTPS public. Worker Zipformer/VieNeu không được đóng gói thành service Compose; chỉ ghi route private tùy chọn. Không chạy full pytest/Ruff cho slice deployment, không đổi `docs/release-gates.md`.
+
 ## 2026-12-02 — Nhập cập nhật từ các nhánh remote
 
 - Fetch cập nhật `origin/feat/deepseek-planner` lên `26f6337` (sáu commit chưa có trên `main`); fast-forward `main`. Nhánh này thêm lưu hội thoại/giao diện tiện ích và xóa skills đã vendored. `origin/feat/voice-input-pipeline` có hai commit riêng chưa nhập; đã merge vào `main`. `origin/feat/voice-call-duplex` đã nằm trong lịch sử `main`.

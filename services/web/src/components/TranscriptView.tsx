@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import ChatBubble from "./ChatBubble";
-import type { ChatMessage } from "../state/conversation";
+import type { ChatMessage } from "../state/chat";
 
 interface TranscriptViewProps {
   messages: ChatMessage[];

@@ -51,17 +51,19 @@ Từ Swagger, lấy `snapshot_id` qua `GET /profile`. Gọi `POST /tools/semanti
 
 ## Chạy Docker Compose với PostgreSQL
 
-Đặt mật khẩu local trong biến môi trường hoặc file `.env` đã được Git bỏ qua. Compose khởi động PostgreSQL 16, chạy Alembic migration rồi mở API và web.
+Đặt `FINTWIN_DB_PASSWORD` trong môi trường hoặc file `.env` đã được Git bỏ qua. Compose khởi động PostgreSQL 16, chạy Alembic migration rồi mở API và web. Tên cũ `FINTWIN_DEV_DB_PASSWORD` vẫn được hỗ trợ.
 
 ```powershell
-$env:FINTWIN_DEV_DB_PASSWORD = "<local password>"
+$env:FINTWIN_DB_PASSWORD = "<URL-safe password; 64 hex characters recommended>"
 docker compose up --build -d
 docker compose ps
 ```
 
-Mở web tại `http://127.0.0.1:8080/`. DB local ở `127.0.0.1:5433`, database/user là `fintwin`. Dữ liệu seed khi tạo phiên và nằm trong volume `fintwin_pg_data`. Nếu cần đối soát DWH sau khi tạo phiên, chạy `docker compose exec db psql -U fintwin -d fintwin -c "SELECT dwh.refresh();"`.
+Mở web tại `http://127.0.0.1:8080/`. DB local ở `127.0.0.1:5433`, database/user là `fintwin`. Dữ liệu seed khi tạo phiên và nằm trong named volume PostgreSQL của Compose. Nếu cần đối soát DWH sau khi tạo phiên, chạy `docker compose exec db psql -U fintwin -d fintwin -c "SELECT dwh.refresh();"`.
 
 `docker compose down` dừng stack và giữ volume. `compose.pgtest.yaml` cũng dùng cổng 5433, nên dừng stack demo trước khi chạy stack test.
+
+Để đưa web và toàn bộ API lên domain HTTPS trên một máy Linux, dùng profile Caddy và hướng dẫn [triển khai Docker Compose](docs/deployment.md). Caddy tự lấy và gia hạn chứng chỉ; PostgreSQL và API chỉ được bind vào loopback của máy chủ.
 
 ## Bật thử WebRTC local
 

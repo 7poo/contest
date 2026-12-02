@@ -2,7 +2,7 @@
 
 Đo các engine speech-to-text chạy **CPU, offline** theo ba tiêu chí của dự án: **xử lý tiếng Việt tốt, nhẹ, ổn định**. Kết quả và lý do chọn engine nằm trong [DECISIONS.md](DECISIONS.md); báo cáo từng lần chạy nằm ở `results/<thời-điểm>/report.md`.
 
-Bộ chấm điểm (chuẩn hoá WER, parser số tiền) là chính module production [`services/api/fintwin/voice/vi_text.py`](../../services/api/fintwin/voice/vi_text.py), nên benchmark đo đúng thứ được ship. Engine `fintwin-pipeline-*` chạy nguyên đường xử lý của `POST /voice/transcribe` (giải mã → VAD → cắt đoạn → STT).
+Bộ chấm điểm dùng module [`services/api/fintwin/voice/vi_text.py`](../../services/api/fintwin/voice/vi_text.py) để chuẩn hoá từ và đọc số tiền. Engine `fintwin-pipeline-*` đo pipeline WAV nguyên mẫu (giải mã, VAD, cắt đoạn và STT). Web hiện gửi PCM đến worker qua API đã xác thực. [Hợp đồng voice](../../docs/api-contract.md#adapter-voice-nội-bộ-vo-235)
 
 ## Chạy
 
@@ -21,9 +21,9 @@ uv run --script bench.py report                 # dựng lại report.md + summa
 
 Engine `fintwin-pipeline-*` cần file VAD: từ gốc repo chạy `uv run --frozen --extra voice python -m fintwin.voice.fetch_models`.
 
-### Thử nghiệm kịch bản (route thật)
+### Kết quả kịch bản WAV nguyên mẫu
 
-`scenarios.py` không so sánh engine. Nó bắn khoảng 60 trường hợp khó vào đúng `POST /voice/transcribe`, chia thành các nhóm:
+`scenarios.py` đã đo khoảng 60 trường hợp khó qua route WAV của bản nguyên mẫu. Script gọi chữ ký API thử nghiệm của nhánh cũ. Các nhóm đã đo gồm:
 - cách nói số tiền;
 - nhiễu (babble, nhạc, ù), méo, 8 kHz, stereo, ngắt quãng;
 - không có tiếng nói;
@@ -33,12 +33,7 @@ Engine `fintwin-pipeline-*` cần file VAD: từ gốc repo chạy `uv run --fro
 - điểm gãy;
 - giọng người thật (FLEURS) dưới 7 điều kiện.
 
-Mỗi trường hợp TTS chạy 3 lần và chỉ đạt khi cả 3 lần đúng. Chạy từ gốc repo, sau khi đã chạy `bench.py tts` và `bench.py fleurs`:
-
-```powershell
-uv sync --frozen --extra dev --extra voice
-uv run --frozen --extra dev --extra voice --with piper-tts --with jiwer --with soundfile python evals/asr_bench/scenarios.py
-```
+Mỗi trường hợp TTS chạy 3 lần và chỉ đạt khi cả 3 lần đúng. Để kiểm route hiện tại, chạy `uv run --frozen --extra dev python -m pytest -q tests/test_voice_routes.py`. Bài thử Chromium ở `services/web/e2e/local-voice.spec.mjs` kiểm luồng mic, hội thoại và phát giọng qua cùng hợp đồng PCM.
 
 Kết quả nằm ở `results/scenarios-<thời-điểm>.md` / `.csv`. Tóm tắt kết quả: mục "Thử nghiệm kịch bản" trong DECISIONS.md.
 

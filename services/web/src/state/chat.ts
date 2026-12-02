@@ -689,7 +689,7 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
       setCallActive(false);
     };
     const endpoint = new VoiceEndpoint({
-      silenceMs: 700,
+      silenceMs: 500,
       speechStartMs: 64,
       onSpeechStart: () => {
         if (lifetime.signal.aborted) return;

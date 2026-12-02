@@ -60,7 +60,7 @@ class ShownOptions:
 
 
 class OptionMemory:
-    """Keep only server-side pointers to the latest options per demo session."""
+    """Keep only server-side pointers to the latest options per memory scope."""
 
     def __init__(self) -> None:
         self._lock = Lock()
@@ -102,6 +102,10 @@ class OptionMemory:
                 entry[1],
             )
             return True
+
+    def clear(self, session_id: str) -> None:
+        with self._lock:
+            self._entries.pop(session_id, None)
 
 
 def option_number(request: OptionRequest, options: ShownOptions) -> int | None:
