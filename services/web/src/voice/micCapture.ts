@@ -61,7 +61,7 @@ export async function openMicCapture(options: MicCaptureOptions): Promise<MicCap
     const resume = context.resume();
     void resume.catch(() => {});
     stream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
     if (closed) for (const track of stream.getTracks()) track.stop();
     signal?.throwIfAborted();
@@ -165,6 +165,7 @@ const FRAME_SAMPLES = 512;
 const FRAME_MS = FRAME_SAMPLES * 1_000 / PCM_SAMPLE_RATE;
 const PRE_ROLL_FRAMES = Math.ceil(240 / FRAME_MS);
 const MAX_CAPTURE_FRAMES = Math.floor(MAX_CAPTURE_SAMPLES / FRAME_SAMPLES);
+const MANUAL_WINDOW_FRAMES = Math.floor(12_000 / FRAME_MS);
 const MAX_SILERO_BACKLOG = 12;
 
 /** Segment continuous audio with Silero when ready and RMS when Silero is unavailable. */
@@ -177,12 +178,14 @@ export class VoiceEndpoint {
   private frameOffset = 0;
   private preRoll: Float32Array[] = [];
   private utterance: Float32Array[] | null = null;
+  private recentFrames: Float32Array[] = [];
   private speech = 0;
   private silence = 0;
   private silero: SileroVad | undefined;
   private removeSileroAbort: (() => void) | undefined;
   private sileroActive = false;
   private pendingFrame: Float32Array | undefined;
+  private discardedFrame: Float32Array | undefined;
   private queuedFrames: Float32Array[] = [];
   private generation = 0;
 
@@ -223,6 +226,8 @@ export class VoiceEndpoint {
         const frame = this.frame;
         this.frame = new Float32Array(FRAME_SAMPLES);
         this.frameOffset = 0;
+        this.recentFrames.push(frame);
+        if (this.recentFrames.length > MANUAL_WINDOW_FRAMES) this.recentFrames.shift();
         this.classifyFrame(frame);
       }
     }
@@ -232,7 +237,24 @@ export class VoiceEndpoint {
     this.resampler.reset();
     this.frameOffset = 0;
     this.clearUtterance();
+    this.recentFrames = [];
     this.stopSilero();
+  }
+
+  /** Send the current segment, or the last few seconds if onset was missed. */
+  finish(): boolean {
+    const active = this.utterance;
+    const pending = this.pendingFrame && this.pendingFrame !== this.discardedFrame ? [this.pendingFrame] : [];
+    const frames = active ? [...active, ...pending, ...this.queuedFrames] : [...this.recentFrames];
+    if (this.frameOffset) frames.push(this.frame.subarray(0, this.frameOffset));
+    if (!frames.some((frame) => frame.some((sample) => Math.abs(sample) >= 0.005))) return false;
+
+    this.discardedFrame = this.pendingFrame;
+    this.queuedFrames = [];
+    this.silero?.reset();
+    this.frameOffset = 0;
+    this.emitUtterance(frames.slice(0, MAX_CAPTURE_FRAMES));
+    return true;
   }
 
   private stopSilero(): void {
@@ -243,6 +265,7 @@ export class VoiceEndpoint {
     this.silero = undefined;
     this.sileroActive = false;
     this.pendingFrame = undefined;
+    this.discardedFrame = undefined;
     this.queuedFrames = [];
   }
 
@@ -274,12 +297,18 @@ export class VoiceEndpoint {
       }
       if (this.generation !== generation) return;
       this.pendingFrame = undefined;
+      if (frame === this.discardedFrame) {
+        this.discardedFrame = undefined;
+        continue;
+      }
       this.acceptFrame(frame, probability >= (this.utterance ? 0.35 : 0.5));
     }
   }
 
   private fallBackToRms(): void {
-    const frames = this.pendingFrame ? [this.pendingFrame, ...this.queuedFrames] : this.queuedFrames;
+    const frames = this.pendingFrame && this.pendingFrame !== this.discardedFrame
+      ? [this.pendingFrame, ...this.queuedFrames]
+      : this.queuedFrames;
     this.stopSilero();
     const generation = this.generation;
     for (const frame of frames) {
@@ -295,6 +324,12 @@ export class VoiceEndpoint {
     this.silence = 0;
   }
 
+  private emitUtterance(frames: Float32Array[]): void {
+    this.clearUtterance();
+    this.recentFrames = [];
+    this.options.onUtterance(encodePcm16(frames));
+  }
+
   private isLoud(frame: Float32Array): boolean {
     const energy = frame.reduce((sum, sample) => sum + sample * sample, 0);
     return energy >= this.threshold ** 2 * FRAME_SAMPLES;
@@ -305,9 +340,7 @@ export class VoiceEndpoint {
       this.utterance.push(frame);
       this.silence = speaking ? 0 : this.silence + 1;
       if (this.silence >= this.silenceFrames || this.utterance.length >= MAX_CAPTURE_FRAMES) {
-        const utterance = this.utterance;
-        this.clearUtterance();
-        this.options.onUtterance(encodePcm16(utterance));
+        this.emitUtterance(this.utterance);
       }
       return;
     }

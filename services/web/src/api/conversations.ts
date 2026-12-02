@@ -21,6 +21,10 @@ export function getConversation(token: string, id: string): Promise<SavedConvers
   return request(`/conversations/${encodeURIComponent(id)}`, { token });
 }
 
+export function deleteConversation(token: string, id: string): Promise<void> {
+  return request(`/conversations/${encodeURIComponent(id)}`, { method: "DELETE", token });
+}
+
 export function postConversationTurn(token: string, id: string, body: AgentTurnRequest, signal?: AbortSignal): Promise<AgentTurnResponse> {
   return postTurn(`/conversations/${encodeURIComponent(id)}/turns`, token, body, signal);
 }

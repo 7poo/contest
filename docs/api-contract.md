@@ -459,6 +459,7 @@ Web dùng các route dưới đây với bearer của phiên demo. Mỗi phiên 
 | POST | `/conversations` | Tạo chat rỗng; trả `{id, messages: []}`. |
 | GET | `/conversations` | Trả `{conversations: [{id, title, created_at}]}`. |
 | GET | `/conversations/{id}` | Trả `{id, messages: [{id, role, text}]}` theo thứ tự gửi. |
+| DELETE | `/conversations/{id}` | Xóa hội thoại và tin nhắn thuộc phiên hiện tại trong một transaction, trả 204; không tìm thấy hoặc không thuộc phiên trả 404. Không xóa hồ sơ, giao dịch hoặc kế hoạch đã lưu. |
 | POST | `/conversations/{id}/turns` | Body như `/agent/turns`; response cùng envelope `AgentTurnResponse`. Lưu cả câu hỏi và câu trả lời. |
 
 Trong chat, “tôi có 5 triệu” là số dư tạm thời của cuộc trò chuyện, không phải giá mua và không sửa profile. Phản hồi nói rõ số dư hồ sơ demo nếu khác. Khi có chủ đề mua và giá máy, backend so sánh trả thẳng hôm nay với hoãn một tháng bằng cùng lịch thu chi và sàn dự phòng. Các kỳ hạn trả góp chỉ là gợi ý; không tính khoản phải trả khi chưa có kỳ hạn, phí/lãi và ngày đến hạn đầu tiên thực tế. Khi đã có đủ ba điều khoản, `finance.simulate_purchase` tính lịch trả và rủi ro sàn dự phòng theo số dư tạm. Lượt tư vấn không tạo scenario hay draft. Chat mới có ngữ cảnh tạm mới nhưng cùng profile.

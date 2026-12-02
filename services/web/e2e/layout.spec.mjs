@@ -22,7 +22,7 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe",
 });
 try {
-  for (const width of [375, 1280]) {
+  for (const width of [320, 375, 1280]) {
     const page = await browser.newPage({ viewport: { width, height: 812 } });
     await page.goto(process.env.WEB_URL || "http://localhost:18080/");
 
@@ -53,7 +53,8 @@ try {
 
     if (await greeting.isVisible().catch(() => false)) {
       await page.getByRole("button", { name: "Mở tiện ích" }).click();
-      await page.getByRole("dialog", { name: "Tiện ích" }).waitFor();
+      await page.getByRole("dialog", { name: "Lịch sử hoạt động" }).waitFor();
+      await page.getByRole("button", { name: "Đối soát", exact: true }).click();
       const reconciliationSummary = page.locator(".reconciliation-flow summary");
       await reconciliationSummary.waitFor({ timeout: 8000 });
       const summaryBox = await reconciliationSummary.boundingBox();
@@ -75,9 +76,12 @@ try {
         workspaceTargets.every((target) => target.width >= 44 && target.height >= 44),
         "classic workspace target below 44px at " + width + "px: " + JSON.stringify(workspaceTargets.filter((target) => target.width < 44 || target.height < 44)),
       );
-      await page.locator(".utility-close").click();
-
-      await page.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" }).fill("Mức chi an toàn trong 30 ngày tới?");
+      const input = page.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" });
+      await input.fill("Tổng chi tiêu thực tế tháng 10/2026 của tôi là bao nhiêu?");
+      const composerWidth = await page.locator(".composer-field").boundingBox();
+      const inputWidth = await input.boundingBox();
+      assert.ok(composerWidth && inputWidth && inputWidth.width >= composerWidth.width * .8,
+        "multi-line input should use most of the composer width at " + width + "px");
       await page.getByRole("button", { name: "Gửi" }).click();
       await page.getByText("đ", { exact: false }).first().waitFor({ timeout: 8000 });
       await page.locator(".transcript .chat-row--assistant").first().waitFor({ timeout: 15000 });
@@ -124,7 +128,7 @@ try {
       await page.getByRole("button", { name: "Mở tiện ích" }).click();
       await page.locator(".utility-history button").first().waitFor({ timeout: 8000 });
       assert.equal(await page.locator(".utility-sheet .voice-button").count(), 0, "voice must stay outside the utility");
-      await page.getByRole("dialog", { name: "Tiện ích" }).getByRole("button", { name: "+ Phiên mới" }).click();
+      await page.getByRole("dialog", { name: "Lịch sử hoạt động" }).getByRole("button", { name: /Trò chuyện mới/ }).click();
       await greeting.waitFor({ timeout: 8000 });
       console.log(width + "px: no overflow; greeting->answer flow OK; " + targets.length + " target(s) >= 44px");
     } else {

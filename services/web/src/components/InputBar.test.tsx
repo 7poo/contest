@@ -59,7 +59,8 @@ it("uses a growing textarea and submits Enter while keeping Shift+Enter for a ne
   const input = screen.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" });
 
   await user.type(input, "Dòng một");
-  expect(input.closest(".input-bar")?.classList.contains("input-bar--expanded")).toBe(true);
+  expect(input.closest(".composer-field")?.classList.contains("composer-field--editing")).toBe(true);
+  expect((input as HTMLTextAreaElement).value).toBe("Dòng một");
   await user.keyboard("{Shift>}{Enter}{/Shift}Dòng hai");
   expect((input as HTMLTextAreaElement).value).toContain("\n");
   expect(onSubmitText).not.toHaveBeenCalled();
@@ -67,4 +68,5 @@ it("uses a growing textarea and submits Enter while keeping Shift+Enter for a ne
   await user.keyboard("{Enter}");
   expect(onSubmitText).toHaveBeenCalledWith("Dòng một\nDòng hai");
   expect((input as HTMLTextAreaElement).value).toBe("");
+  expect(input.closest(".composer-field")?.classList.contains("composer-field--editing")).toBe(false);
 });

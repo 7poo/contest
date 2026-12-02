@@ -126,24 +126,6 @@ async function waitForAssistantTurn(page, previousCount, expectedText) {
   );
 }
 
-async function openUtility(page) {
-  const sheet = page.locator("#chat-utility-sheet");
-  try {
-    await sheet.waitFor({ state: "visible", timeout: 500 });
-    return;
-  } catch {
-    // A restored draft may open the sheet asynchronously; click only if it has not.
-  }
-  const toggle = page.getByRole("button", { name: "Mở tiện ích" });
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") {
-    try {
-      await toggle.click({ timeout: 2_000 });
-    } catch (cause) {
-      if ((await toggle.getAttribute("aria-expanded")) !== "true") throw cause;
-    }
-  }
-}
-
 function assertNoIdentityInTurnBody(body) {
   assert.equal(Object.hasOwn(body, "session_id"), false, "browser must not choose the session id");
   assert.equal(Object.hasOwn(body, "user_id"), false, "browser must not choose the user id");
@@ -258,7 +240,6 @@ try {
   assert.ok(draftEvent.snapshot_id === sessionA.snapshot_id, "draft event belongs to the wrong snapshot");
   assert.equal(draftEvent.payload.status, "pending");
   const draftId = draftEvent.payload.draft_id;
-  await openUtility(pageA);
   await pageA.getByRole("heading", { name: /Xem trước kế hoạch/ }).waitFor();
   const confirmButton = pageA.getByRole("button", { name: "Xác nhận lưu kế hoạch" });
   await confirmButton.waitFor();
@@ -280,7 +261,6 @@ try {
   await pageA.reload();
   const plansBeforeConfirm = await (await plansBeforeConfirmPromise).json();
   assert.equal(plansBeforeConfirm.plans.length, 0, "draft reload must not commit a plan");
-  await openUtility(pageA);
   await pageA.getByRole("heading", { name: /Xem trước kế hoạch/ }).waitFor();
   const draftAfterReload = await pageA.evaluate(() => {
     const raw = sessionStorage.getItem("fintwin.planDraft");
@@ -323,7 +303,6 @@ try {
   await pageA.reload();
   const persistedPlans = await (await persistedPlansPromise).json();
   assert.ok(persistedPlans.plans.some((plan) => plan.id === receipt.plan_id), "committed plan did not survive reload");
-  await openUtility(pageA);
   await pageA.locator(".plan-history-item strong").filter({ hasText: "Trả thẳng" }).waitFor();
 
   // Open a second tab/session. It must not inherit the first bearer/session or

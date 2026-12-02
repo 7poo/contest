@@ -41,24 +41,6 @@ function launchOptions() {
   return executablePath ? { executablePath, headless: true } : { headless: true };
 }
 
-async function openUtility(page) {
-  const sheet = page.locator("#chat-utility-sheet");
-  try {
-    await sheet.waitFor({ state: "visible", timeout: 500 });
-    return;
-  } catch {
-    // A restored draft may open the sheet asynchronously; click only if it has not.
-  }
-  const toggle = page.getByRole("button", { name: "Mở tiện ích" });
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") {
-    try {
-      await toggle.click({ timeout: 2_000 });
-    } catch (cause) {
-      if ((await toggle.getAttribute("aria-expanded")) !== "true") throw cause;
-    }
-  }
-}
-
 async function startSession(page, pageErrors, profileId = PROFILE_ID) {
   page.setDefaultTimeout(15_000);
   page.on("pageerror", (error) => pageErrors.push(error.message));
@@ -174,10 +156,8 @@ async function checkNaturalPlanning(page, pageErrors) {
   assert.equal(drafted.request.workflow_revision, changed.body.workflow_revision);
   assert.ok(eventOf(drafted, "ui.draft"));
   await page.getByRole("button", { name: "Xác nhận lưu kế hoạch" }).waitFor();
-  await page.getByRole("button", { name: "Đóng tiện ích" }).last().click();
   const spoken = await submitText(page, "Đồng ý, lưu luôn.");
   assert.equal(spoken.body.workflow.status, "awaiting_confirmation");
-  await openUtility(page);
   await page.getByRole("button", { name: "Xác nhận lưu kế hoạch" }).waitFor();
 }
 
@@ -357,7 +337,6 @@ try {
   assert.equal(draftEvent.payload.workflow_id, createDraft.body.workflow_id);
   assert.equal(draftEvent.payload.workflow_revision, createDraft.body.workflow_revision);
   const draftId = draftEvent.payload.draft_id;
-  await openUtility(page);
   await page.getByRole("heading", { name: /Xem trước kế hoạch/ }).waitFor();
   await page.getByRole("button", { name: "Xác nhận lưu kế hoạch" }).waitFor();
   assert.equal(confirmRequests.length, 0, "planning text must not confirm a plan");
@@ -366,7 +345,6 @@ try {
   await page.reload();
   const plansBeforeConfirm = await (await pendingPlansPromise).json();
   assert.equal(plansBeforeConfirm.plans.length, 0, "pending draft must not appear in committed plan history");
-  await openUtility(page);
   await page.getByRole("heading", { name: /Xem trước kế hoạch/ }).waitFor();
   assert.equal(confirmRequests.length, 0, "reload must not confirm a plan");
 
@@ -391,7 +369,6 @@ try {
   await page.reload();
   const persistedPlans = await (await persistedPlansPromise).json();
   assert.ok(persistedPlans.plans.some((plan) => plan.id === receipt.plan_id), "committed plan did not survive reload");
-  await openUtility(page);
   await page.getByText("Tối ưu phân bổ mục tiêu", { exact: true }).waitFor();
 
   assert.equal(pageErrors.length, 0, `uncaught browser errors: ${pageErrors.join("; ")}`);

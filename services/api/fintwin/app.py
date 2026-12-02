@@ -36,7 +36,7 @@ from threading import Lock
 from typing import Annotated, Any, Literal, NoReturn
 from uuid import uuid4
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from sqlalchemy import Engine, and_, create_engine, func, select
@@ -4934,6 +4934,20 @@ def create_app(
             ).all()
         return {"id": conversation_id, "messages": [dict(row._mapping) for row in rows]}
 
+    @app.delete("/conversations/{conversation_id}", status_code=204)
+    def delete_conversation(conversation_id: str, session: Annotated[Row, Depends(current_session)]):
+        with engine.begin() as connection:
+            _owned_conversation(connection, session.id, conversation_id)
+            connection.execute(conversation_messages.delete().where(
+                conversation_messages.c.session_id == session.id,
+                conversation_messages.c.conversation_id == conversation_id,
+            ))
+            connection.execute(conversations.delete().where(
+                conversations.c.session_id == session.id,
+                conversations.c.id == conversation_id,
+            ))
+        return Response(status_code=204)
+
     def _conversation_turn_once(
         conversation_id: str, body: ConversationTurnRequest,
         session: Annotated[Row, Depends(current_session)],
@@ -5166,6 +5180,7 @@ def create_app(
         session: Annotated[Row, Depends(current_session)],
     ):
         with db() as connection:
+            _owned_conversation(connection, session.id, conversation_id)
             profile = _load_profile(connection, session.id)
         request_id = body.request_id
         if request_id is not None:

@@ -28,6 +28,25 @@ class UnavailableModel:
         raise LlmUnavailable("network")
 
 
+def test_delete_conversation_requires_owner_and_removes_transcript_not_profile(tmp_path):
+    api = TestClient(create_app(f"sqlite+pysqlite:///{tmp_path / 'delete.db'}"))
+    owner = api.post("/demo/session").json()
+    other = api.post("/demo/session").json()
+    headers = {"Authorization": f"Bearer {owner['token']}"}
+    other_headers = {"Authorization": f"Bearer {other['token']}"}
+    profile = api.get("/profile", headers=headers).json()
+    chat_id = api.post("/conversations", headers=headers).json()["id"]
+    body = {"input_text": "hello", "snapshot_id": owner["snapshot_id"], "request_id": str(uuid4())}
+    assert api.post(f"/conversations/{chat_id}/turns", headers=headers, json=body).status_code == 200
+    assert api.delete(f"/conversations/{chat_id}", headers=other_headers).status_code == 404
+    assert len(api.get(f"/conversations/{chat_id}", headers=headers).json()["messages"]) == 2
+    assert api.delete(f"/conversations/{chat_id}", headers=headers).status_code == 204
+    assert api.get(f"/conversations/{chat_id}", headers=headers).status_code == 404
+    assert api.post(f"/conversations/{chat_id}/turns", headers=headers, json=body).status_code == 404
+    assert api.get("/conversations", headers=headers).json()["conversations"] == []
+    assert api.get("/profile", headers=headers).json() == profile
+
+
 def test_conversation_turn_replays_without_duplicate_messages(tmp_path):
     api = TestClient(create_app(f"sqlite+pysqlite:///{tmp_path / 'replay.db'}"))
     session = api.post("/demo/session").json()

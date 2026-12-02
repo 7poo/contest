@@ -135,6 +135,25 @@ it("keeps raw profile editing, ledger history, and QA controls off the active wo
   expect(screen.getAllByText("Dữ liệu demo")).toHaveLength(1);
 });
 
+it("selects a utility from the sheet and displays its output in chat", async () => {
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ session_id: "s1", snapshot_id: "snap1", version: 1, token: "secret" }) })
+    .mockResolvedValueOnce({ ok: true, json: async () => PROFILE_BODY })
+    .mockResolvedValueOnce({ ok: true, json: async () => PLANS_BODY });
+  stubConversationFetch(fetchMock);
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole("button", { name: "Tạo phiên demo" }));
+  await screen.findByText("Chào bạn, mình có thể giúp gì về tài chính hôm nay?");
+  await user.click(screen.getByRole("button", { name: "Mở tiện ích" }));
+  const dialog = screen.getByRole("dialog", { name: "Lịch sử hoạt động" });
+  expect(dialog.textContent).toContain("Thu chi");
+  expect(dialog.textContent).not.toContain("Xu hướng thu chi theo tháng");
+  await user.click(screen.getByRole("button", { name: "Thu chi" }));
+  expect(screen.queryByRole("dialog", { name: "Lịch sử hoạt động" })).toBeNull();
+  expect(screen.getByText("Xu hướng thu chi theo tháng")).toBeTruthy();
+});
+
 it("routes a question through the conversation and renders only the server text and accepted workspace event", async () => {
   const agentTurnBody = {
     schema_version: 1,

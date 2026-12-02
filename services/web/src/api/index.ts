@@ -57,6 +57,7 @@ export const api = {
   postAgentTurn: realtime.postAgentTurn,
   listConversations: conversations.listConversations,
   createConversation: conversations.createConversation,
+  deleteConversation: conversations.deleteConversation,
   getConversation: conversations.getConversation,
   postConversationTurn: conversations.postConversationTurn,
 

@@ -1,5 +1,96 @@
 # Handoff log
 
+## 2026-12-02 — Mở rộng vùng nhập câu hỏi
+
+- `InputBar.tsx`, `app.css`: khi có nội dung, textarea dùng toàn chiều rộng ở hàng trên; nút gửi và nói ở hàng dưới. Khi trống trở về thanh gọn. Giữ tự tăng chiều cao, Shift+Enter, trạng thái voice và giới hạn chiều cao.
+- Trong `services/web`: `npm.cmd run build` đạt; `npm.cmd test -- --run src/components/InputBar.test.tsx src/App.test.tsx` → 16 passed. `$env:WEB_URL='http://127.0.0.1:5173/'; npm.cmd run test:e2e:layout` → pass ở 320, 375, 1280 px, kiểm chiều rộng vùng gõ, tràn ngang và kích thước nút.
+
+## 2026-12-02 — Chọn tiện ích trong sheet, hiển thị tại chat
+
+- Đưa các nút chọn chia hóa đơn, đối soát và thu chi về sheet tiện ích; chọn xong đóng sheet, cuộn đến biểu mẫu/kết quả trong chat. Các công cụ vẫn được giữ state khi chuyển; bản nháp kế hoạch tiếp tục hiển thị trong chat.
+- Trong `services/web`: `npm.cmd run build` đạt; `npm.cmd test -- --run src/App.test.tsx src/components/UtilitySheet.test.tsx` → 16 passed; `node e2e/l6-workspace.spec.mjs` → pass luồng chia hóa đơn, đối soát, đổi phiên bản và thu chi qua tiện ích mới.
+
+## 2026-12-02 — Chuyển công cụ sang chat
+
+- `App.tsx`, `WorkspaceArea.tsx`: lịch sử là nội dung duy nhất của sheet; bản nháp/kế hoạch và ba công cụ chuyển sang chat, công cụ mở theo nút chọn, giữ state khi đổi công cụ. Bản nháp agent hiển thị trực tiếp và vẫn cần xác nhận UI.
+- `BillSplitFlow.tsx`: giữ cảnh báo bản nháp cũ khi danh sách khoản chi tải lại. Cập nhật các luồng E2E cho vị trí mới.
+- Trong `services/web`: `npm.cmd run build` đạt; `npm.cmd test -- --run src/components/BillSplitFlow.test.tsx src/App.test.tsx` → 17 passed; suite liên quan trước đó → 21 passed. `npm.cmd run test:e2e`: ba luồng chat/planning/mic pass, L6 ban đầu lỗi cảnh báo bị xóa; sau sửa, `node e2e/l6-workspace.spec.mjs` → pass. Chưa đối chiếu trực quan trên thiết bị thật.
+
+## 2026-12-02 — Bỏ dải gợi ý
+
+- Xóa ba thẻ và tiêu đề gợi ý trên màn hình chào cùng CSS không còn sử dụng; giữ thẻ chủ đề chính. Kiểm tra typecheck frontend.
+
+## 2026-12-02 — Xóa hội thoại bằng một lần bấm
+
+- Bỏ xác nhận trong `UtilitySheet`: nút × gọi xóa ngay, vẫn hiện lỗi nếu xóa thất bại. Không thay đổi API hay quyền sở hữu.
+- Trong `services/web`: `npm.cmd test -- --run src/components/UtilitySheet.test.tsx` → 2 passed; `npm.cmd run typecheck` → pass.
+
+## 2026-12-02 — Xóa cuộc trò chuyện
+
+- Thêm `DELETE /conversations/{id}` theo bearer, xóa transcript và hội thoại trong transaction, giữ hồ sơ/ledger/kế hoạch; trả 404 với hội thoại không thuộc phiên. Kiểm tra quyền trước replay để không trả lại lượt của hội thoại đã xóa. Contract cập nhật trong `docs/api-contract.md`.
+- Web có nút xóa từng dòng và xác nhận/hủy; xóa hội thoại đang mở đưa về cuộc trò chuyện mới, không xóa khi đang xử lý lượt chat. API được khởi động lại trên 8000 để nhận route mới; qua proxy 5173 thử tạo và xóa hội thoại demo riêng → 204, danh sách rỗng.
+- `..\.run-env\Scripts\python.exe -m pytest -q tests/test_conversations.py` → 7 passed (cần quyền thư mục tạm Windows); `..\.run-env\Scripts\python.exe -m ruff check services/api/fintwin/app.py tests/test_conversations.py` → pass. Trong `services/web`, `npm.cmd run build` → pass và `npm.cmd test -- --run src/components/UtilitySheet.test.tsx src/App.test.tsx` → 15 passed.
+
+## 2026-12-02 — Khởi động lại API và web
+
+- Dừng API cũ trên 8000 và Vite trên 5173 theo yêu cầu, sau đó khởi động lại API source hiện tại có `--reload` và Vite trên hai cổng chuẩn. Dừng cặp thử nghiệm 5175/8002.
+- Qua `http://127.0.0.1:5173/api`: OpenAPI có `request_id`; tạo phiên demo và gửi câu lập kế hoạch → HTTP 200, workflow `collecting`. Chưa xác nhận voice sau restart.
+- Môi trường `contest/.venv` hiện thiếu FastAPI; dùng `uv run --no-project --env-file .env` để nạp cấu hình rồi chạy Python trong `../.run-env` vì môi trường đó thiếu python-dotenv. Không sửa `.env` hoặc xóa cơ sở dữ liệu.
+
+## 2026-12-02 — Ngăn lỗi API cũ sau thay đổi mã
+
+- `README.md`: chạy API phát triển với `--reload`, hướng dẫn xử lý cổng bận. `vite.config.ts` bật `strictPort` để không tự chuyển cổng. API vẫn cần được khởi động lại một lần để có hiệu lực; tiến trình 8000 cũ chưa bị dừng vì có thể mang cấu hình và phiên riêng.
+- `client.ts`/`chat.ts` nhận diện riêng lỗi FastAPI `extra_forbidden` đối với `request_id`, báo phiên bản API cũ thay vì yêu cầu người dùng diễn đạt lại; không gửi lại lượt thiếu idempotency. `UtilitySheet` giữ công cụ trong DOM khi đóng, vô hiệu hóa bằng `inert`; E2E xác định sheet mở theo `aria-expanded` thay vì nhầm animation đóng với trạng thái mở.
+- Trong `services/web`: `npm.cmd test -- --run src/api/client.test.ts src/App.test.tsx src/components/UtilitySheet.test.tsx` → 18 passed; `npm.cmd run build` → pass; `$env:WEB_URL='http://127.0.0.1:5175/'; npm.cmd run test:e2e:planning` → pass cả planning có cấu trúc và tiếng Việt tự nhiên, bao gồm retry, xác nhận và reload. 5175/8002 là cặp kiểm tra cô lập.
+
+## 2026-12-02 — Khôi phục chat planning trên cổng riêng
+
+- Chẩn đoán: web 5173 proxy tới API cũ 8000; OpenAPI của API cũ không có `request_id` trong `ConversationTurnRequest` và cấm trường thừa, trong khi web hiện tại gửi trường này, gây 422.
+- Không dừng tiến trình cũ. Khởi chạy API source hiện tại trên 8002 với DB demo `.local/ui-recovery.sqlite`, Vite trên 5175 với `FINTWIN_DEV_API_ORIGIN=http://127.0.0.1:8002`. Qua proxy 5175, tạo session/hội thoại và gửi hai lượt planning thật → `collecting`, sau đó `comparison_ready` với `ui.comparison`.
+- Bản cổng riêng dùng cấu hình giọng nói mặc định; chưa kiểm tra giao diện bằng browser host hoặc voice provider. Khi khởi động lại cần giữ cùng cấu hình proxy hoặc cập nhật API cũ.
+
+## 2026-12-02 — Căn lại gợi ý và thanh nhập
+
+- Các thẻ gợi ý dùng chữ thường lớn hơn, biểu tượng cùng dòng; nút nói được đưa vào khung nhập, nút gửi chỉ hiển thị khi có nội dung. Ẩn trạng thái sẵn sàng về mặt thị giác nhưng giữ thông báo cho trình đọc màn hình.
+- Trong `services/web`: `npm.cmd run build` đạt; `npm.cmd test -- --run src/components/InputBar.test.tsx src/App.test.tsx` đạt 15 test. Chưa kiểm tra trực quan trên trình duyệt.
+
+## 2026-12-02 — Rút gọn lời chào
+
+- Xóa câu mô tả dưới tiêu đề trong `services/web/src/components/GreetingScreen.tsx` và CSS không còn sử dụng. Chỉ thay đổi nội dung tĩnh; chưa chạy lại bộ test.
+
+## 2026-12-02 — Điều chỉnh tỷ lệ màn hình chào
+
+- `services/web/src/components/GreetingScreen.tsx` và `styles/app.css`: tăng cỡ lời chào, thêm thẻ chủ đề chính, phân bổ lại gợi ý và căn tiêu đề bottom sheet theo ảnh tham chiếu.
+- Trong `services/web`: `npm.cmd run build` đạt; `npm.cmd test -- --run src/App.test.tsx src/components/UtilitySheet.test.tsx` đạt 14 test. Chưa kiểm tra trực quan vì browser preview host không khả dụng ở lượt trước.
+
+## 2026-12-02 — Bottom sheet lịch sử hoạt động
+
+- `services/web/src/components/UtilitySheet.tsx`: chuyển tiện ích từ hộp nổi sang bottom sheet toàn chiều ngang, có handle, backdrop, đóng bằng Escape/backdrop/nút đóng, giữ focus và chờ transition kết thúc mới unmount để animation trượt lên/xuống mượt.
+- `services/web/src/components/GreetingScreen.tsx`, `App.tsx`, `styles/app.css`, `InputBar.tsx`: bổ sung dải gợi ý cuộn ngang có thể gửi câu hỏi thật; đồng bộ kiểu giao diện mềm, nút menu góc dưới trái và tôn trọng `prefers-reduced-motion`.
+- Trong `services/web`: `npm.cmd run typecheck` → pass; `npm.cmd test -- --run src/components/UtilitySheet.test.tsx src/components/InputBar.test.tsx` → 3 passed; `npm.cmd run build` → pass; `npm.cmd test` → 96 passed. Không kiểm tra trực quan được vì browser preview host không khả dụng; Vite local đang ở `http://127.0.0.1:5174/`.
+
+## 2026-12-02 — Điều chỉnh khung nhập chat
+
+- Bỏ thay đổi chiều cao khi focus; textarea tự nở theo nội dung, cập nhật khoảng trống hội thoại theo chiều cao thanh nhập. Nút nói giữ chiều rộng và hiển thị Dừng khi đang nghe.
+- Trong `services/web`: `npm.cmd run typecheck` và `npm.cmd test` → pass (96 tests). Edge headless kiểm tra 320, 375 và 1280px; khung không đổi chiều cao khi focus, nở khi nhập dài và không tràn ngang.
+- Chưa kiểm tra bàn phím ảo trên thiết bị thật.
+
+## 2026-12-02 — Khôi phục màn hình web
+
+- Bỏ đoạn menu chèn chưa hoàn thiện đang tham chiếu biến không tồn tại; nối `sendCallUtterance` tới handler của cuộc gọi.
+- `npm.cmd run typecheck` và `npm.cmd test` trong `services/web` → pass (96 tests). Edge headless hiển thị màn hình tạo phiên.
+- `WEB_URL=http://127.0.0.1:5173 npm run test:e2e:layout` → timeout chờ câu trả lời hội thoại; cần kiểm tra thêm luồng này.
+
+## 2026-12-02 — Chốt câu thoại nhanh hơn và gửi thủ công trong cuộc gọi
+
+Giảm ngưỡng im lặng của call từ 1.000 xuống 700 ms, yêu cầu tự điều chỉnh độ khuếch đại mic và thêm nút **Gửi câu vừa nói**. Nút gửi dùng đoạn đang thu hoặc tối đa 12 giây audio gần nhất nếu VAD chưa bắt được đoạn nói. Buffer nằm trong bộ nhớ trình duyệt và được xóa sau khi gửi. Kết quả chép lời rỗng, thiếu tín hiệu và bị chặn mic có thông báo riêng.
+
+- `npm --prefix services/web test` → 95 passed. `npm --prefix services/web run build` với hai cờ voice bật → pass.
+- `node services/web/e2e/local-voice.spec.mjs` với `WEB_URL=http://127.0.0.1:5174/`, `VOICE_E2E_DUPLEX=1` → pass, gồm gửi thủ công trước khi tự chốt, transcript rỗng và quyền mic bị chặn.
+- `node services/web/e2e/voice-models.spec.mjs` với `VOICE_E2E_DUPLEX=1` và WAV giả lập → pass với Zipformer và VieNeu thật. `git diff --check` và `uv run --frozen --extra dev ruff check .` → pass.
+
+Demo local vẫn chạy ở http://127.0.0.1:5174/. Kết quả trên mic và môi trường người hỏi cần thử lại. Chữ xuất hiện khi đoạn nói đã chốt và Zipformer trả transcript.
+
 ## 2026-12-02 — Trả lời yêu cầu kế hoạch khi người dùng nêu số dư
 
 - `services/api/fintwin/app.py`: câu “tôi có 30tr ... kế hoạch đầu tư, tiết kiệm, chi phí sinh hoạt” không dừng ở nhánh ghi nhận số dư. Backend dùng số dư tạm, `safe_to_spend` và sàn dự phòng để đề xuất phân bổ thận trọng cho tháng tới; nếu thiếu sàn thì ưu tiên bù thiếu. Không sửa profile hay lưu kế hoạch.

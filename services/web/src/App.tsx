@@ -4,7 +4,7 @@ import PhoneFrame from "./components/PhoneFrame";
 import SplashScreen from "./components/SplashScreen";
 import GreetingScreen from "./components/GreetingScreen";
 import TranscriptView from "./components/TranscriptView";
-import WorkspaceArea from "./components/workspace/WorkspaceArea";
+import WorkspaceArea, { type ChatTool } from "./components/workspace/WorkspaceArea";
 import InputBar from "./components/InputBar";
 import UtilitySheet from "./components/UtilitySheet";
 import { useSession } from "./state/session";
@@ -25,22 +25,21 @@ export default function App() {
   const voice = useMicDemo();
   const chat = useAgentChat(profile, session, voice);
   const [utilityOpen, setUtilityOpen] = useState(false);
-  const lastDraftCall = useRef<string | null>(null);
+  const [selectedTool, setSelectedTool] = useState<ChatTool | null>(null);
+  const toolOutputRef = useRef<HTMLDivElement>(null);
 
   const closeUtility = useCallback(() => {
     setUtilityOpen(false);
     window.setTimeout(() => document.getElementById("utility-toggle")?.focus(), 0);
   }, []);
 
-  useEffect(() => {
-    const draft = chat.events.find((event) => event.type === "ui.draft");
-    if (draft && draft.tool_call_id !== lastDraftCall.current) {
-      lastDraftCall.current = draft.tool_call_id;
-      setUtilityOpen(true);
-    }
-  }, [chat.events]);
+  useEffect(() => { setUtilityOpen(false); setSelectedTool(null); }, [session?.session_id]);
 
-  useEffect(() => setUtilityOpen(false), [session?.session_id]);
+  function selectTool(tool: ChatTool) {
+    setSelectedTool(tool);
+    setUtilityOpen(false);
+    requestAnimationFrame(() => toolOutputRef.current?.querySelector<HTMLElement>(`[data-tool-output="${tool}"]`)?.scrollIntoView?.({ behavior: "smooth", block: "start" }));
+  }
 
   return (
     <PhoneFrame voiceState={voice.voiceState} voiceLevel={voice.voiceLevel}>
@@ -63,7 +62,7 @@ export default function App() {
           {isReady && profile && (
             <>
             {chat.messages.length === 0 && (
-              <GreetingScreen />
+              <GreetingScreen onAsk={(prompt) => void chat.askFreeText(prompt)} />
             )}
             <TranscriptView messages={chat.messages} />
             {chat.error && (
@@ -84,6 +83,20 @@ export default function App() {
                 onPlanCommitted={() => chat.clearWorkspace()}
               />
             )}
+            <div ref={toolOutputRef}>
+            <WorkspaceArea
+              mode="tools"
+              events={chat.events}
+              sessionId={session?.session_id ?? null}
+              session={session}
+              profile={profile}
+              token={session?.token ?? null}
+              plans={plans}
+              refetch={refetch}
+              onPlanCommitted={() => chat.clearWorkspace()}
+              selectedTool={selectedTool}
+            />
+            </div>
             </>
           )}
         </div>
@@ -96,18 +109,14 @@ export default function App() {
               onClose={closeUtility}
               onNewConversation={() => { chat.newConversation(); closeUtility(); }}
               onOpenConversation={(id) => { void chat.openConversation(id); closeUtility(); }}
+              onDeleteConversation={chat.deleteConversation}
+              busy={chat.busy}
             >
-              <WorkspaceArea
-                mode="tools"
-                events={chat.events}
-                sessionId={session?.session_id ?? null}
-                session={session}
-                profile={profile}
-                token={session?.token ?? null}
-                plans={plans}
-                refetch={refetch}
-                onPlanCommitted={() => chat.clearWorkspace()}
-              />
+              <div className="utility-tool-actions">
+                {session?.ledger_variant === "expanded" && <button type="button" onClick={() => selectTool("bill")}>Chia hóa đơn</button>}
+                <button type="button" onClick={() => selectTool("reconcile")}>Đối soát</button>
+                <button type="button" onClick={() => selectTool("trends")}>Thu chi</button>
+              </div>
             </UtilitySheet>
             <InputBar
               voice={voice}
@@ -120,6 +129,7 @@ export default function App() {
               callAvailable={chat.callAvailable}
               callActive={chat.callActive}
               onToggleCall={chat.toggleCall}
+              onSendCallUtterance={chat.sendCallUtterance}
               voiceFallbackNotice={chat.voiceFallbackNotice}
               utilityOpen={utilityOpen}
               onToggleUtility={() => setUtilityOpen(true)}

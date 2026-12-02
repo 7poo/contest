@@ -16,7 +16,7 @@ Cần Python 3.12+, `uv` và Node.js 24 nếu chạy web. Tại thư mục gốc
 
 ```powershell
 uv sync --python 3.12 --frozen --extra dev
-uv run --frozen uvicorn fintwin.app:app --host 127.0.0.1 --port 8000
+uv run --frozen uvicorn fintwin.app:app --reload --host 127.0.0.1 --port 8000
 ```
 
 Mở terminal thứ hai cho web:
@@ -28,6 +28,8 @@ npm run dev
 ```
 
 Mở `http://127.0.0.1:5173/`, chọn nhân vật giả lập rồi bấm **Tạo phiên demo**. Bốn lựa chọn ánh xạ tới bốn bộ dữ liệu độc lập; mỗi phiên chỉ đọc profile đã chọn. Vite proxy `/api` tới FastAPI. Swagger ở `http://127.0.0.1:8000/docs`. Khi thử bằng API, gọi `POST /demo/session` rồi dùng token trả về làm bearer. SQLite mặc định lưu trong `fintwin.db`; có thể đặt `FINTWIN_DB_PATH` trỏ tới file mới để chạy phiên thử riêng.
+
+Nếu cổng 8000 hoặc 5173 đã được sử dụng, dừng đúng API hoặc web cũ trong terminal đã khởi chạy nó trước khi chạy lại. Không mở Vite ở cổng khác rồi mặc định cho rằng API đã cập nhật: web vẫn trỏ tới API ở 8000 trừ khi đặt `FINTWIN_DEV_API_ORIGIN`. Cờ `--reload` chỉ dành cho phát triển local và giúp API nạp mã mới khi sửa file.
 
 ### Thử với hồ sơ mặc định
 
@@ -75,7 +77,7 @@ Cài [worker và model](services/voice_call/README.md#worker-audio-riêng-cho-ap
 .\scripts\start-voice-local.ps1
 ```
 
-Mở http://127.0.0.1:5174/. Nút **Nói** bắt đầu hoặc chốt một lượt. Nút hình điện thoại mở hoặc kết thúc cuộc gọi thử nghiệm. Script tải model khi cần và làm nóng bằng một câu giả lập trước khi báo sẵn sàng. Dùng `-TtsEngine turbo-fp32` nếu không có CUDA hoặc `-SkipWarmup` để bỏ qua bước làm nóng. API và worker chạy trên loopback, với DB demo riêng trong thư mục tạm. [Kế hoạch và bảng nghiệm thu](docs/voice-implementation-plan.md)
+Mở http://127.0.0.1:5174/. Nút **Nói** bắt đầu hoặc chốt một lượt. Nút hình điện thoại mở hoặc kết thúc cuộc gọi thử nghiệm. Khi chưa tự chốt được do tiếng nền, bấm **Gửi câu vừa nói** để gửi đoạn thu gần nhất mà vẫn ở trong cuộc gọi. Script tải model khi cần và làm nóng bằng một câu giả lập trước khi báo sẵn sàng. Dùng `-TtsEngine turbo-fp32` nếu không có CUDA hoặc `-SkipWarmup` để bỏ qua bước làm nóng. API và worker chạy trên loopback, với DB demo riêng trong thư mục tạm. [Kế hoạch và bảng nghiệm thu](docs/voice-implementation-plan.md)
 
 Khi triển khai qua HTTPS, API kết nối worker trên mạng nội bộ. Với Nginx, mount riêng bản Silero đã tải vào `/usr/share/nginx/html/voice-models/silero_vad.onnx` ở chế độ chỉ đọc. Trình duyệt kiểm hash của model và xử lý phát hiện tiếng nói tại thiết bị. Khi thiếu model, trình duyệt dùng phát hiện theo mức âm lượng. Độ chính xác và hiện tượng vọng âm cần kiểm trên từng thiết bị.
 

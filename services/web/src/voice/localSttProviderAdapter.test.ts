@@ -66,7 +66,7 @@ it("uploads bounded binary PCM with the session bearer and validates the returne
       headers: { Authorization: "Bearer token", "Content-Type": "application/octet-stream" },
       body: pcm,
     }));
-    await expect(transcribeVoice("token", pcm)).rejects.toMatchObject({ reason: "provider_disconnected" });
+    await expect(transcribeVoice("token", pcm)).rejects.toMatchObject({ reason: "no_speech_detected" });
     await expect(transcribeVoice("token", new ArrayBuffer(960_002))).rejects.toMatchObject({ reason: "provider_disconnected" });
     expect(fetch).toHaveBeenCalledTimes(2);
   } finally {

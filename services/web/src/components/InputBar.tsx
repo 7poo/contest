@@ -14,6 +14,7 @@ interface InputBarProps {
   callAvailable?: boolean;
   callActive?: boolean;
   onToggleCall?: () => void;
+  onSendCallUtterance?: () => void;
   /** Honest "voice fell back to text" status line; null when there is nothing to report. */
   voiceFallbackNotice: string | null;
   utilityOpen: boolean;
@@ -46,15 +47,31 @@ export default function InputBar({
   callAvailable,
   callActive,
   onToggleCall,
+  onSendCallUtterance,
   voiceFallbackNotice,
   utilityOpen,
   onToggleUtility,
 }: InputBarProps) {
   const [text, setText] = useState("");
-  const [focused, setFocused] = useState(false);
   const inputId = useId();
   const statusId = useId();
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const barRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const bar = barRef.current;
+    const app = bar?.closest<HTMLElement>(".app");
+    if (!bar || !app) return;
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      app.style.setProperty("--input-bar-height", `${bar.offsetHeight}px`);
+    });
+    observer.observe(bar);
+    return () => {
+      observer.disconnect();
+      app.style.removeProperty("--input-bar-height");
+    };
+  }, []);
 
   useEffect(() => {
     const textarea = textareaRef.current;
@@ -110,7 +127,7 @@ export default function InputBar({
     voice.voiceState === "listening" ? "Dừng nghe và gửi" : "Bắt đầu nói";
 
   return (
-    <div className={"input-bar" + (focused || text ? " input-bar--expanded" : "")}>
+    <div ref={barRef} className="input-bar">
       <div className="input-bar-row">
         <button
           type="button"
@@ -121,9 +138,9 @@ export default function InputBar({
           aria-controls="chat-utility-sheet"
           onClick={onToggleUtility}
         >
-          <GridIcon />
+          <MenuIcon />
         </button>
-        <div className="composer-field">
+        <div className={"composer-field" + (text.length > 0 ? " composer-field--editing" : "")}>
           <SparkleIcon />
           <label htmlFor={inputId} className="visually-hidden">
             Nhập câu hỏi cho trợ lý
@@ -131,7 +148,7 @@ export default function InputBar({
           <textarea
             ref={textareaRef}
             id={inputId}
-            placeholder={disabled ? "Đang kết nối…" : "Hỏi FinTwin…"}
+            placeholder={disabled ? "Đang kết nối…" : "Nhắn tin…"}
             value={text}
             disabled={disabled}
             maxLength={2000}
@@ -142,11 +159,9 @@ export default function InputBar({
             autoCapitalize="sentences"
             spellCheck
             onFocus={() => {
-              setFocused(true);
               requestNativeKeyboard();
             }}
             onClick={requestNativeKeyboard}
-            onBlur={() => setFocused(false)}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey) {
@@ -166,7 +181,6 @@ export default function InputBar({
           >
             {busy ? <StopIcon /> : <ArrowUpIcon />}
           </button>
-        </div>
         <button
           type="button"
           className={"voice-button voice-button--" + voice.voiceState}
@@ -176,9 +190,10 @@ export default function InputBar({
             voice.voiceState === "processing" || (voice.voiceState === "speaking" && !onStopSpeech) || busy}
           onClick={handleMicPress}
         >
-          <span>{voice.voiceState === "speaking" ? "Dừng" : "Nói"}</span>
-          {voice.voiceState === "speaking" ? <StopIcon /> : <MicIcon />}
+          <span>{voice.voiceState === "speaking" || voice.voiceState === "listening" ? "Dừng" : "Nói"}</span>
+          {voice.voiceState === "speaking" || voice.voiceState === "listening" ? <StopIcon /> : <MicIcon />}
         </button>
+        </div>
         {callAvailable && (
           <button
             type="button"
@@ -192,23 +207,32 @@ export default function InputBar({
           </button>
         )}
       </div>
-      <p id={statusId} className={"voice-status" + (voice.voiceState === "idle" && !voiceFallbackNotice && voice.permission !== "denied" && voice.permission !== "unavailable" ? " voice-status--quiet" : "")} role="status">
-        {STATE_LABEL[voice.voiceState]}
+      <p id={statusId} className={"voice-status" + (voice.voiceState === "idle" && voice.permission === "unknown" && !voiceFallbackNotice && !callActive ? " voice-status--quiet" : "")} role="status">
+        {callActive && voice.voiceState === "listening"
+          ? "Cuộc gọi đang nghe. Bạn nói trước, rồi ngừng một nhịp để gửi."
+          : STATE_LABEL[voice.voiceState]}
         {voice.permission === "denied" && !voiceFallbackNotice && " · Trình duyệt từ chối quyền dùng mic — hãy nhập câu hỏi bằng văn bản."}
         {voice.permission === "unavailable" && !voiceFallbackNotice && " · Thiết bị này không hỗ trợ mic — hãy nhập câu hỏi bằng văn bản."}
         {voiceFallbackNotice && ` · ${voiceFallbackNotice}`}
       </p>
+      {callActive && voice.voiceState === "listening" && (
+        <button
+          type="button"
+          className="call-send-button"
+          disabled={disabled || busy}
+          onClick={onSendCallUtterance}
+        >
+          Gửi câu vừa nói
+        </button>
+      )}
     </div>
   );
 }
 
-function GridIcon() {
+function MenuIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <rect x="3" y="3" width="7" height="7" rx="1.6" />
-      <rect x="14" y="3" width="7" height="7" rx="1.6" />
-      <rect x="3" y="14" width="7" height="7" rx="1.6" />
-      <rect x="14" y="14" width="7" height="7" rx="1.6" />
+      <path d="M4 6.5h16M4 12h16M4 17.5h16" />
     </svg>
   );
 }

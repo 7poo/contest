@@ -10,13 +10,14 @@ import type { AgentTurnResponse } from "../api";
  * from `POST /agent/turns` and pass the existing event reducer allowlist.
  */
 
-/** Why the caller is using the text-only adapter. */
+/** Why a voice turn could not proceed or switched to text. */
 export type FallbackReason =
   | "no_provider_configured"
   | "mic_permission_denied"
   | "mic_unavailable"
   | "webrtc_connect_failed"
   | "provider_disconnected"
+  | "no_speech_detected"
   | "explicit_user_choice";
 
 export class ProviderUnavailableError extends Error {

@@ -210,7 +210,6 @@ export default function BillSplitFlow({ token, session, profile, refetch }: Bill
     if (!token || !session || !profile || session.ledger_variant !== "expanded") return;
     const generation = ++loadGenerationRef.current;
     setLoading(true);
-    setError("");
     try {
       const response = await api.getBillEligibleExpenses(token);
       const current = contextRef.current;
@@ -237,6 +236,7 @@ export default function BillSplitFlow({ token, session, profile, refetch }: Bill
             isInteger(expense.amount_vnd, 1),
         ),
       );
+      setError((message) => message.startsWith("Bản nháp thuộc phiên") ? message : "");
     } catch (cause) {
       if (generation !== loadGenerationRef.current) return;
       if (cause instanceof ApiError && cause.code === "not_found") {
