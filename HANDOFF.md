@@ -1,5 +1,141 @@
 # Handoff log
 
+## 2026-12-03 — Làm gọn nội dung cho demo
+
+Ẩn nhãn lặp lại ở chia hóa đơn; thay lỗi kỹ thuật bằng hướng dẫn dễ hiểu; bỏ đường dẫn tool, seed version, snapshot và ID kế hoạch khỏi nội dung hiển thị. Diễn giải lại lý do tối ưu và nút thử xác nhận; vẫn giữ nguồn dữ liệu giả lập, cảnh báo và cơ chế xác nhận/idempotency.
+
+- Tại `services/web`: `npm.cmd test` → 100 passed; `npm.cmd run build` → pass; `git diff --check` → pass.
+- Chưa kiểm tra trực quan do công cụ kết nối trình duyệt không khả dụng; không thay đổi API hoặc dữ liệu.
+
+## 2026-12-03 — Rà soát hiệu năng giao diện khi dùng mic
+
+Gỡ bộ đo âm lượng và cập nhật UI mỗi animation frame vốn chỉ phục vụ Dynamic Island đã xóa. Giữ nguyên adapter thu âm, nhận dạng và trạng thái mic. Công cụ trình duyệt không khả dụng nên chưa kiểm tra trực quan hoặc đo hiệu năng trên mic thật.
+
+- Tại `services/web`: `npm.cmd test` → 100 passed; `npm.cmd run build` → pass. Ghi giới hạn đo lường tại `evals/voice-results.csv`.
+
+## 2026-12-03 — Khôi phục kết nối DeepSeek của API
+
+Lần khởi động lại API trước chạy trong môi trường giới hạn mạng, khiến `/bills/read-image` trả lỗi kết nối. Đã khởi động lại đúng API cổng 8010 ngoài môi trường giới hạn, giữ nguyên DB demo và cấu hình worker giọng nói. Kiểm tra qua web `5174/api` bằng ảnh hóa đơn giả: HTTP 200, 2 món, tổng 50.000 VND. Chưa gửi lại ảnh cá nhân của người dùng.
+
+## 2026-12-03 — Khởi động lại API đọc ảnh
+
+Khởi động lại API cổng 8010 theo yêu cầu, giữ nguyên môi trường tiến trình gồm DB demo và kết nối worker; không ghi thông tin xác thực vào log. Kiểm tra `/health` → 200 và web cổng 5174 trả 422 từ validator ảnh mới với dữ liệu giả không hợp lệ. Cần người dùng thử lại ảnh thật trên giao diện.
+
+## 2026-12-03 — Điều tra lỗi ảnh thực tế
+
+Ảnh người dùng chọn trong Downloads được kiểm tra cục bộ: JPEG hợp lệ, 660×440, khoảng 70 KB. Phiên web `127.0.0.1:5174` dùng API cổng 8010 đang chạy validator cũ; chưa nạp mã hỗ trợ ảnh và thông báo lỗi mới. Bổ sung hướng dẫn khởi động lại khi API cũ trả 502 không có detail được nhận diện.
+
+- Tại `services/web`: `npm.cmd test -- src/components/BillSplitFlow.test.tsx` → 6 passed; `npm.cmd run build` → pass.
+- Chưa kiểm tra ảnh thật qua DeepSeek: xét duyệt tự động từ chối gửi ảnh cá nhân từ Downloads tới provider khi chưa có sự đồng ý rõ ràng. Cần khởi động lại API và được người dùng đồng ý cụ thể trước khi kiểm thử ảnh đó.
+
+## 2026-12-03 — Bổ sung định dạng ảnh hóa đơn
+
+Hỗ trợ HEIC/HEIF, AVIF, BMP và TIFF bên cạnh JPEG/PNG/GIF/WebP. Định dạng mới được Pillow và pillow-heif kiểm tra, xoay theo EXIF rồi chuyển sang JPEG trong bộ nhớ trước khi gửi provider; giới hạn đầu vào 5 MB, ảnh chuyển đổi tối đa 8192 pixel mỗi chiều và 40 triệu pixel. Cập nhật `pyproject.toml`, `uv.lock`, giao diện và hợp đồng.
+
+- `uv run --frozen --offline --extra dev python -m pytest tests/test_bill_vision.py -q --basetemp D:\MoMo-contest\pytest-vision-formats -p no:cacheprovider` → 12 passed; `uv run --frozen --offline --extra dev ruff check services/api/fintwin/bill_vision.py tests/test_bill_vision.py services/api/fintwin/app.py` → pass.
+- Tại `services/web`: `npm.cmd test -- src/components/BillSplitFlow.test.tsx` → 5 passed; `npm.cmd run build` → pass.
+- Đã gửi ảnh hóa đơn HEIF giả tới DeepSeek qua mã chuyển đổi: đọc 2 món, tổng 50.000 VND. Chưa thử ảnh HEIC thực tế từ điện thoại. API đang chạy cần khởi động lại để nạp dependencies và mã mới.
+
+## 2026-12-03 — Kiểm tra lỗi đọc ảnh
+
+Thử API qua `127.0.0.1:5174/api` bằng hóa đơn giả được tạo trong bộ nhớ: HTTP 200, 2 món, tổng 50.000 VND. DeepSeek nhận diện ảnh qua model `deepseek-flash`; chưa xác định được lỗi của ảnh người dùng. Bổ sung thông báo lỗi cố định theo loại lỗi upstream và kết nối, không lộ chi tiết provider; frontend chỉ hiển thị thông báo nằm trong allowlist. Cập nhật hợp đồng và hướng dẫn.
+
+- `uv run --frozen --offline --extra dev python -m pytest tests/test_bill_vision.py -q --basetemp D:\MoMo-contest\pytest-vision-diagnose -p no:cacheprovider` → 7 passed; `uv run --frozen --offline --extra dev ruff check services/api/fintwin/bill_vision.py tests/test_bill_vision.py` → pass; `npm.cmd test -- src/components/BillSplitFlow.test.tsx` → 5 passed; `npm.cmd run build` → pass.
+- API đang chạy phải được khởi động lại để dùng mã backend mới; cần thử ảnh người dùng để xác định lỗi cụ thể. Ảnh thử lỗi trước đó là ảnh 1×1 không hợp lệ; đã thử lại thành công với ảnh tổng hợp hợp lệ.
+
+## 2026-12-03 — Điều chỉnh tiện ích cho điện thoại
+
+Rút gọn hướng dẫn chia hóa đơn, thay nhãn chọn ảnh mặc định bằng tiếng Việt, giữ công bố gửi ảnh tới DeepSeek; trình bày thu chi thành thẻ theo tháng, giãn các điều khiển đối soát và chừa khoảng cuộn cuối màn hình. Tiêu đề tiện ích nhận focus khi mở để hạn chế viền focus ở nút quay lại.
+
+- Tại `services/web`: `npm.cmd test -- src/components/BillSplitFlow.test.tsx src/components/ReconciliationFlow.test.tsx src/components/workspace/MonthlyMetricPanel.test.tsx src/App.test.tsx` → 21 passed; `npm.cmd run build` → pass. Sau thay đổi focus, `npm.cmd test -- src/App.test.tsx` → 14 passed.
+- Chưa xác minh trực quan trên điện thoại thật hoặc đọc ảnh thật qua DeepSeek.
+
+## 2026-12-03 — Bỏ nhãn demo trên header
+
+Gỡ nhãn “Dữ liệu demo” ở header theo yêu cầu; các nhãn trong nội dung vẫn giữ. Tại `services/web`, `npm.cmd test -- src/App.test.tsx` → 14 passed; `npm.cmd run build` → pass.
+
+## 2026-12-03 — Bỏ icon trang trí trong khung chat
+
+Gỡ icon ngôi sao và CSS liên quan khỏi thanh nhập. Tại `services/web`, `npm.cmd test -- src/components/InputBar.test.tsx` → 4 passed; `npm.cmd run build` → pass.
+
+## 2026-12-03 — Căn lại thanh nhập
+
+Ẩn trực quan trạng thái “Sẵn sàng” khi mic ở trạng thái nghỉ, kể cả sau khi đã cấp quyền; vẫn hiện lỗi quyền mic và trạng thái hoạt động. Căn giữa nút tiện ích với khung nhập.
+
+- Tại `services/web`: `npm.cmd test -- src/components/InputBar.test.tsx src/App.test.tsx` → 18 passed; `npm.cmd run build` → pass.
+
+## 2026-12-03 — Bỏ nút mở cuộc gọi
+
+Ẩn nút mở cuộc gọi liên tục, giữ nút Nói cho từng lượt. Nếu cuộc gọi đã hoạt động trước khi giao diện cập nhật, nút kết thúc vẫn hiển thị để dừng mic. Logic cuộc gọi backend/frontend chưa bị xóa nhưng hiện không có lối mở trên UI; README đã cập nhật.
+
+- Tại `services/web`: `npm.cmd test -- src/components/InputBar.test.tsx src/App.test.tsx` → 17 passed; `npm.cmd run build` → pass.
+- Các bài E2E tùy chọn chạy với `VOICE_E2E_DUPLEX=1` vẫn kỳ vọng nút gọi đã bỏ và cần được cập nhật nếu đưa chế độ này trở lại.
+
+## 2026-12-03 — Bỏ Dynamic Island
+
+Gỡ phần notch trang trí và chỉ báo giọng nói gắn trên notch khỏi khung điện thoại; trạng thái và điều khiển giọng nói vẫn ở thanh nhập. Xóa CSS cùng kiểm thử riêng của hiệu ứng đã bỏ.
+
+- Tại `services/web`: `npm.cmd test -- src/components/InputBar.test.tsx src/App.test.tsx` → 17 passed; `npm.cmd run build` → pass.
+
+## 2026-12-03 — Giảm giật khi mở tiện ích
+
+Bỏ animation trượt của bảng tiện ích và hiệu ứng chuyển opacity của nền; chuyển focus khi mở/đóng bằng `preventScroll` để tránh trình duyệt tự cuộn. Giữ Escape và điều hướng bàn phím.
+
+- Tại `services/web`: `npm.cmd test -- src/components/UtilitySheet.test.tsx src/App.test.tsx` → 15 passed; `npm.cmd run build` → pass.
+- Chưa đo hoặc kiểm tra chuyển động trên thiết bị của người dùng; cần tải lại trang và kiểm tra thực tế.
+
+## 2026-12-03 — Căn chỉnh và làm mượt chuyển động
+
+Giữ bố cục thanh nhập ổn định khi bắt đầu gõ; giới hạn chiều cao ô nhập theo viewport. Căn giữa mascot trong chỉ báo giọng nói độc lập với animation scale; điều chỉnh chuyển động menu và chỉ báo giọng nói, căn giữa tiêu đề menu bằng grid và tôn trọng chế độ giảm chuyển động.
+
+- Tại `services/web`: `npm.cmd test` → 98 passed; `npm.cmd run build` → pass. `git diff --check` → pass.
+- Chưa kiểm tra trực quan animation trên trình duyệt/thiết bị thật; cần đánh giá thêm tương tác gõ, menu và gọi trên màn hình nhỏ.
+
+## 2026-12-03 — Rà soát giao diện từ ảnh màn hình
+
+Áp dụng skill `ui-ux-pro-max`: thu gọn gợi ý mở đầu, trình bày tiện ích thành danh sách có mô tả, làm rõ trạng thái cuộc gọi và nút gửi câu nói, tăng cỡ chữ chat, chỉnh ô chọn ảnh và cách xuống dòng bảng thu chi. Không đổi API hay quy trình xác nhận.
+
+- Tại `services/web`: `npm.cmd test` → 97 passed; sau khi bổ sung kiểm tra trạng thái gọi, `npm.cmd test -- src/components/InputBar.test.tsx` → 3 passed; `npm.cmd run build` và `npm.cmd run typecheck` → pass. `git diff --check` → pass.
+- Rà soát dựa trên ảnh do người dùng cung cấp và mã nguồn; chưa xác minh trực quan các thay đổi mới trên trình duyệt hoặc điện thoại thật.
+
+## 2026-12-03 — Cho phép đọc ảnh trước khi chọn khoản chi
+
+Ô chọn ảnh và nút đọc không còn yêu cầu chọn khoản chi trước. Kết quả đọc hiển thị để sửa ngay; vẫn phải chọn khoản chi hợp lệ trước khi xem trước và xác nhận phân bổ. Khóa chọn khoản chi trong khi đang đọc ảnh để tránh bỏ kết quả giữa chừng.
+
+- Tại `services/web`: `npm.cmd test -- src/components/BillSplitFlow.test.tsx src/App.test.tsx` → 18 passed; `npm.cmd run build` → pass.
+- Chưa xác minh ảnh thực tế với DeepSeek; cần cấu hình backend và kiểm tra kết quả nhận dạng.
+
+## 2026-12-03 — Sắp xếp màn hình tiện ích
+
+Tách tiện ích đã chọn khỏi màn hình trò chuyện, thêm nút quay lại và tự mở nội dung đối soát/thu chi. Các biểu mẫu và ô chat vẫn được giữ khi chuyển màn hình; bản nháp kế hoạch chỉ hiển thị trong trò chuyện. Không thay đổi luồng xác nhận hay API.
+
+- Tại `services/web`: `npm.cmd test` → 97 passed; `npm.cmd run build` → pass; `npm.cmd test -- src/App.test.tsx` → 14 passed, gồm kiểm tra giữ nội dung chat khi mở/đóng tiện ích.
+- Chưa kiểm tra thủ công trên thiết bị thật. Bộ test Python lượt trước bị gián đoạn bởi lỗi hết dung lượng; thay đổi này chỉ thuộc frontend.
+
+## 2026-12-03 — Hiển thị lối vào tải ảnh chia hóa đơn
+
+Nút chia hóa đơn luôn xuất hiện trong tiện ích. Phiên classic giải thích yêu cầu phiên demo mở rộng và cho người dùng chủ động tạo phiên mới; sau đó mở thẳng công cụ chia hóa đơn. Ô tải ảnh luôn hiển thị trong công cụ và được bật sau khi chọn khoản chi.
+
+- `npm.cmd test`: 96 passed; `npm.cmd test -- src/App.test.tsx`: 14 passed, gồm kiểm tra chuyển phiên và hiển thị ô tải ảnh. `npm.cmd run build`: pass (tại `services/web`).
+- Chưa kiểm thử đọc ảnh thật qua DeepSeek; bộ test Python trước đó không hoàn tất do hết dung lượng ổ đĩa.
+
+## 2026-12-03 — Khôi phục giao diện chat trước merge master
+
+Khôi phục bố cục chat, thanh nhập và bảng tiện ích theo commit `8a4c8a2`; thêm icon SVG cho chia hóa đơn, đối soát và thu chi. Giữ nguyên luồng chat `/agent/turns` và các thay đổi đọc ảnh hóa đơn. Lịch sử hội thoại chưa khôi phục vì API `/conversations` đã bị xóa trong merge.
+
+- `npm.cmd --prefix services/web test`: 96 passed. `npm.cmd --prefix services/web run build`: pass.
+- `uv run --frozen --offline --extra dev ruff check .`: lỗi trong `.agents` chưa theo dõi; thêm `--exclude .agents`: pass.
+- `uv run --frozen --offline --extra dev python -m pytest -q --basetemp D:\MoMo-contest\pytest-ui-restore -p no:cacheprovider --tb=short`: 499 passed, 15 skipped, 10 failed, 2 errors; SQLite báo `database or disk is full`, log cũng có Windows access violation. Cần giải phóng dung lượng và chạy lại.
+
+## 2026-12-03 — Đọc ảnh hóa đơn bằng DeepSeek Vision
+
+Thêm `POST /bills/read-image` và nút đọc ảnh trong `BillSplitFlow.tsx`; dùng `deepseek-flash` với key backend, trả gợi ý để người dùng sửa trước khi tạo bản chia. Ảnh tối đa 5 MB, không lưu vào DB; tổng vẫn phải khớp khoản chi nguồn. Tên món chỉ hiển thị trong form. Thay đổi giao diện và hợp đồng được ghi ở `docs/api-contract.md` và `docs/codemap.md` để frontend/backend cùng rà soát.
+
+- `uv run --frozen --offline --extra dev python -m pytest tests -q --basetemp D:\MoMo-contest\pytest-all-vision -p no:cacheprovider --tb=short` với `UV_CACHE_DIR` trong workspace: 511 passed, 15 skipped.
+- `uv run --frozen --offline --extra dev ruff check . --exclude .agents` với cùng cache: pass. Ruff toàn repo có lỗi sẵn trong `.agents` chưa theo dõi.
+- `npm.cmd test -- src/components/BillSplitFlow.test.tsx`: 4 passed; `npm.cmd run build`: pass.
+- Chưa kiểm thử ảnh thật qua DeepSeek. Cần thử chất lượng bill tiếng Việt, phí/giảm giá và độ trễ trên môi trường deploy; giới hạn lượt chỉ theo process.
+
 ## 2026-12-02 — Chốt câu thoại nhanh hơn và gửi thủ công trong cuộc gọi
 
 Giảm ngưỡng im lặng của call từ 1.000 xuống 700 ms, yêu cầu tự điều chỉnh độ khuếch đại mic và thêm nút **Gửi câu vừa nói**. Nút gửi dùng đoạn đang thu hoặc tối đa 12 giây audio gần nhất nếu VAD chưa bắt được đoạn nói. Buffer nằm trong bộ nhớ trình duyệt và được xóa sau khi gửi. Kết quả chép lời rỗng, thiếu tín hiệu và bị chặn mic có thông báo riêng.

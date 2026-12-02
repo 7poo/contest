@@ -258,10 +258,9 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
       activeVoice.unsubscribe();
       activeVoice.adapter.disconnect();
     }
-    voice.setMicrophoneStream(null);
     voice.setListening(false);
     voice.setProcessing(false);
-  }, [stopSpeech, voice.setListening, voice.setMicrophoneStream, voice.setProcessing]);
+  }, [stopSpeech, voice.setListening, voice.setProcessing]);
 
   useEffect(() => {
     window.addEventListener("pagehide", stopActiveVoice);
@@ -505,7 +504,6 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
         workflowId: currentCursor?.workflow_id,
         workflowRevision: currentCursor?.workflow_revision,
         signal: connectController.signal,
-        onMicrophoneStream: voice.setMicrophoneStream,
       };
 
       voice.setProcessing(true);
@@ -574,7 +572,6 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
           } else if (event.type === "turn.interrupted") {
             activeVoice.unsubscribe();
             activeVoiceRef.current = null;
-            voice.setMicrophoneStream(null);
             voice.setListening(false);
             voice.setProcessing(false);
             setVoiceFallbackNotice(FALLBACK_NOTICE.provider_disconnected);
@@ -585,7 +582,6 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
       } catch (cause) {
         if (voiceStartControllerRef.current === connectController) voiceStartControllerRef.current = null;
         if (connectController.signal.aborted) return false;
-        voice.setMicrophoneStream(null);
         voice.setProcessing(false);
         const reason =
           cause instanceof Error && cause.name === "NotAllowedError"
@@ -618,7 +614,6 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
       if (activeVoiceRef.current === activeVoice) activeVoiceRef.current = null;
       activeVoice.unsubscribe();
       activeVoice.adapter.disconnect();
-      voice.setMicrophoneStream(null);
       voice.setListening(false);
       voice.setProcessing(false);
     }
@@ -648,7 +643,6 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
       stopSpeech();
       voice.setProcessing(false);
       voice.setListening(false);
-      voice.setMicrophoneStream(null);
       setCallActive(false);
     };
     const endpoint = new VoiceEndpoint({
@@ -705,7 +699,6 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
         }
         endpoint.push(samples, sampleRate);
       },
-      onMicrophoneStream: voice.setMicrophoneStream,
       onEnded: close,
     }).then((handle) => {
       if (lifetime.signal.aborted) {

@@ -1,6 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import Mascot from "./Mascot";
-import type { VoiceState } from "../voice/types";
+import { useEffect, useState, type ReactNode } from "react";
 
 /**
  * Decorative device frame. On a wide (desktop) viewport this wraps the app
@@ -11,14 +9,10 @@ import type { VoiceState } from "../voice/types";
  */
 interface PhoneFrameProps {
   children: ReactNode;
-  voiceState?: VoiceState;
-  voiceLevel?: number;
 }
 
-export default function PhoneFrame({ children, voiceState = "idle", voiceLevel = 0 }: PhoneFrameProps) {
+export default function PhoneFrame({ children }: PhoneFrameProps) {
   const time = useStatusBarClock();
-  const voiceActive = voiceState !== "idle";
-  const indicatorStyle = { "--voice-level": Math.max(0, Math.min(1, voiceLevel)) } as CSSProperties;
 
   return (
     <div className="phone-frame">
@@ -31,21 +25,6 @@ export default function PhoneFrame({ children, voiceState = "idle", voiceLevel =
             <BatteryIcon />
           </span>
         </div>
-        <div className="phone-frame-island" aria-hidden="true" />
-        {voiceActive && (
-          <div
-            className={"phone-frame-voice-indicator phone-frame-voice-indicator--" + voiceState}
-            style={indicatorStyle}
-            aria-hidden="true"
-          >
-            <span className="voice-indicator-bars">
-              <span />
-              <span />
-              <span />
-            </span>
-            <Mascot size={26} mood={voiceState} />
-          </div>
-        )}
         {children}
         <div className="phone-frame-home" aria-hidden="true" />
       </div>

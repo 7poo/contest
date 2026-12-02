@@ -45,6 +45,8 @@ Từ Swagger, lấy `snapshot_id` qua `GET /profile`. Gọi `POST /tools/semanti
 
 Để hỏi bằng tiếng Việt, cấp `FINTWIN_DEEPSEEK_API_KEY` qua môi trường chạy API. Trong workspace, thử “Tra cứu: Tháng 10/2026 có bao nhiêu giao dịch?” hoặc “Tra cứu: Liệt kê 3 giao dịch chi ăn uống tháng 10/2026”. Dùng câu hỏi giả lập vì nội dung sau `Tra cứu:` được gửi đến DeepSeek. [Hợp đồng truy vấn](docs/api-contract.md#tra-cứu-ledger-qua-semantic-layer)
 
+Trong màn hình chia hóa đơn, chọn ảnh JPG, PNG, HEIC/HEIF, AVIF, GIF, WebP, BMP hoặc TIFF tối đa 5 MB rồi bấm **Đọc ảnh hóa đơn**. Backend chuyển HEIC/HEIF, AVIF, BMP và TIFF sang JPEG trong bộ nhớ trước khi gửi tới DeepSeek bằng `FINTWIN_DEEPSEEK_API_KEY` và model `deepseek-flash`; có thể phát sinh phí. Kiểm tra và sửa từng dòng, sau đó chọn khoản chi trước khi xem phân bổ. Tổng phải khớp khoản chi đã chọn; điều chỉnh thủ công nếu có phí hoặc giảm giá. Chức năng này không cần bật `FINTWIN_LLM_ENABLED`.
+
 Để chỉ đếm các khoản tiêu dùng, thêm `"transaction_type":"expense"` vào query. Có thể thay bằng `refund` hoặc `internal_transfer` để kiểm loại giao dịch khác.
 
 ## Chạy Docker Compose với PostgreSQL
@@ -75,7 +77,7 @@ Cài [worker và model](services/voice_call/README.md#worker-audio-riêng-cho-ap
 .\scripts\start-voice-local.ps1
 ```
 
-Mở http://127.0.0.1:5174/. Nút **Nói** bắt đầu hoặc chốt một lượt. Nút hình điện thoại mở hoặc kết thúc cuộc gọi thử nghiệm. Khi chưa tự chốt được do tiếng nền, bấm **Gửi câu vừa nói** để gửi đoạn thu gần nhất mà vẫn ở trong cuộc gọi. Script tải model khi cần và làm nóng bằng một câu giả lập trước khi báo sẵn sàng. Dùng `-TtsEngine turbo-fp32` nếu không có CUDA hoặc `-SkipWarmup` để bỏ qua bước làm nóng. API và worker chạy trên loopback, với DB demo riêng trong thư mục tạm. [Kế hoạch và bảng nghiệm thu](docs/voice-implementation-plan.md)
+Mở http://127.0.0.1:5174/. Nút **Nói** bắt đầu hoặc chốt một lượt nói. Giao diện hiện không có nút mở cuộc gọi liên tục thử nghiệm. Script tải model khi cần và làm nóng bằng một câu giả lập trước khi báo sẵn sàng. Dùng `-TtsEngine turbo-fp32` nếu không có CUDA hoặc `-SkipWarmup` để bỏ qua bước làm nóng. API và worker chạy trên loopback, với DB demo riêng trong thư mục tạm. [Kế hoạch và bảng nghiệm thu](docs/voice-implementation-plan.md)
 
 Khi triển khai qua HTTPS, API kết nối worker trên mạng nội bộ. Với Nginx, mount riêng bản Silero đã tải vào `/usr/share/nginx/html/voice-models/silero_vad.onnx` ở chế độ chỉ đọc. Trình duyệt kiểm hash của model và xử lý phát hiện tiếng nói tại thiết bị. Khi thiếu model, trình duyệt dùng phát hiện theo mức âm lượng. Độ chính xác và hiện tượng vọng âm cần kiểm trên từng thiết bị.
 

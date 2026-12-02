@@ -36,9 +36,6 @@ export default function ProfilePreview({ profile, draft, busy, error, onCancel, 
     <div className="panel profile-preview" aria-labelledby="profile-preview-title">
       <div className="panel-head">
         <h3 id="profile-preview-title">Xem trước thay đổi hồ sơ</h3>
-        <span className="demo-badge">
-          nền snapshot {draft.baseSnapshotId.slice(0, 8)}… · v{draft.baseVersion}
-        </span>
       </div>
 
       {!hasChange && <p>Không có thay đổi nào so với hồ sơ hiện tại.</p>}

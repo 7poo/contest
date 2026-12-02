@@ -67,9 +67,10 @@ it("requests typed server metrics for the authenticated ledger and renders signe
   await user.click(screen.getByRole("button", { name: "Xem thu chi 12 tháng" }));
 
   expect(await screen.findByText("1.000 đ")).toBeTruthy();
-  expect(screen.getByText("Chi cá nhân")).toBeTruthy();
+  expect(screen.getAllByText("Chi cá nhân").length).toBeGreaterThan(0);
   expect(screen.getByText("-50 đ")).toBeTruthy();
-  expect(screen.getByText(/Dữ liệu tổng hợp \(demo-ledger-expanded-v1\)/)).toBeTruthy();
+  expect(screen.getByText(/Dữ liệu giả lập/)).toBeTruthy();
+  expect(screen.queryByText(/demo-ledger-expanded-v1/)).toBeNull();
   expect(fetchMock).toHaveBeenCalledTimes(2);
   const requestBodies = fetchMock.mock.calls.map(([, init]) => JSON.parse(String((init as RequestInit).body)) as Record<string, unknown>);
   expect(requestBodies).toEqual([

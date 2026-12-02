@@ -2,6 +2,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { api, ApiError } from "../api";
 import type { Profile, Session } from "../api";
 import BillSplitFlow from "./BillSplitFlow";
 
@@ -9,6 +10,7 @@ afterEach(() => {
   cleanup();
   sessionStorage.clear();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const SESSION: Session = {
@@ -97,6 +99,52 @@ function receipt() {
   };
 }
 
+it("reads a receipt only on request and lets the user correct the suggestions", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(ok(eligible())));
+  const read = vi.spyOn(api, "readBillImage").mockResolvedValue({
+    items: [{ name: "Phở", amount_vnd: 900 }, { name: "Trà", amount_vnd: null }], total_vnd: 1200,
+  });
+  const user = userEvent.setup();
+  render(<BillSplitFlow token={SESSION.token} session={SESSION} profile={PROFILE} refetch={vi.fn()} />);
+  const image = new File(["image"], "bill.png", { type: "image/png" });
+  Object.defineProperty(image, "arrayBuffer", { value: async () => new ArrayBuffer(1) });
+  await user.upload(screen.getByLabelText(/Ảnh hóa đơn/), image);
+  expect(read).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Đọc ảnh hóa đơn" }));
+  await screen.findByText(/Đã đọc 2 dòng/);
+  expect((screen.getByRole("textbox", { name: "Tên món 1" }) as HTMLInputElement).value).toBe("Phở");
+  expect((screen.getByRole("button", { name: "Xem trước phân bổ" }) as HTMLButtonElement).disabled).toBe(true);
+  await user.selectOptions(await screen.findByRole("combobox", { name: "Khoản chi" }), SOURCE_ID);
+  expect((screen.getByRole("textbox", { name: "Tên món 1" }) as HTMLInputElement).value).toBe("Phở");
+  expect((screen.getByRole("textbox", { name: "Số tiền món 2" }) as HTMLInputElement).value).toBe("");
+  await user.type(screen.getByRole("textbox", { name: "Số tiền món 2" }), "300");
+  expect((screen.getByRole("textbox", { name: "Số tiền món 2" }) as HTMLInputElement).value).toBe("300");
+});
+
+it("shows a safe, actionable message when the vision provider rejects an image", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(ok(eligible())));
+  vi.spyOn(api, "readBillImage").mockRejectedValue(new ApiError(502, "server_error", "error", "DeepSeek không chấp nhận ảnh. Hãy thử ảnh JPEG hoặc PNG rõ nét, dung lượng nhỏ hơn."));
+  const user = userEvent.setup();
+  render(<BillSplitFlow token={SESSION.token} session={SESSION} profile={PROFILE} refetch={vi.fn()} />);
+  const image = new File(["image"], "bill.png", { type: "image/png" });
+  Object.defineProperty(image, "arrayBuffer", { value: async () => new ArrayBuffer(1) });
+  await user.upload(screen.getByLabelText(/Ảnh hóa đơn/), image);
+  await user.click(screen.getByRole("button", { name: "Đọc ảnh hóa đơn" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("Không đọc được ảnh này");
+});
+
+it("shows a friendly message when a vision error has no recognized detail", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(ok(eligible())));
+  vi.spyOn(api, "readBillImage").mockRejectedValue(new ApiError(502, "server_error", "error", "unknown"));
+  const user = userEvent.setup();
+  render(<BillSplitFlow token={SESSION.token} session={SESSION} profile={PROFILE} refetch={vi.fn()} />);
+  const image = new File(["image"], "bill.jpg", { type: "image/jpeg" });
+  Object.defineProperty(image, "arrayBuffer", { value: async () => new ArrayBuffer(1) });
+  await user.upload(screen.getByLabelText(/Ảnh hóa đơn/), image);
+  await user.click(screen.getByRole("button", { name: "Đọc ảnh hóa đơn" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("tạm thời chưa khả dụng");
+});
+
 it("keeps a bill preview pending until an explicit click and retries uncertain confirms with the same key after a version change", async () => {
   const fetchMock = vi
     .fn()
@@ -143,7 +191,7 @@ it("keeps a bill preview pending until an explicit click and retries uncertain c
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
   expect(screen.getByRole("heading", { name: "Xem trước phân bổ" })).toBeTruthy();
   expect(screen.queryByText(/bản nháp .* cũ nên đã bị xóa/i)).toBeNull();
-  await user.click(screen.getByRole("button", { name: "Thử lại cùng mã xác nhận" }));
+  await user.click(screen.getByRole("button", { name: "Thử xác nhận lại" }));
 
   await screen.findByRole("heading", { name: "Đã xác nhận chia hóa đơn" });
   expect(screen.getByText(/Phần An chịu: 600 đ/)).toBeTruthy();

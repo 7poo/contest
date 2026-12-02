@@ -2,3 +2,88 @@
   VITE v7.3.8  ready in 1194 ms
 
   ➜  Local:   http://127.0.0.1:5173/
+12:00:22 AM [vite] (client) hmr update /src/App.tsx
+12:00:22 AM [vite] (client) hmr update /src/App.tsx, /src/components/workspace/MonthlyMetricPanel.tsx, /src/components/ReconciliationFlow.tsx, /src/components/PlanDraftFlow.tsx
+12:00:22 AM [vite] (client) hmr update /src/components/BillSplitFlow.tsx
+12:00:22 AM [vite] (client) hmr update /src/components/UtilitySheet.tsx
+12:00:22 AM [vite] (client) hmr update /src/App.tsx, /src/components/workspace/MonthlyMetricPanel.tsx, /src/components/ReconciliationFlow.tsx, /src/components/PlanDraftFlow.tsx
+12:00:22 AM [vite] (client) hmr update /src/App.tsx, /src/components/workspace/MonthlyMetricPanel.tsx, /src/components/ReconciliationFlow.tsx, /src/components/PlanDraftFlow.tsx
+12:00:22 AM [vite] (client) hmr update /src/App.tsx, /src/components/workspace/MonthlyMetricPanel.tsx, /src/components/ReconciliationFlow.tsx, /src/components/PlanDraftFlow.tsx
+12:00:22 AM [vite] (client) hmr update /src/components/ChatBubble.tsx
+12:00:22 AM [vite] (client) hmr update /src/components/GreetingScreen.tsx
+12:00:22 AM [vite] (client) hmr update /src/components/Header.tsx
+12:00:22 AM [vite] (client) hmr update /src/components/workspace/WorkspaceArea.tsx
+12:00:22 AM [vite] (client) hmr update /src/App.tsx
+12:00:22 AM [vite] (client) hmr update /src/styles/app.css
+12:00:22 AM [vite] (client) hmr update /src/components/TranscriptView.tsx
+12:00:22 AM [vite] vite.config.ts changed, restarting server...
+12:00:22 AM [vite] (client) hmr update /src/components/InputBar.tsx
+12:00:22 AM [vite] (client) hmr update /src/styles/tokens.css
+12:00:22 AM [vite] (client) hmr update /src/components/BillSplitFlow.tsx
+12:00:22 AM [vite] server restarted.
+12:56:58 AM [vite] (client) hmr update /src/components/GreetingScreen.tsx
+12:56:58 AM [vite] (client) hmr update /src/components/GreetingScreen.tsx
+12:56:58 AM [vite] (client) hmr update /src/components/Header.tsx
+12:56:58 AM [vite] (client) hmr update /src/components/InputBar.tsx
+12:56:58 AM [vite] (client) hmr update /src/components/TranscriptView.tsx
+12:56:58 AM [vite] (client) hmr update /src/components/ChatBubble.tsx
+12:56:58 AM [vite] (client) hmr update /src/components/workspace/WorkspaceArea.tsx
+12:56:58 AM [vite] (client) hmr update /src/styles/app.css
+12:56:58 AM [vite] (client) hmr update /src/styles/tokens.css
+12:56:59 AM [vite] (client) hmr update /src/styles/app.css
+12:57:59 AM [vite] (client) hmr update /src/App.tsx
+12:57:59 AM [vite] (client) hmr update /src/styles/app.css
+12:59:27 AM [vite] (client) hmr update /src/App.tsx
+1:13:36 AM [vite] (client) hmr update /src/App.tsx
+1:13:37 AM [vite] (client) hmr update /src/components/workspace/WorkspaceArea.tsx
+1:13:50 AM [vite] (client) hmr update /src/App.tsx
+1:13:51 AM [vite] (client) hmr update /src/components/BillSplitFlow.tsx
+1:13:57 AM [vite] (client) hmr update /src/components/BillSplitFlow.tsx
+1:25:12 AM [vite] (client) hmr update /src/App.tsx
+1:25:13 AM [vite] (client) hmr update /src/components/workspace/WorkspaceArea.tsx
+1:25:13 AM [vite] (client) hmr update /src/components/ReconciliationFlow.tsx
+1:25:14 AM [vite] (client) hmr update /src/components/workspace/MonthlyMetricPanel.tsx
+1:25:15 AM [vite] (client) hmr update /src/styles/app.css
+1:27:44 AM [vite] (client) hmr update /src/components/BillSplitFlow.tsx
+1:38:04 AM [vite] (client) hmr update /src/App.tsx
+1:38:05 AM [vite] (client) hmr update /src/components/GreetingScreen.tsx
+1:38:06 AM [vite] (client) hmr update /src/components/InputBar.tsx
+1:38:43 AM [vite] (client) hmr update /src/styles/app.css
+1:42:28 AM [vite] (client) hmr update /src/styles/app.css
+1:45:05 AM [vite] (client) hmr update /src/App.tsx
+1:45:05 AM [vite] (client) hmr update /src/styles/app.css
+1:46:38 AM [vite] (client) hmr update /src/components/PhoneFrame.tsx
+1:46:39 AM [vite] (client) hmr update /src/App.tsx
+1:46:47 AM [vite] (client) hmr update /src/styles/app.css
+1:50:01 AM [vite] (client) hmr update /src/components/InputBar.tsx
+1:50:02 AM [vite] (client) hmr update /src/App.tsx
+1:52:15 AM [vite] (client) hmr update /src/components/InputBar.tsx
+1:52:15 AM [vite] (client) hmr update /src/styles/app.css
+1:55:23 AM [vite] (client) hmr update /src/components/InputBar.tsx
+1:55:24 AM [vite] (client) hmr update /src/styles/app.css
+1:56:10 AM [vite] (client) hmr update /src/components/Header.tsx
+1:58:27 AM [vite] (client) hmr update /src/components/BillSplitFlow.tsx
+1:58:28 AM [vite] (client) hmr update /src/components/workspace/MonthlyMetricPanel.tsx
+1:58:58 AM [vite] (client) hmr update /src/components/workspace/MonthlyMetricPanel.tsx
+1:58:59 AM [vite] (client) hmr update /src/styles/app.css
+1:59:32 AM [vite] (client) hmr update /src/App.tsx
+2:06:13 AM [vite] (client) hmr update /src/components/BillSplitFlow.tsx
+2:06:26 AM [vite] (client) hmr update /src/components/BillSplitFlow.tsx
+2:12:10 AM [vite] (client) hmr update /src/components/BillSplitFlow.tsx
+2:23:33 AM [vite] (client) hmr update /src/components/BillSplitFlow.tsx
+2:44:52 AM [vite] (client) hmr update /src/App.tsx
+2:44:52 AM [vite] (client) hmr update /src/App.tsx, /src/components/GreetingScreen.tsx
+2:45:04 AM [vite] (client) hmr update /src/App.tsx, /src/components/GreetingScreen.tsx
+2:45:14 AM [vite] (client) hmr update /src/App.tsx, /src/components/GreetingScreen.tsx
+2:53:57 AM [vite] (client) hmr update /src/components/workspace/MonthlyMetricPanel.tsx
+2:53:58 AM [vite] (client) hmr update /src/components/workspace/ComparisonTable.tsx
+2:53:59 AM [vite] (client) hmr update /src/components/workspace/CashflowChart.tsx
+2:54:00 AM [vite] (client) hmr update /src/components/PlanDraftCard.tsx
+2:54:23 AM [vite] (client) hmr update /src/components/BillSplitFlow.tsx
+2:54:55 AM [vite] (client) hmr update /src/components/BillSplitFlow.tsx
+2:54:55 AM [vite] (client) hmr update /src/components/ReconciliationFlow.tsx
+2:55:33 AM [vite] (client) hmr update /src/components/workspace/ComparisonTable.tsx
+2:55:33 AM [vite] (client) hmr update /src/components/workspace/ComparisonTable.tsx
+2:56:14 AM [vite] (client) hmr update /src/components/PlanDraftCard.tsx
+2:56:15 AM [vite] (client) hmr update /src/components/workspace/ComparisonTable.tsx
+2:56:53 AM [vite] (client) hmr update /src/components/InputBar.tsx

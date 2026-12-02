@@ -56,6 +56,7 @@ export const api = {
   postAgentTurn: realtime.postAgentTurn,
 
   getBillEligibleExpenses: bills.getBillEligibleExpenses,
+  readBillImage: bills.readBillImage,
   createBillSplitDraft: bills.createBillSplitDraft,
   confirmBillSplit: bills.confirmBillSplit,
 

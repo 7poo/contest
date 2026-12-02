@@ -189,3 +189,6 @@ Một backend FastAPI (`services/api/fintwin/`) nắm snapshot tài chính (số
 - Khi thêm hoặc di chuyển một hành vi, cập nhật mục tương ứng (và range dòng) trong cùng lần thay đổi, không để làm sau.
 - Khi không chắc một mục còn khớp với code (ví dụ lúc sửa gấp trước hạn thi), đánh dấu `[STALE: cần kiểm tra lại]` thay vì để một số dòng sai — một con trỏ sai còn tệ hơn một khoảng trống được khai báo trung thực.
 - File này nói về *hành vi*, không phải *lịch sử* — nó phải luôn mô tả code đang làm gì bây giờ, không phải nó từng làm gì hoặc tại sao (đó là việc của commit message).
+# Đọc ảnh hóa đơn
+
+`services/api/fintwin/bill_vision.py` gọi DeepSeek Vision cho `POST /bills/read-image` trong `app.py`. Endpoint xác thực phiên, giới hạn ảnh và không ghi DB. HEIC/HEIF, AVIF, BMP và TIFF được giải mã, kiểm kích thước và chuyển sang JPEG trong bộ nhớ; JPEG/PNG/GIF/WebP được gửi trực tiếp. `BillSplitFlow.tsx` cho người dùng sửa kết quả trước luồng `/bills/drafts` hiện có; chỉ ID, số tiền và người tham gia được gửi vào bản chia.

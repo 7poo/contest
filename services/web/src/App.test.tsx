@@ -41,6 +41,36 @@ const PROFILE_BODY = {
 
 const PLANS_BODY = { plans: [] };
 
+it("shows bill splitting in a classic session and opens the image flow after creating an expanded session", async () => {
+  const fetchMock = vi.fn(async (url: string, options?: RequestInit) => {
+    if (url.endsWith("/demo/session")) {
+      const body = JSON.parse(String(options?.body));
+      return { ok: true, json: async () => ({ session_id: body.ledger_variant, snapshot_id: "snap1", version: 1, token: "secret", ledger_variant: body.ledger_variant }) };
+    }
+    if (url.endsWith("/profile")) return { ok: true, json: async () => PROFILE_BODY };
+    if (url.endsWith("/plans")) return { ok: true, json: async () => PLANS_BODY };
+    return { ok: true, json: async () => ({ snapshot_id: "snap1", version: 1, expenses: [] }) };
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole("button", { name: "Tạo phiên demo" }));
+  await screen.findByRole("button", { name: "Mở tiện ích" });
+  await user.type(screen.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" }), "Câu hỏi đang viết");
+  await user.click(screen.getByRole("button", { name: "Mở tiện ích" }));
+  await user.click(screen.getByRole("button", { name: "Chia hóa đơn" }));
+  expect(screen.queryByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" })).toBeNull();
+  expect(screen.getByText(/chuyển khỏi cuộc trò chuyện hiện tại/)).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: /Trở lại trò chuyện/ }));
+  expect((screen.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" }) as HTMLTextAreaElement).value).toBe("Câu hỏi đang viết");
+  await user.click(screen.getByRole("button", { name: "Mở tiện ích" }));
+  await user.click(screen.getByRole("button", { name: "Chia hóa đơn" }));
+  await user.click(screen.getByRole("button", { name: "Tạo phiên demo chia hóa đơn" }));
+  const imageInput = await screen.findByLabelText(/Ảnh hóa đơn/);
+  expect((imageInput as HTMLInputElement).disabled).toBe(false);
+  expect(screen.getByText(/Bạn có thể đọc ảnh trước/)).toBeTruthy();
+});
+
 it("offers a retry when the profile request fails, then shows the greeting", async () => {
   const fetchMock = vi
     .fn()
@@ -120,7 +150,7 @@ it("keeps raw profile editing, ledger history, and QA controls off the active wo
   expect(screen.queryByRole("heading", { name: /Hồ sơ của bạn|Lịch sử thu chi mô phỏng/ })).toBeNull();
   expect(screen.queryByRole("button", { name: /Sửa hồ sơ|Đổi bộ dữ liệu demo|Thử nghiệm trực tiếp|Mô phỏng mua|Thử scenario/ })).toBeNull();
   expect(screen.queryByText(/seed_version|ledger_transactions|snapshot_id/i)).toBeNull();
-  expect(screen.getAllByText("Dữ liệu demo")).toHaveLength(1);
+  expect(screen.queryByText("Dữ liệu demo")).toBeNull();
 });
 
 it("routes a suggestion through /agent/turns and renders only the server text and accepted workspace event", async () => {
@@ -171,7 +201,7 @@ it("routes a suggestion through /agent/turns and renders only the server text an
   await user.click(screen.getByRole("button", { name: "Tạo phiên demo" }));
   await screen.findByText("Chào bạn, mình có thể giúp gì về tài chính hôm nay?");
 
-  await user.click(screen.getByRole("button", { name: /Mức chi an toàn 30 ngày tới/ }));
+  await user.click(screen.getByRole("button", { name: /Lập ngân sách/ }));
 
   expect(await screen.findByText(agentTurnBody.assistant_text)).toBeTruthy();
   await waitFor(() => expect(screen.getByText("12.000.000 đ")).toBeTruthy());
@@ -184,7 +214,7 @@ it("routes a suggestion through /agent/turns and renders only the server text an
   expect(safeSpendCall[1]?.headers).toMatchObject({ Authorization: "Bearer secret" });
   const safeSpendBody = JSON.parse(String(safeSpendCall[1]?.body));
   expect(safeSpendBody).toMatchObject({
-    input_text: "Mức chi an toàn đến ngày 2026-12-28.",
+    input_text: "Giúp tôi lập ngân sách chi tiêu tháng này",
     snapshot_id: "snap1",
   });
   expect(safeSpendBody.request_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
@@ -352,7 +382,7 @@ it("lets a new text turn interrupt a slow request and ignores the old response w
 
   await user.click(screen.getByRole("button", { name: "Tạo phiên demo" }));
   await screen.findByText("Chào bạn, mình có thể giúp gì về tài chính hôm nay?");
-  await user.click(screen.getByRole("button", { name: /Mức chi an toàn 30 ngày tới/ }));
+  await user.click(screen.getByRole("button", { name: /Lập ngân sách/ }));
   const input = screen.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" });
   await user.type(input, "Mình muốn hỏi lại");
   await user.click(screen.getByRole("button", { name: "Ngắt và gửi" }));
@@ -392,7 +422,7 @@ it("does not display assistant text or components from a malformed response enve
 
   await user.click(screen.getByRole("button", { name: "Tạo phiên demo" }));
   await screen.findByText("Chào bạn, mình có thể giúp gì về tài chính hôm nay?");
-  await user.click(screen.getByRole("button", { name: /Mức chi an toàn 30 ngày tới/ }));
+  await user.click(screen.getByRole("button", { name: /Lập ngân sách/ }));
 
   expect(await screen.findByText("Không nhận được phản hồi hợp lệ từ trợ lý. Hãy thử lại.")).toBeTruthy();
   expect(screen.queryByText("Phản hồi sai phiên.")).toBeNull();
