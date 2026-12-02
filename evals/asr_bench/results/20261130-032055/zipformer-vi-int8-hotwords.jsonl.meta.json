@@ -1,0 +1,12 @@
+{
+  "engine": "zipformer-vi-int8-hotwords",
+  "kind": "sherpa-transducer",
+  "source": "sherpa-onnx-zipformer-vi-int8-2025-04-20",
+  "note": "beam 4 + finance hotwords (TRI\u1ec6U, NGH\u00ccN, TR\u0102M, ...) score 1.5",
+  "license": "Apache-2.0",
+  "load_s": 2.040235999998913,
+  "peak_rss_mb": 1012.90234375,
+  "base_rss_mb": 40.96484375,
+  "disk_mb": 73.5,
+  "threads": 4
+}

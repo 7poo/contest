@@ -1,0 +1,12 @@
+{
+  "engine": "whisper-small-int8",
+  "kind": "faster-whisper",
+  "source": "Systran/faster-whisper-small",
+  "note": "baseline: original multilingual Whisper small",
+  "license": "MIT",
+  "load_s": 1.7991966999998112,
+  "peak_rss_mb": 699.1953125,
+  "base_rss_mb": 40.875,
+  "disk_mb": 463.7,
+  "threads": 4
+}

@@ -1,0 +1,12 @@
+{
+  "engine": "moonshine-base-vi-q",
+  "kind": "sherpa-moonshine",
+  "source": "sherpa-onnx-moonshine-base-vi-quantized-2026-02-27",
+  "note": "Moonshine v2 base, Vietnamese, quantized",
+  "license": "Moonshine Community License (non-commercial)",
+  "load_s": 1.2682008000001588,
+  "peak_rss_mb": 574.3515625,
+  "base_rss_mb": 40.65234375,
+  "disk_mb": 134.8,
+  "threads": 4
+}

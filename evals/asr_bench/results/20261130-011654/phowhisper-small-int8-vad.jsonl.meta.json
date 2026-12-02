@@ -1,0 +1,12 @@
+{
+  "engine": "phowhisper-small-int8-vad",
+  "kind": "faster-whisper",
+  "source": "mad1999/pho-whisper-small-ct2",
+  "note": "same + Silero VAD filter (faster-whisper built-in)",
+  "license": "BSD-3 + MIT",
+  "load_s": 1.4257237000001624,
+  "peak_rss_mb": 699.078125,
+  "base_rss_mb": 41.046875,
+  "disk_mb": 464.3,
+  "threads": 4
+}

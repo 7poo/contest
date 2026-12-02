@@ -1,6 +1,6 @@
 # Các cổng release và phân quyền sở hữu
 
-Workspace local đã qua các luồng text planning, chia bill, đối soát, thu chi theo tháng và mic fallback trên Chromium. Kiểm PostgreSQL dùng database test riêng và migration đến `0009_structured_reconciliation`. [Handoff và lệnh kiểm](../HANDOFF.md)
+Workspace local đã qua các luồng text planning, chia bill, đối soát, thu chi theo tháng và mic fallback trên Chromium. Kiểm PostgreSQL dùng database test riêng đến migration `0009_structured_reconciliation`; migration `0010_conversations` mới có kiểm tra route với SQLite, chưa chạy trên PostgreSQL thật. [Handoff và lệnh kiểm](../HANDOFF.md)
 
 **Phạm vi demo:** L1 tạo dữ liệu giả lập đã hoàn tất; L2 lưu các hồ sơ/ledger demo theo session đã hoàn tất. Backup/restore và đối soát warehouse không phải gate cho hai layer này. Đối soát dòng thu/chi trong workspace là chức năng L6 riêng.
 

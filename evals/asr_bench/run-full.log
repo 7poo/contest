@@ -1,0 +1,63 @@
+﻿uv : 
+At line:1 char:417
++ ... s\asr_bench; uv run --script bench.py run --threads 4 *> run-full.log
++                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Fetching 5 files:   0%|          | 0/5 [00:00<?, ?it/s]
+Fetching 5 files: 100%|██████████| 5/5 [00:00<00:00, 228.55it/s]
+
+Fetching 6 files:   0%|          | 0/6 [00:00<?, ?it/s]
+Fetching 6 files: 100%|██████████| 6/6 [00:00<00:00, 398.92it/s]
+
+Fetching 6 files:   0%|          | 0/6 [00:00<?, ?it/s]
+Fetching 6 files: 100%|██████████| 6/6 [00:00<00:00, 400.19it/s]
+
+Fetching 6 files:   0%|          | 0/6 [00:00<?, ?it/s]
+Fetching 6 files: 100%|██████████| 6/6 [00:00<00:00, 176.39it/s]
+run dir: D:\MoMo-contest\contest\evals\asr_bench\results\20261130-011654
+sets: {'finance_tts': 160, 'fleurs_vi': 200, 'no_speech': 4}
+[zipformer-vi-30m-int8]
+  zipformer-vi-30m-int8: finance_tts/clean done
+  zipformer-vi-30m-int8: finance_tts/snr10 done
+  zipformer-vi-30m-int8: fleurs_vi/clean done
+  zipformer-vi-30m-int8: fleurs_vi/snr10 done
+  zipformer-vi-30m-int8: no_speech/clean done
+[zipformer-vi-int8]
+  zipformer-vi-int8: finance_tts/clean done
+  zipformer-vi-int8: finance_tts/snr10 done
+  zipformer-vi-int8: fleurs_vi/clean done
+  zipformer-vi-int8: fleurs_vi/snr10 done
+  zipformer-vi-int8: no_speech/clean done
+[moonshine-base-vi-q]
+  moonshine-base-vi-q: finance_tts/clean done
+  moonshine-base-vi-q: finance_tts/snr10 done
+  moonshine-base-vi-q: fleurs_vi/clean done
+  moonshine-base-vi-q: fleurs_vi/snr10 done
+  moonshine-base-vi-q: no_speech/clean done
+[phowhisper-base-int8]
+  phowhisper-base-int8: finance_tts/clean done
+  phowhisper-base-int8: finance_tts/snr10 done
+  phowhisper-base-int8: fleurs_vi/clean done
+  phowhisper-base-int8: fleurs_vi/snr10 done
+  phowhisper-base-int8: no_speech/clean done
+[phowhisper-small-int8]
+  phowhisper-small-int8: finance_tts/clean done
+  phowhisper-small-int8: finance_tts/snr10 done
+  phowhisper-small-int8: fleurs_vi/clean done
+  phowhisper-small-int8: fleurs_vi/snr10 done
+  phowhisper-small-int8: no_speech/clean done
+[phowhisper-small-int8-vad]
+  phowhisper-small-int8-vad: finance_tts/clean done
+  phowhisper-small-int8-vad: finance_tts/snr10 done
+  phowhisper-small-int8-vad: fleurs_vi/clean done
+  phowhisper-small-int8-vad: fleurs_vi/snr10 done
+  phowhisper-small-int8-vad: no_speech/clean done
+[whisper-small-int8]
+  whisper-small-int8: finance_tts/clean done
+  whisper-small-int8: finance_tts/snr10 done
+  whisper-small-int8: fleurs_vi/clean done
+  whisper-small-int8: fleurs_vi/snr10 done
+  whisper-small-int8: no_speech/clean done
+report: D:\MoMo-contest\contest\evals\asr_bench\results\20261130-011654\report.md

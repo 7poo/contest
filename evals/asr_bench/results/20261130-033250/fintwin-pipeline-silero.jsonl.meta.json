@@ -1,0 +1,12 @@
+{
+  "engine": "fintwin-pipeline-silero",
+  "kind": "fintwin-pipeline",
+  "source": "sherpa-onnx-zipformer-vi-int8-2025-04-20",
+  "note": "shipped path: fintwin.voice Silero VAD crop + zipformer-vi-int8 greedy",
+  "license": "Apache-2.0 + MIT",
+  "load_s": 3.245707800000673,
+  "peak_rss_mb": 319.4296875,
+  "base_rss_mb": 40.91796875,
+  "disk_mb": 73.5,
+  "threads": 1
+}

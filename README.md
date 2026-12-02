@@ -16,7 +16,7 @@ Cần Python 3.12+, `uv` và Node.js 24 nếu chạy web. Tại thư mục gốc
 
 ```powershell
 uv sync --python 3.12 --frozen --extra dev
-uv run --frozen uvicorn fintwin.app:app --host 127.0.0.1 --port 8000
+uv run --frozen uvicorn fintwin.app:app --reload --host 127.0.0.1 --port 8000
 ```
 
 Mở terminal thứ hai cho web:
@@ -28,6 +28,8 @@ npm run dev
 ```
 
 Mở `http://127.0.0.1:5173/`, chọn nhân vật giả lập rồi bấm **Tạo phiên demo**. Bốn lựa chọn ánh xạ tới bốn bộ dữ liệu độc lập; mỗi phiên chỉ đọc profile đã chọn. Vite proxy `/api` tới FastAPI. Swagger ở `http://127.0.0.1:8000/docs`. Khi thử bằng API, gọi `POST /demo/session` rồi dùng token trả về làm bearer. SQLite mặc định lưu trong `fintwin.db`; có thể đặt `FINTWIN_DB_PATH` trỏ tới file mới để chạy phiên thử riêng.
+
+Nếu cổng 8000 hoặc 5173 đã được sử dụng, dừng đúng API hoặc web cũ trong terminal đã khởi chạy nó trước khi chạy lại. Không mở Vite ở cổng khác rồi mặc định cho rằng API đã cập nhật: web vẫn trỏ tới API ở 8000 trừ khi đặt `FINTWIN_DEV_API_ORIGIN`. Cờ `--reload` chỉ dành cho phát triển local và giúp API nạp mã mới khi sửa file.
 
 ### Thử với hồ sơ mặc định
 
