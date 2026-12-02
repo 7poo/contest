@@ -475,18 +475,20 @@ Câu xã giao hoặc trò chuyện thông thường không đi vào parser tài 
 
 ## Đề xuất v0.13 — Agent đọc dữ liệu qua semantic graph (CHƯA triển khai, 02/12/2026)
 
-Trạng thái: chủ dự án đã đồng ý hướng đi này, gồm cả việc cho model xem kết quả tổng hợp của dữ liệu demo. Chưa có code. Luồng ghi (draft → xác nhận UI → commit) giữ nguyên.
+Trạng thái: **thiết kế cập nhật ngày 03/12/2026, CHƯA triển khai vòng agent**. Chủ dự án đã đồng ý hướng đi đọc dữ liệu demo và yêu cầu sửa thiết kế. Một số nền tảng đã có (purchase frame, profile context, `list.order_by`); các hợp đồng nội bộ và giới hạn mới dưới đây là đề xuất, không mô tả code đã chạy. Luồng ghi (draft → xác nhận UI → commit → receipt) giữ nguyên. [Lộ trình và tiêu chí nghiệm thu](release-plan-intelligence.md#kế-hoạch-nâng-chất-lượng-hội-thoại-v013).
 
 ### Vấn đề của luồng hiện tại
 
-Một câu hỏi đi qua bốn tầng nối tiếp nhau. Tầng nào nhận câu trước thì trả lời luôn:
+Luồng hiện hành có nhiều nhánh trả sớm; một câu có thể chưa đến được NLU dù parser đã hiểu sai mục đích:
 
-1. Regex từ khóa (`agent/insights.py`) → mẫu câu có sẵn.
-2. DeepSeek phân loại vào một trong 10 ý định đóng (`agent/llm_nlu.py`) → một tool → mẫu câu.
+1. Regex từ khóa (`agent/insights.py`). Từ 03/12/2026 `parse_goal_advice()` không còn trả sớm: nó chỉ tạo ý định `goal_advice` dự phòng sau mô hình.
+2. DeepSeek phân loại trong schema đóng (`agent/llm_nlu.py`, 14 giá trị gồm `goal_advice` và `unknown`) → nhánh xử lý typed → mẫu câu. `rule_is_confident()` có thể bỏ qua model; `merge_with_rules()` có thể giữ nhánh luật dù model chọn khác (riêng `goal_advice`, xem quy tắc ưu tiên ở mục tư vấn mục tiêu).
 3. DeepSeek trò chuyện (`agent/smalltalk.py`) và đánh dấu `data_question`.
 4. Chỉ khi hai tầng trên chịu thua mới tới semantic planner (`agent/semantic_planner.py`): một query → mẫu câu (`_semantic_answer`).
 
-Hệ quả đo trên API local ngày 02/12/2026:
+Purchase frame đã giữ slot nhiều lượt, scope theo conversation trong chat lưu và ghim snapshot/version. NLU chưa nhận frame chủ đề tư vấn hoặc lịch sử; nhánh social của saved conversation nhận tối đa sáu tin nhắn. Vì vậy không xem hệ thống hiện tại là hoàn toàn không có bộ nhớ. Schema đóng vẫn cần thiết; `unknown` cho phép hỏi lại, không bắt model chọn một nghiệp vụ sai.
+
+Hệ quả đo trên API local ngày 02/12/2026 (bằng chứng lịch sử; `list.order_by` đã được thêm sau đó):
 
 | Câu hỏi | Kết quả |
 | --- | --- |
@@ -500,18 +502,56 @@ Semantic graph v2 (`semantic/graph.py`) có hai miền. Miền `ledger` gồm gi
 
 ### Thiết kế mục tiêu
 
-Câu hỏi **đọc** đi qua một vòng agent duy nhất, theo hướng Tool Gateway và Context Builder của L7 trong `architecture-intelligence-layers.md`:
+Mục tiêu là trả lời đúng việc người dùng đang quyết định: hiểu câu nối lượt, phát hiện dữ kiện thiếu, chọn phép phân tích cần thiết, so phương án và giải thích điều kiện của kết luận. Một nhãn `goal_advice` và câu chữ mềm hơn chưa đủ. LLM hiểu ngôn ngữ và đề xuất bước đọc; server sở hữu dữ kiện, phép tính, điều kiện kết luận, quyền ghi và phạm vi phiên.
 
 ```
-câu hỏi + tối đa 6 tin nhắn gần nhất của conversation
-   → DeepSeek chọn 1..4 lời gọi tool (JSON, schema đóng)
-   → server kiểm tra từng lời gọi với catalog, chạy trong phiên/snapshot của bearer
-   → server dựng FACTS (số đã định dạng sẵn, có id)
-   → DeepSeek viết câu trả lời từ FACTS
-   → server kiểm tra câu trả lời; không đạt thì dùng mẫu dựng từ FACTS
+câu hỏi + trạng thái chủ đề có kiểu + ngữ cảnh demo tối thiểu
+   → model đề xuất mục đích, các vế cần trả lời, slot và kế hoạch đọc
+   → server kiểm đầu vào, quyền, nguồn slot và thông tin còn thiếu
+   → hỏi bổ sung / chuyển workflow / chạy các tool đọc đủ tham số
+   → nếu cần, model chọn lượt đọc bổ sung từ kết quả vòng trước
+   → server tạo facts, kết luận có điều kiện và tình trạng từng vế
+   → model chọn cấu trúc trình bày; server dựng các khẳng định tài chính
+   → kiểm phiên bản lần cuối, lưu trạng thái hội thoại và phát response hợp lệ
 ```
 
-Ý định ghi giữ đường typed hiện tại và vẫn được nhận diện **trước** vòng đọc: mua và mô phỏng mua (frame v0.11), planning workflow (v0.7), tạo bản nháp, câu xin lưu hoặc xác nhận, `ui_only`. Vòng đọc không có tool nào tạo draft, sửa hồ sơ hay commit.
+Không dùng từ khóa "mua" để quyết định đây là yêu cầu tạo scenario hoặc draft. "Làm sao mua xe" là tư vấn; "mô phỏng mua xe" là tính kịch bản; "lưu mục tiêu mua xe" là yêu cầu chuyển sang luồng ghi. UI action có kiểu và thao tác tiếp tục workflow rõ ràng giữ đường xử lý xác định. Với câu tự nhiên, model chỉ đề xuất mục đích; server quyết định chuyển sang workflow typed. Câu vừa hỏi vừa xin lưu phải được đánh dấu cả hai phần, không bỏ phần xin lưu hoặc tự commit. Câu mơ hồ về thao tác ghi cần hỏi lại; không suy quyền ghi từ lịch sử.
+
+### Hợp đồng hiểu câu và hỏi bổ sung
+
+`TurnUnderstanding` là schema nội bộ đề xuất (`extra=forbid`, strict), không đổi request HTTP. Trường chính:
+
+| Trường | Ý nghĩa và ràng buộc |
+| --- | --- |
+| `mode` | `read`, `advice`, `simulate`, `workflow`, `write_request`, `social`, `clarify`; model không có `commit`. |
+| `objectives` | Tối đa 3 vế có `key` cục bộ (`q1`…`q3`) và `kind` trong catalog, ví dụ `goal_funding`, `cashflow_health`, `payment_comparison`, `debt_tradeoff`. Vế không hỗ trợ được giữ với trạng thái `unsupported`. Câu nhiều hơn 3 vế hỏi ưu tiên, không âm thầm bỏ vế. |
+| `topic_action` | `continue`, `switch`, `resume`, `uncertain`; tham chiếu chủ đề từ lựa chọn cục bộ server cung cấp, không nhận ID DB. |
+| `slots` | Số tiền mục tiêu, hạn, kiểu thanh toán, ràng buộc và thay đổi giả định. Mỗi slot có `status=present/missing/invalid/ambiguous`, `value` có kiểu và nguồn đề xuất `current_turn/context`; server xác thực nguồn. |
+| `requested_action` | `none`, `prepare_draft`, `open_profile_editor`, `continue_workflow`; chỉ là yêu cầu, không là bằng chứng đã thực hiện. |
+| `tool_requests` | Tên tool trong allowlist, args đúng schema, các `objective_keys` cần phục vụ. Không có SQL, URL, biểu thức tính hay ID chủ phiên. |
+
+Trong pha chuyển tiếp, thêm `goal_advice` vào `LlmUnderstanding` và `TextIntent`, dùng chung cấu trúc slot của nhánh tư vấn. Phải sửa cả `to_interpretation`, `rule_is_confident`, `merge_with_rules`, điều phối `/agent/turns` và saved conversation; không chỉ thêm prompt/enum. Khi cờ mới bật, câu tài chính đọc/tư vấn tự nhiên và follow-up có chủ đề đi vào đường hiểu chung, trước nhánh social và các parser trả lời đọc rộng. Parser tư vấn cũ chỉ là fallback. Validator tiền/ngày, quyền sở hữu và UI confirmation luôn chạy bất kể model hay parser chọn nhánh nào.
+
+Quy tắc hỏi bổ sung:
+
+- Chỉ hỏi dữ kiện làm thay đổi phép tính hoặc lựa chọn phương án. Server đọc dữ liệu đã có trước; không hỏi lại số tiền/hạn đã được xác thực trong chủ đề hiện hành.
+- Mỗi lượt tối đa một câu hỏi chính. Có thể trả phần đã biết trước khi hỏi. Thiếu hạn mua xe vẫn đánh giá được dòng tiền; chưa được kết luận đạt hạn hoặc âm thầm dùng 12 tháng.
+- Thiếu giá mục tiêu thì hỏi giá hoặc phạm vi ngân sách, không đổi sang mô phỏng một món mua tùy ý. Câu tư vấn chung không có mục tiêu vẫn được đọc tổng quan và nêu dữ kiện thiếu.
+- `0`, `121` tháng, ngày không hợp lệ hoặc số tiền mâu thuẫn phải giữ trạng thái `invalid/ambiguous`; không chuyển thành `missing` rồi áp mặc định. Thời hạn tương đối do server quy về ngày Asia/Ho_Chi_Minh và đọc lại mốc; "sang năm" chưa chỉ ngày cụ thể thì hỏi trước khi tính hạn.
+- Người dùng tự nêu số dư/thu nhập khác hồ sơ: hỏi muốn thử giả định hay mở sửa hồ sơ. Chỉ câu có nghĩa giả định rõ mới tạo override tạm có nhãn; không cập nhật hồ sơ từ lời nói.
+
+### Trạng thái hội thoại và tính mới của dữ liệu
+
+`DialogueState` có kiểu, tách khỏi planning workflow và không phải hồ sơ tài chính. Chỉ server ghi sau lượt đã kiểm chứng:
+
+- `schema_version`, `revision`, `active_topic`, tối đa hai chủ đề gần đây, `pending_question`, danh sách vế còn mở; chủ đề chứa tên/loại mục tiêu, slot có nguồn (`user`, `profile`, `illustrative_assumption`) và lượt xác thực. Không lưu suy luận nội bộ của model.
+- `snapshot_id`, `base_version`, `last_accepted_turn_id`, các tham chiếu workflow/draft chỉ ở server. Model thấy nội dung tối thiểu, không thấy các định danh này. Amount/fee chỉ được giữ khi qua verifier của lượt gốc; kết quả tính cũ không trở thành đầu vào chỉ vì xuất hiện trong câu assistant.
+- Saved conversation đề xuất lưu dưới `conversations.state_json.dialogue`, giữ nguyên `title`, dùng kiểm revision (CAS) và transaction append message hiện hành. Bộ nhớ `/agent/turns` tiếp tục có scope session, in-process và TTL 15 phút ở demo một worker; không hứa phục hồi sau restart. Public/multi-worker cần store và sequencing dùng chung trước khi bật.
+- Snapshot **hoặc version** đổi: bỏ facts/kết luận/cache và tham chiếu phương án cũ, đọc lại hồ sơ. Có thể giữ mong muốn do người dùng khai báo (xe, giá, hạn) nhưng phải tính lại, không mang số dư cũ sang. Thay profile context có thể chỉ tăng version mà không đổi snapshot.
+- Chuyển chủ đề tạm không mất mục tiêu trước. "Còn cái xe?" chỉ khôi phục khi xác định duy nhất; có hai xe thì hỏi chọn. Chat mới không nhận chủ đề của chat cũ. Đang planning vẫn có thể hỏi tư vấn đọc bên lề; không tăng workflow revision hay tự chuyển bước.
+- Retry cùng request UUID không gọi lại model/tool hoặc cập nhật dialogue hai lần nếu đã hoàn tất. Lượt đang xử lý, đổi phiên bản hoặc xung đột revision tuân theo 409/replay hiện hành. CAS thất bại không phát kết quả hoặc ghi đè bộ nhớ mới.
+
+Tóm tắt hồ sơ do server dựng gồm sự hiện diện và độ đầy đủ của dữ liệu nợ, mục tiêu, nghĩa vụ và lịch sử. `unknown` khác với `none`; danh sách nợ rỗng khi chưa khai báo không chứng minh không có nợ. Tối đa sáu tin nhắn demo gần nhất chỉ hỗ trợ ngôn ngữ/tham chiếu; không là nguồn sự thật tài chính. Tổng context có giới hạn 8.000 token: giữ trạng thái và câu hiện tại, bỏ transcript cũ trước, không cắt âm thầm các điều kiện của fact. Vượt giới hạn thì trả phần xác định/hỏi thu hẹp.
 
 ### Tool đọc cho vòng agent
 
@@ -525,8 +565,35 @@ Mỗi tool ánh xạ một node của graph. Tool nhận tham số đã validate
 | `cashflow.upcoming` | `planned_cashflow` | `cashflow_items` của snapshot | Mới: liệt kê khoản thu chi đã khai báo đến hạn trong `[as_of, as_of + N ngày]`, N tối đa 92, tối đa 20 dòng. |
 | `finance.summary` | `planning_snapshot` | `/tools/financial-summary` | Không đổi; trả mức chi an toàn và dự phòng theo ngày hồ sơ. |
 | `forecast.month` | `forecast_month` | `ReadToolRegistry.MONTHLY_FORECAST` | Không đổi. |
+| `profile.context` | Bối cảnh hồ sơ v0.14 | `build_profile_context()` | Adapter bỏ định danh; giữ assessment, phiên bản heuristic, nguồn/kỳ và độ đầy đủ. Không nhầm với `profile.overview` ghép planned/actual. |
+| `advice.goal_brief` | Khả năng tài trợ mục tiêu | `goal_funding_brief()` sau sửa | Đọc tổng hợp server-side; nhận goal/hạn đã xác thực và giả định có schema. Trả baseline, các kịch bản, điều kiện kết luận và câu hỏi thiếu. Không trả đoạn văn hoặc tạo scenario DB. |
+| `finance.preview` | Mô phỏng chỉ tính | Hàm thuần của `finance.py`, adapter mới | Nhận tối đa 3 phương án có kiểu, cùng horizon; trả dòng tiền, đáy/sàn và giả định. Không gọi route mô phỏng hiện hành nếu route đó lưu scenario. Không tạo draft hoặc ID có thể confirm. |
 
-Giữ ngoài vòng đọc trong v0.13: `planning_scenario`, `goal_allocation`, `planning_comparison`, `workflow_outputs` (vẫn chỉ đi qua workflow v0.7), `future_proposals` và mọi route draft/confirm.
+Catalog phải khai báo schema args/result, dữ kiện bắt buộc, nguồn, giới hạn kỳ, lỗi có kiểu và `effects=read_only`. Mỗi tool nghiệp vụ tự ghép các phép đọc nội bộ; model không cần gọi tool để cộng/trừ. `advice.goal_brief` tính là một lần gọi nhưng mọi truy vấn con vẫn chịu chung snapshot/version và deadline. Args không được chứa số tiền do model tự suy ra từ facts; chỉ lấy slot đã xác thực hoặc tham chiếu kết quả được server cho phép.
+
+Args mới cần định nghĩa trước khi code (strict, từ chối trường lạ):
+
+- `advice.goal_brief`: `goal_amount_vnd` nguyên trong `1..MAX_AMOUNT_VND`; `target_date` hoặc `target_months` (1–120), tối đa một trường, cả hai có thể thiếu; `protected_categories` trong catalog; `adjustments` tối đa ba thay đổi có kiểu. Chủ đề chưa có amount đi đường tổng quan/hỏi bổ sung, không gọi tool này bằng amount giả.
+- Mỗi adjustment là `income_change_bp` (−10.000..10.000, có nguồn thu được xác định), `category_cut_bp` (0..10.000, category hợp lệ và không bị bảo vệ) hoặc giá mục tiêu thay thế đã xác thực. Không nhận công thức, mã thực thi hoặc số dư mới không rõ nguồn. Server áp tỷ lệ bằng phép toán nguyên, làm tròn nửa lên đến VND và ghi lại giả định; model không tính số tiền sau thay đổi.
+- `finance.preview`: `horizon_date` hợp lệ theo giới hạn engine, `alternatives` từ một đến ba đối tượng tái sử dụng schema mua hàng hiện có (giá, ngày, kiểu trả, kỳ/phí/ngày trả đầu khi cần). Mọi phương án dùng cùng horizon và cùng baseline; thiếu điều khoản bắt buộc thì `needs_input`, không tự coi lãi/phí bằng 0. Preview không nhận `create_draft`.
+- Server quy `target_months` sang ngày cùng ngày trong tháng, chặn về cuối tháng khi cần; ngày neo được lấy từ context do server cấp và hiển thị. Lịch góp được dựng theo ngày/nguồn thu thực có để đếm số kỳ; không tự chia số ngày cho 30. Thiếu lịch góp chỉ cho projection tháng có nhãn, không kết luận đạt deadline theo ngày.
+
+Giữ ngoài vòng đọc: `planning_scenario`, `goal_allocation`, `planning_comparison`, `workflow_outputs` (vẫn đi qua workflow v0.7), `future_proposals` và mọi route draft/confirm. Preview không phải plan: muốn lưu phải chuyển sang workflow hiện có, tính/kiểm lại trên phiên bản hiện hành, tạo draft rồi xác nhận UI. Lưu transcript/dialogue là persistence hội thoại, không phải ghi tài chính; tool đọc không sửa cả hai loại trạng thái đó.
+
+### Brief quyết định và giả định tài chính
+
+`DecisionBrief` là kết quả server có kiểu: `coverage`, `basis`, `assumptions`, `data_gaps`, `baseline`, tối đa 3 `alternatives`, `allowed_claims`, `next_question`. Mỗi phương án có điều kiện áp dụng, mức thiếu, hạn dự kiến hoặc `null`, kiểm reserve theo ngày (nếu đã chạy) và trạng thái `feasible/infeasible/insufficient_data`. Thiếu dữ liệu không được biến thành khả thi; projection theo tháng không chứng minh an toàn theo ngày.
+
+Điều kiện bắt buộc trước khi dùng brief mới:
+
+1. Sửa lỗi `max(capacity, 0) + trim` của `goal_advice_v1`. Với cùng baseline, capacity sau cắt = `max(0, signed_capacity + trim)`; thiếu hụt để đạt hạn phải tính từ capacity sau cắt. Fixture âm 1.000.000 VND/tháng, cắt 2.250.000, cần thêm 40.000.000 phải cho 1.250.000 và 32 tháng, không phải 2.250.000 và 18 tháng. Trường hợp cắt chưa bù hết âm trả thời gian `null`.
+2. Chuẩn hóa dòng tiền thực ra và nghĩa vụ trước khi so lịch sử với forecast: trả gốc, chi hộ và nợ ngoài ledger không được bỏ sót hoặc tính hai lần. Dùng net dòng tiền/thu trừ gross outflow đúng phạm vi, không mặc định `income - actual_expense` là tiền còn để dành. Cùng nghĩa vụ chưa có trong ledger phải được tính đúng một lần vào cả baseline và forecast tương ứng; chưa biết khoản đó đã nằm trong nguồn nào thì đánh dấu thiếu dữ liệu.
+3. `balance - reserve` chỉ là tiền trên sàn tại ngày chốt, không đồng nghĩa tiền có thể chi ngay. Phải xét lịch nghĩa vụ và khoản đã phân bổ để không dùng một khoản tiền cho nhiều mục tiêu. Nếu chưa có lịch đủ, chỉ trả ước tính có điều kiện. Kết luận mua ngay cần preview theo ngày qua sàn, có horizon và stress phù hợp; không thay reserve hiện hành bằng mức tham khảo.
+4. Mốc hạn là tùy chọn; bỏ trống thì không có `target_feasible`/mức góp để đạt hạn. Chỉ tính khi đã rõ hạn hoặc người dùng chọn một minh họa được nêu rõ. Thời gian tích lũy từ baseline phải có nhãn projection, không phải dự báo chắc chắn nhiều năm.
+5. Mức cắt 50% `lifestyle`/`shopping` là một minh họa tùy chọn, không phải ngân sách tối ưu hoặc khả năng chắc chắn. Hỏi khoản người dùng muốn giữ; scenario chỉ thay danh mục không được bảo vệ. Trả baseline và tối đa hai lựa chọn có ý nghĩa (đổi hạn, thay mức chi/giá), giữ các giả định chung để so sánh.
+6. So "mua xe hay trả nợ trước" chỉ kết luận khi tool hỗ trợ lịch nợ, phí tất toán và điều kiện liên quan. Thiếu phí/lãi/điều khoản thì trả phần biết và hỏi phần thiếu; LLM không tự tính lợi ích trả nợ hoặc khuyên một phương án thắng.
+
+Mỗi lời đáp nên có: nhận định sát câu hỏi, bằng chứng quan trọng, lựa chọn và đánh đổi, rồi tối đa một câu hỏi cần thiết. Không bắt mọi câu phải liệt kê toàn bộ hồ sơ hoặc mở bằng "Kết luận:". Đây là cấu trúc thông tin, không phải một đoạn văn cố định.
 
 **`series_stats`** do server tính trên chuỗi tháng đã trả trong `groups`:
 
@@ -573,37 +640,57 @@ Tool trả `coverage`. Quy tắc đã triển khai cho câu hỏi chi tiêu ngà
 Với vòng đọc v0.13 và **chỉ với dữ liệu demo tổng hợp**, mục này thay câu "Model không thấy … số dư hay ledger" của v0.9:
 
 - **Model thấy kết quả tool:** tổng và nhóm theo tháng, danh mục hoặc ngày; `series_stats`; tối đa 20 giao dịch mỗi lời gọi (gồm `date`, `category`, `type`, `direction`, `amount_vnd`); số dư và quỹ dự phòng của snapshot; goal (tên, mục tiêu, đã góp, còn thiếu, hạn); khoản định kỳ sắp đến hạn; forecast.
+- **Bối cảnh mới:** chỉ các trường demo cần cho câu hỏi từ `profile.context`, trạng thái chủ đề đã validate và brief. Tên mục tiêu/nhãn tự do, transcript và output model là dữ liệu không tin cậy; không được thay system instruction, catalog hoặc quyền gọi tool. Chỉ gửi dữ liệu theo allowlist; không gửi toàn bộ response API có `snapshot_id`.
 - **Model không thấy định danh:** không thấy `session_id`, `snapshot_id`, `dataset_id`, `row_key`, ID giao dịch hay ID goal, bearer, provider key, SQL hay tên bảng. Goal được tham chiếu bằng tên, server ánh xạ lại.
 - **Dữ liệu thật ở ngoài:** dữ liệu thật của người dùng (CSV, OCR, IL03) không đi vào vòng này cho tới khi có quyết định riêng về việc người dùng đồng ý chia sẻ với nhà cung cấp model.
 - **Log:** không log prompt, câu người dùng, kết quả tool hay câu trả lời. Chỉ log tên tool, số lời gọi, thời gian và mã lỗi.
 
-### Viết câu trả lời và kiểm tra số
+### Facts có ngữ nghĩa và cấu trúc lời đáp
 
-Server dựng FACTS từ kết quả tool. Mỗi fact có `id` và giá trị đã định dạng sẵn theo kiểu đọc tiếng Việt, ví dụ `18.000.000 đồng`, `tháng 10/2026`, `9%`. Model trả `{"reply": "...", "fact_ids": [...]}`. Server chỉ chấp nhận câu trả lời khi đủ ba điều kiện:
+Thay đề xuất cũ `{reply, fact_ids}` chỉ đối chiếu chuỗi số bằng hai lớp: fact có kiểu và claim được server cho phép. Một số đúng bị gắn nhãn sai (chi tiêu thành thu nhập), hoặc câu "mua ngay được" không có số, vẫn là lỗi tài chính.
 
-- mọi chuỗi số, số tiền, phần trăm và ngày trong `reply` khớp chính xác giá trị của một fact có trong `fact_ids`;
-- không có câu khẳng định đã lưu, đã tạo, đã chuyển hay đã xác nhận;
-- tối đa 4 câu, không markdown, không khuyên sản phẩm đầu tư.
+`Fact` gồm `ref` cục bộ theo lượt, `metric`, `value`, `unit`, `period/as_of`, `basis=actual/declared/forecast/scenario`, `source`, `method_version`, `coverage`, `assumption_refs` và `display_value`. Định danh DB/snapshot/version chỉ nằm ở envelope server, không gửi model. Fact thiếu có trạng thái riêng, không dùng 0 thay `null`. Giá trị tiền là VND nguyên; tỷ lệ dùng đơn vị có tên và quy tắc làm tròn do server định nghĩa.
 
-Không đạt thì dùng câu mẫu dựng từ FACTS. Giọng đọc dùng đúng `reply` đã duyệt. Vì số đã ở dạng đọc được, lỗi định dạng như `18,000,000 VND` không còn xảy ra. Cách kiểm tra này dùng lại ý của `services/voice_call/voice_call/facts.py`.
+`AllowedClaim` gồm `ref`, `predicate`, `fact_refs`, `qualifiers` bắt buộc và các biến thể diễn đạt do server quản lý. Ví dụ `goal_requires_monthly_saving` chỉ có khi rõ hạn; `purchase_preserves_reserve` chỉ có khi preview đúng horizon đã qua kiểm ngày/sàn. Claim về mức tham khảo phải giữ nhãn heuristic, claim về forecast phải giữ kỳ và giả định. Kết quả mới không được ghép với claim cũ từ lịch sử.
 
-Model được gọi nhiều tool trong một lượt nên câu ghép được trả lời đủ các vế. Vế nào không có tool phù hợp thì câu trả lời nói rõ là chưa hỗ trợ, không bỏ qua.
+Model chọn một `AnswerPlan`, không cung cấp số hoặc câu kết luận tự do:
+
+```json
+{
+  "objective_results": [{"key": "q1", "status": "partial", "claim_refs": ["c1", "c2"]}],
+  "blocks": [
+    {"kind": "finding", "claim_ref": "c1", "style": "concise"},
+    {"kind": "evidence", "claim_ref": "c2", "style": "plain"}
+  ],
+  "next_question_ref": "missing_deadline"
+}
+```
+
+Đây là ví dụ shape; `c1/c2` và câu hỏi phải được cấp trong lượt hiện tại. `objective_results.status` là `answered/partial/needs_input/unsupported`; server xác minh dựa trên tool outcomes và dependencies, không tin nhãn hoàn tất của model. Block có tối đa 8 mục; `kind` chỉ `finding/evidence/option/tradeoff/limitation`. `style` chỉ chọn biến thể tương đương nghĩa, không bỏ qualifier. `next_question_ref` chọn trong câu hỏi thiếu dữ kiện do server dựng hoặc `null`.
+
+Server kiểm refs, kiểu metric/đơn vị/kỳ, nguồn và giả định; đảm bảo mọi vế có trạng thái và giới hạn quan trọng được nói ra; rồi render `assistant_text`. Thứ tự ưu tiên: trả lời câu hỏi chính, bằng chứng cần thiết, tối đa hai phương án thay thế và một câu hỏi. Không dùng số lượng câu cố định làm lý do bỏ vế. Giọng đọc dùng đúng nội dung đã kiểm; không có model TTS viết lại lời khuyên.
+
+Sự linh hoạt đến từ hiểu vấn đề, tìm dữ kiện, tính phương án và chọn các claim phù hợp, không từ một mẫu duy nhất gắn với intent. Free-form paraphrase chứa khẳng định tài chính là pha nghiên cứu sau; kiểm số bằng regex hoặc một LLM chấm lại không đủ để bật mặc định. Schema sai, claim không đủ bằng chứng hoặc hết ngân sách thì server dựng lời đáp từ brief hợp lệ, giữ câu hỏi/giới hạn; không mở một đường trả lời tài chính tự do khác.
 
 ### Giới hạn và lỗi
 
-- **Số lời gọi:** tối đa 4 lời gọi tool mỗi lượt. Mỗi lời gọi được validate theo catalog trước khi chạy; lời gọi sai bị loại và không chạy.
-- **Thời gian:** ngân sách cả lượt là 8 s, gồm tối đa 2 lần gọi model (chọn tool, viết câu). Dùng chung `FINTWIN_LLM_GLOBAL_RATE_LIMIT`.
-- **Lỗi:** snapshot đổi giữa chừng trả 409 như hiện tại. Provider lỗi, timeout hay JSON sai thì lượt đó quay về router v0.6–v0.11, không trả lỗi mới.
-- **Response:** `AgentTurnResponse` không đổi shape. Vòng đọc có thể phát `ui.cashflow` khi dùng `finance.summary`.
+- **Vòng đọc có phụ thuộc:** tối đa 2 vòng thực thi, tổng tối đa 4 yêu cầu tool (kể cả yêu cầu bị loại). Model lần 1 hiểu câu/chọn tool; lần 2 được xem kết quả để chọn tool bổ sung **hoặc** trả AnswerPlan; nếu có tool bổ sung, lần 3 chỉ được trả AnswerPlan. Không gọi vòng 4. Tool độc lập có thể chạy song song; tool phụ thuộc kết quả trước phải chạy vòng sau. Đây là thay đổi có chủ đích so với đề xuất cũ hai lần gọi model.
+- **Dừng:** đủ bằng chứng cho các vế thì trả lời; thiếu input người dùng thì hỏi; tool không hỗ trợ thì nêu giới hạn; hết ngân sách thì trả phần đã kiểm chứng. Server dedup lời gọi cùng args và loại yêu cầu lặp không bổ sung bằng chứng. Tool thất bại trả lỗi có kiểu/thiếu dữ liệu, không trả giá trị 0.
+- **Thời gian đề xuất:** hard deadline 20 s cho cả lượt, mỗi lần model tối đa 6 s và bị chặn bởi thời gian còn lại; tổng tối đa 3 lần model, bao gồm retry/repair. Không chạy NLU, smalltalk và semantic planner nối tiếp ngoài ngân sách này. Giữ transport web 25 s hiện tại, chia timeout/retry theo deadline còn lại; không tự chạy lại suy luận khi UUID đang pending. Dùng chung `FINTWIN_LLM_GLOBAL_RATE_LIMIT`. Đây là giới hạn cần đo, không phải latency đã đạt.
+- **Lỗi/fallback:** provider lỗi hoặc JSON sai trước khi có facts thì chỉ dùng parser đọc đã có đầu vào chắc chắn, nếu không thì hỏi lại. Đã có facts thì trả phần hợp lệ và nêu phần chưa xử lý. Không chạy lại toàn router cũ có thể tạo scenario/draft vì vòng đọc thất bại. Rate limit và mã lỗi HTTP hiện có giữ nguyên.
+- **Tính nhất quán:** server ghim snapshot **và version** trước khi đọc, kiểm ở tool boundary và trước phát response/lưu dialogue; thay đổi giữa chừng trả 409, không render phần kết quả pha trộn. Cancellation/stale không được ghi dialogue hoặc phát audio kết quả cũ.
+- **Response:** `AgentTurnResponse` không đổi shape; `TurnUnderstanding`, `DialogueState`, `DecisionBrief`, `Fact`, `AllowedClaim`, `AnswerPlan` là hợp đồng nội bộ. Chỉ phát component allowlist với payload hiện hành, không nhét preview mới vào `ui.comparison` nếu thiếu schema/scenario hợp lệ. Pha đầu dùng `assistant_text` cho brief; muốn UI mới phải bổ sung contract riêng trước.
 
 ### Triển khai theo pha
 
 | Pha | Nội dung | Vai trò | Điều kiện xong |
 | --- | --- | --- | --- |
-| A | `list.order_by`, `series_stats`, `coverage`, `original_goal_gap_vnd`, `cashflow.upcoming`, `profile.overview` | Finance, Backend | Test số liệu: tổng các nhóm khớp `value`, top-N đúng thứ tự, stats tính lại được từ `groups`, `profile.overview` khớp `query_metric` và khoản định kỳ của snapshot. |
-| B | Vòng đọc sau cờ `FINTWIN_AGENT_LOOP_ENABLED` (mặc định tắt), FACTS và bộ kiểm tra số | Backend | Test: câu trả lời chứa số ngoài FACTS bị thay bằng mẫu; không tool nào ghi DB; model không nhận ID. |
-| C | Bộ câu đánh giá trong `evals/llm_nlu`: các câu ở bảng trên, câu ghép, câu nối lượt trước, câu không dấu từ STT | QA | So trước và sau: tỷ lệ trả lời đủ vế, đúng tool, số khớp, thời gian p50/p95. Ghi số đo vào `docs/release-gates.md`. |
-| D | Bật cờ mặc định; bỏ các nhánh regex đọc dữ liệu đã được vòng agent thay thế | Backend, QA | Pha C đạt và chất lượng các luồng ghi không giảm. |
+| A · Hội thoại tư vấn có căn cứ | Sửa arithmetic/validation; thêm `goal_advice` vào gateway chung; DialogueState và hỏi thiếu slot; một `advice.goal_brief` + claim renderer xác định. Cờ đề xuất `FINTWIN_ADVICE_DIALOGUE_ENABLED`, mặc định tắt. | Finance, Backend | Ca xe nhiều lượt và fixture tiền âm đúng; không ghi tài chính; không làm mất workflow; chưa cần vòng đọc thích nghi để đóng pha. |
+| B · Vòng đọc giới hạn | Sau A: adapter read-only, catalog, tools còn thiếu, hai vòng đọc/tối đa ba model call, AnswerPlan; cờ `FINTWIN_AGENT_LOOP_ENABLED`, mặc định tắt. `list.order_by` đã có, kiểm tái sử dụng thay vì triển khai lại. | Backend, Finance | Câu ghép và tool phụ thuộc kết quả trước chạy đúng; deadline, scope/version, no-write và claim guard qua test. Cờ loop bao gồm đường tư vấn mới, không chạy hai router cùng lượt. |
+| C · Đánh giá trước/sau | Bộ hội thoại, scorer số/claim/hành động và holdout mới; chạy cả corpus NLU hiện có; đo trên cả hai endpoint. | QA | Đạt các ngưỡng và zero-tolerance gates trong release plan; không lấy việc thêm intent hoặc test xanh làm bằng chứng chất lượng hội thoại. |
+| D · Bật có kiểm soát | Bật riêng pha A khi gate của A đạt; bật loop sau gate B/C. Lưu cấu hình model/prompt/catalog; giữ đường tắt cờ và fallback an toàn. | Backend, QA | Có kết quả đo trên build demo. Tắt cờ không commit draft, không tái dùng facts cũ; loại regex đọc rộng sau khi thay thế đã qua gate. |
+
+Quyền dữ liệu thật, ingestion, tối ưu trả nợ nâng cao, tự học sở thích dài hạn và giọng nói mới không thuộc phạm vi thay đổi này. Voice dùng cùng gateway đã kiểm, cần nghiệm thu riêng trên thiết bị/HTTPS trước khi tuyên bố cải thiện giọng nói.
 
 ## v0.14 — `GET /profile/context` (đã triển khai, 02/12/2026)
 
@@ -666,7 +753,11 @@ Server tính bằng số nguyên VND và luật cố định trong `profile_cont
 | `profile_overview` với `focus` là `overview`, `risk`, `debt`, `assets`, `insurance`, `reserve`, `household` hoặc `upcoming` | Luật cho các câu hỏi như "tôi còn nợ bao nhiêu", "tài sản ròng", "quỹ dự phòng đã đủ chưa", "có rủi ro gì", "bảo hiểm", "người phụ thuộc", "khoản chi lớn sắp tới"; DeepSeek chọn `intent` và `focus` cho cách nói luật chưa bắt được. | `build_profile_context()` như `GET /profile/context`. Mọi câu trả lời nói rõ đây là dữ liệu khai báo mô phỏng và nêu `data_gaps` khi có. |
 | `counterparty_rank` với `direction` `expense` hoặc `income`, kỳ và danh mục tùy chọn | "chuyển/trả nhiều nhất cho ai", "nhận tiền nhiều nhất từ ai", "ai trả tôi nhiều nhất". | Phép đọc `top_counterparties`, qua `execute_semantic_query` nên có kiểm tra snapshot và phạm vi ledger. |
 
-**Tư vấn mục tiêu (`goal_advice_v1`, 03/12/2026).** Câu hỏi dạng "mua xe 60 triệu thì làm sao để dòng tiền mạnh", "có chịu nổi không", "mỗi tháng cần để dành bao nhiêu" được `agent/insights.parse_goal_advice()` nhận bằng luật (cần một số tiền hợp lệ, một chủ đề mục tiêu như mua/tiết kiệm/dành dụm và một cụm hỏi cách làm) và trả lời ngay trong `_run_agent_turn`, trước luồng hoạch định và trước DeepSeek; chưa có đường DeepSeek riêng cho ý định này. Câu trả lời mở đầu bằng "Kết luận:", rồi bức tranh hiện tại, mục tiêu, các khoản có thể chỉnh và thứ tự đề xuất. Mọi số do `advice.goal_funding_brief()` tính bằng số nguyên VND từ `build_profile_context()`, tổng chi theo danh mục của tháng gần nhất trong ledger và dự báo ledger tháng tới: khả năng để dành mỗi tháng = nhỏ hơn của thặng dư trung bình ba tháng (đã trừ khoản trả nợ chưa nằm trong ledger) và dự báo ròng tháng tới; tiền mặt trên quỹ dự phòng được tính vào mục tiêu; kịch bản cắt giảm chỉ giả định bớt một nửa danh mục `lifestyle` và `shopping`; thời hạn mặc định 12 tháng. Là quy tắc tham khảo, không phải lời khuyên tài chính. Ý định này là `side read`: không tạo bản nháp, kế hoạch, kịch bản hay mục tiêu đã lưu. Câu trả lời `profile_overview` cho `risk` và `overview` cũng mở bằng một dòng "Kết luận:" suy từ mức nghiêm trọng cao nhất trong `risks` do server xếp.
+**Tư vấn mục tiêu (`goal_advice_v1`, đã nối vào đường hiểu chung ngày 03/12/2026 — AD01/AD02).** Câu hỏi dạng "mua xe 60 triệu thì làm sao để dòng tiền mạnh", "có chịu nổi không", "mỗi tháng cần để dành bao nhiêu" có ý định `goal_advice` với `advice.amount_vnd` (có thể thiếu), `advice.target_months` (có thể thiếu) và `advice.rejected_target_months`. Bộ phân loại DeepSeek đọc trước (`agent/llm_nlu.py`, trường `target_months`, số tiền đặt trong `purchase.amount_vnd` và vẫn qua bộ kiểm số tiền trong câu); `agent/insights.parse_goal_advice()` chỉ là đường dự phòng khi mô hình lỗi hoặc chưa cấu hình, và là gợi ý để mô hình được hỏi (`rule_is_confident()` luôn trả sai cho `goal_advice`; một `purchase` thiếu cách trả có cụm hỏi tư vấn cũng được gửi cho mô hình). Thứ tự ưu tiên khi gộp: kết quả "ui_only" của mô hình thắng luật tư vấn; kết quả `goal_advice` của mô hình thắng luật `purchase` không có cách trả và không có yêu cầu tạo bản nháp; còn lại luật tư vấn giữ nguyên. Luật không bao giờ nhận câu có động từ ghi (lưu, ghi lại, tạo/lập/thêm mục tiêu hoặc bản nháp, "vào hồ sơ", đồng ý/xác nhận) hay lời so sánh trả góp. Nhánh tư vấn không chặn sớm luồng hoạch định: câu "đặt mục tiêu…" kèm cụm hỏi tư vấn không còn bị hiểu là mở workflow lập kế hoạch trừ khi mô hình chọn `planning`.
+
+Mọi số do `advice.goal_funding_brief()` tính bằng số nguyên VND từ `build_profile_context()`, tổng chi theo danh mục của tháng gần nhất trong ledger và dự báo ledger tháng tới. Quy tắc sau AD01: (1) khoản trả nợ chưa nằm trong ledger được trừ đúng một lần, ở cả thặng dư trung bình lẫn dự báo, rồi lấy mức thấp hơn làm khả năng để dành (có dấu); (2) kịch bản cắt giảm bớt một nửa `lifestyle` và `shopping` chỉ là minh họa, và trước hết bù phần âm: khả năng sau cắt = `max(0, khả năng có dấu + mức cắt)`, nên mức cắt không bù hết thiếu hụt thì không có thời gian (`null`); fixture âm 1.000.000 VND/tháng, cắt 2.250.000, cần thêm 40.000.000 cho 1.250.000 VND/tháng và 32 tháng; (3) hạn mục tiêu là tùy chọn và không còn mặc định 12 tháng: không có hạn thì không có mức góp theo hạn và không có kết luận "đạt hạn", câu trả lời hỏi hạn một lần; hạn ngoài 1–120 tháng (0, 121…) được giữ là `rejected_target_months` và được hỏi lại, không đổi thành mặc định; (4) số dư trên quỹ dự phòng chỉ là ước tính ngày chốt hồ sơ, chưa xét lịch khoản phải trả sắp tới, nên câu trả lời không kết luận "mua ngay được". Chưa làm (AD04): chuẩn hóa net dòng tiền theo từng loại nghĩa vụ (gốc, chi hộ), kiểm reserve theo ngày, một khoản tiền không dùng cho nhiều mục tiêu, claim renderer. Là quy tắc tham khảo, không phải lời khuyên tài chính. Ý định này là `side read`: không tạo bản nháp, kế hoạch, kịch bản hay mục tiêu đã lưu. Câu trả lời `profile_overview` cho `risk` và `overview` cũng mở bằng một dòng "Kết luận:" suy từ mức nghiêm trọng cao nhất trong `risks` do server xếp. Câu "mình có gánh nổi không" hay "của tôi có chịu nổi không" không còn bị coi là khai báo số dư; chỉ "tôi/mình/hiện có" ngay trước một số tiền mới là khai báo.
+
+**Đã sửa ngày 03/12/2026 (AD01/AD02):** công thức sau cắt chi không còn bỏ mất phần dòng tiền âm; luật không còn nuốt câu xin lưu; hạn ngoài 1–120 tháng được hỏi lại thay vì đổi thành mặc định. Các test cũ từng kỳ vọng giá trị sai (18 tháng cho ví dụ âm 1.000.000 VND) đã được thay bằng fixture tính tay ở `tests/test_goal_advice.py`; định tuyến được kiểm bằng mô hình giả ở `tests/test_goal_advice_routing.py`. Chưa có eval với mô hình thật và chưa đo theo ngưỡng của [kế hoạch AD06](release-plan-intelligence.md); [Brief mới](#brief-quyết-định-và-giả-định-tài-chính) vẫn là hợp đồng đích cho phần còn lại.
 
 Không nêu kỳ thì `counterparty_rank` lấy ba tháng nguyên gần nhất của ledger và nói rõ điều đó trong câu trả lời. Kỳ sau dữ liệu mới nhất (tháng này, tháng tương lai) cũng quay về ba tháng gần nhất kèm ghi chú. Kỳ nằm trước lịch sử thì trả lời ngoài phạm vi. Cả hai ý định là `side read`: không tạo bản nháp, kế hoạch hay kịch bản, và không bắt đầu workflow hoạch định. Câu có "quỹ khẩn cấp" mà không hỏi về mức đủ hay thiếu vẫn thuộc luồng hoạch định mục tiêu.
 

@@ -25,6 +25,7 @@ by `scripts/harness/block-protected-writes.sh`; see AGENTS.md).
 
 import hashlib
 import os
+import re
 import time
 import uuid
 from _thread import LockType
@@ -72,7 +73,6 @@ from .agent.insights import (
     counterparty_answer_text,
     metric_answer_text,
     month_bounds,
-    parse_goal_advice,
     parse_insight_intent,
     parse_transaction_count,
     period_label,
@@ -4282,6 +4282,11 @@ def create_app(
 
     def _goal_advice_text(arguments: GoalAdviceArguments, session: Row, profile: dict[str, Any]) -> str:
         """Review funding one goal from the profile context, latest-month spending and the forecast."""
+        if arguments.amount_vnd is None:
+            return (
+                "Để đánh giá dòng tiền cho mục tiêu này mình cần biết số tiền cần có (giá món định mua hoặc khoản "
+                "muốn gom), hoặc một khoảng ngân sách. Bạn cho mình con số đó nhé; mình chưa tạo bản nháp hay mục tiêu nào."
+            )
         with db() as connection:
             context = build_profile_context(connection, session.id, profile)
         if context is None:
@@ -4352,6 +4357,7 @@ def create_app(
             latest_month=latest,
             category_spend=category_spend,
             forecast_month=forecast_month,
+            rejected_target_months=arguments.rejected_target_months,
         )
 
     def _profile_overview_turn_text(intent: TextIntent, session: Row, profile: dict[str, Any]) -> str:
@@ -4761,23 +4767,16 @@ def create_app(
     ) -> dict[str, Any]:
         turn_id = _next_turn_id(session.id)
         context_key = memory_key or session.id
-        goal_advice = parse_goal_advice(body.input_text) if body.workflow_id is None else None
-        if goal_advice is not None:
-            return {
-                "schema_version": 1,
-                "session_id": session.id,
-                "turn_id": turn_id,
-                "snapshot_id": profile["snapshot_id"],
-                "assistant_text": _goal_advice_text(goal_advice, session, profile),
-                "events": [],
-                "workflow_id": None,
-                "workflow_revision": None,
-                "workflow": None,
-            }
         folded_text = _fold(body.input_text)
         stated_amounts = [value for value, _ in _amounts(body.input_text) if value is not None]
-        explicit_balance_claim = any(
-            cue in folded_text for cue in ("toi co ", "minh co ", "hien co ", "so du cua toi ")
+        # A stated balance is "tôi có <số tiền>"; "của tôi có chịu nổi không" or "mình có gánh nổi không"
+        # ask about the person's cashflow and must reach the language understanding instead.
+        explicit_balance_claim = bool(
+            re.search(
+                r"(?<!cua )(?:toi|minh|hien) co (?:\d|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi|tram|nghin|ngan|trieu|ty|ti|nua|khoang)"
+                r"|so du cua toi ",
+                folded_text,
+            )
         ) and not any(
             cue in folded_text for cue in ("co the chi", "co the tieu", "co the mua", "co the tra")
         )
@@ -4815,10 +4814,10 @@ def create_app(
             )
             side_read = intent.kind in (
                 "summary", "metric", "historical_expense", "profile",
-                "profile_overview", "counterparty_rank",
+                "profile_overview", "counterparty_rank", "goal_advice",
                 "balance_forecast", "spending_forecast", "greeting",
             )
-            if not side_read or is_planning_start(body.input_text):
+            if not side_read or (is_planning_start(body.input_text) and intent.kind != "goal_advice"):
                 planning_response = _agent_planning_turn(body, session, profile, turn_id)
                 if planning_response is not None:
                     purchase_frames.tick(context_key)
@@ -5069,6 +5068,9 @@ def create_app(
             assistant_text = _profile_overview_turn_text(intent, session, profile)
         elif intent.kind == "counterparty_rank":
             assistant_text = _counterparty_turn_text(intent, session, profile)
+        elif intent.kind == "goal_advice":
+            assert intent.advice is not None
+            assistant_text = _goal_advice_text(intent.advice, session, profile)
         elif intent.kind == "ui_only":
             assistant_text = ui_only_text(intent.ui_action)
         elif (

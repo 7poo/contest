@@ -24,6 +24,7 @@ from .amount_support import supported_purchase_amount
 from .planning import fold_text
 from .text_router import (
     CounterpartyArguments,
+    GoalAdviceArguments,
     MetricArguments,
     MetricName,
     PaymentType,
@@ -317,6 +318,9 @@ def parse_insight_intent(text: str, *, as_of: date) -> TextIntent | None:
         and not _PROFILE_EDIT.search(folded)
     ):
         return TextIntent(kind="profile_overview", focus="risk")
+    advice = parse_goal_advice(text)
+    if advice is not None:
+        return TextIntent(kind="goal_advice", advice=advice)
     if _MONEY.search(folded) or _SUMMARY_CUE.search(folded):
         return None
     if re.search(r"(?<![a-z])mua(?! sam)(?![a-z])", folded):
@@ -699,12 +703,6 @@ def counterparty_answer_text(result: dict[str, object], *, label: str, note: str
 # ---------------------------------------------------------------------------
 
 
-@dataclass(frozen=True)
-class GoalAdviceArguments:
-    amount_vnd: int
-    target_months: int | None = None
-
-
 _ADVICE_CUE = re.compile(
     r"lam sao|lam the nao|lam cach nao|nen lam gi|can lam gi|co chiu noi|co kham noi|co du suc|"
     r"co du tien|can chuan bi|(?:can|phai) (?:de danh|tiet kiem|gom|danh dum) bao nhieu|moi thang can|"
@@ -716,16 +714,41 @@ _TARGET_MONTHS = re.compile(r"(?:trong|sau|trong vong)\s+(\d{1,3})\s+thang(?! tr
 _PAYMENT_WORDING = re.compile(r"tra gop|tra thang|tra dut|so sanh|mot lan|hoan (?:mua|lai)|loi hon")
 
 
+# Verbs that ask for a write: advice never answers those, the profile editor or planning does.
+_SAVE_REQUEST = re.compile(
+    r"(?<![a-z])luu(?![a-z])|ghi (?:lai|nhan|vao)|vao ho so|"
+    r"(?:tao|lap|them) (?:vao )?(?:muc tieu|ban nhap|ke hoach)|(?:xac nhan|dong y)(?![a-z])"
+)
+# Extra phrasings that make a stated amount a request for advice, used to send the turn to the model.
+_ADVICE_PHRASING = re.compile(r"ganh noi|ra sao|thay sao|co on khong|co kip khong")
+
+
+def has_advice_cue(text: str) -> bool:
+    folded = fold_text(text)
+    return bool(_ADVICE_CUE.search(folded) or _ADVICE_PHRASING.search(folded))
+
+
+def parse_term_months(text: str) -> tuple[int | None, int | None]:
+    """``(valid term, rejected term)`` from "trong N tháng"; an out-of-range N is rejected, not defaulted."""
+    match = _TARGET_MONTHS.search(fold_text(text))
+    if match is None:
+        return None, None
+    value = int(match.group(1))
+    return (value, None) if 1 <= value <= 120 else (None, value)
+
+
 def parse_goal_advice(text: str) -> GoalAdviceArguments | None:
-    """A question about funding one amount with the person's cashflow, not a purchase to simulate."""
+    """Rule reading of a question about funding one amount with the person's cashflow.
+
+    This is only the fallback and a hint: the model reading takes precedence when available.
+    """
     folded = fold_text(text)
     if not _ADVICE_CUE.search(folded) or not _GOAL_SUBJECT.search(folded):
         return None
-    if _PAYMENT_WORDING.search(folded) or _PROFILE_EDIT.search(folded):
+    if _PAYMENT_WORDING.search(folded) or _PROFILE_EDIT.search(folded) or _SAVE_REQUEST.search(folded):
         return None
     amount = supported_purchase_amount(text)
     if amount is None:
         return None
-    months = _TARGET_MONTHS.search(folded)
-    target = int(months.group(1)) if months and 1 <= int(months.group(1)) <= 120 else None
-    return GoalAdviceArguments(amount_vnd=amount, target_months=target)
+    target, rejected = parse_term_months(text)
+    return GoalAdviceArguments(amount_vnd=amount, target_months=target, rejected_target_months=rejected)

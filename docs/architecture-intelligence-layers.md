@@ -314,7 +314,7 @@ MVP dùng LP hai pha hiện có để phân bổ tiền cho goal hạn cứng r�
 
 **Execution Control.** Draft có owner, snapshot/version, preview và thời hạn. Người dùng xác nhận tường minh trên UI rồi server commit trong một transaction, dùng idempotency key và trả receipt. Draft cũ bị từ chối. Hội thoại và lời nói có thể yêu cầu tạo draft. Quyền xác nhận thuộc thao tác UI.
 
-**Hiện trạng tư vấn mục tiêu (03/12/2026).** `advice.py` (`goal_advice_v1`) ghép hồ sơ (L5), ledger (L2/L3) và dự báo (L4) thành một nhận định có kết luận cho câu hỏi "mua X thì dòng tiền thế nào"; đây là đường hội thoại đầu tiên dùng cả ba nguồn. Kiểm thử ở `tests/test_goal_advice.py` dùng số tính tay, rồi so từng câu trả lời với `/profile/context`, `/tools/forecast-ledger` và `/tools/semantic-query`, kể cả khi sửa bối cảnh qua bản nháp. Chưa có: đường DeepSeek riêng, sự kiện UI, lưu mục tiêu vào hồ sơ, và chạy stress dự báo × kế hoạch (vẫn chỉ ở workflow hoạch định).
+**Hiện trạng tư vấn mục tiêu (03/12/2026).** `advice.py` (`goal_advice_v1`) ghép hồ sơ (L5), ledger (L2/L3) và dự báo (L4) thành nhận định cho câu hỏi "mua X thì dòng tiền thế nào". Sau AD01/AD02: `goal_advice` nằm trong schema đóng của bộ phân loại và đi qua cùng đường hiểu với các ý định khác; luật chỉ là dự phòng và không nuốt câu xin lưu; công thức cắt chi bù phần âm trước; hạn là tùy chọn và được hỏi lại khi thiếu hoặc ngoài khoảng 1–120 tháng. Kiểm thử: số tính tay ở `tests/test_goal_advice.py`, định tuyến với mô hình giả ở `tests/test_goal_advice_routing.py`. Chưa có: bộ nhớ chủ đề tư vấn nhiều lượt (AD03), claim renderer và chuẩn hóa nghĩa vụ (AD04), vòng đọc thích nghi (AD05), eval với mô hình thật (AD06), sự kiện UI, stress theo kế hoạch trong nhánh này.
 
 ### L7 — Realtime Agent & Workflow Orchestration
 
@@ -346,7 +346,21 @@ MVP dùng LP hai pha hiện có để phân bổ tiền cho goal hạn cứng r�
 
 Expose tool ở cấp nghiệp vụ, không để model tự điều phối từng phép tính nhỏ. Backend tự gọi các service phụ thuộc. Commit là API dành cho thao tác xác nhận UI, không thuộc allowlist tự thực thi của model.
 
-**Hiện trạng so với thiết kế (02/12/2026):** bản triển khai chưa có Tool Gateway và Context Builder như bảng trên. Câu hỏi đi qua chuỗi regex → phân loại 10 ý định → trò chuyện → semantic planner; mỗi tầng chỉ thấy một câu và chỉ gọi một tool. Planner chỉ nhận phần `ledger` của semantic graph, còn miền `planning` (snapshot, goal, khoản định kỳ, forecast) chưa tới được model. Hướng sửa cho câu hỏi đọc là một vòng agent gọi tối đa 4 tool trên semantic graph, có lịch sử hội thoại, viết câu trả lời từ FACTS do server dựng và kiểm tra mọi con số. Luồng ghi giữ nguyên. Chi tiết, quyền xem dữ liệu và các pha nằm ở [đề xuất v0.13](api-contract.md#đề-xuất-v013--agent-đọc-dữ-liệu-qua-semantic-graph-chưa-triển-khai-02122026).
+**Hiện trạng so với thiết kế (03/12/2026):** đã có read registry, gateway typed, purchase frame và planning state; chưa có vòng đọc thích nghi hoặc context chủ đề dùng chung cho NLU. NLU có 13 giá trị intent, chưa có `goal_advice`; regex tư vấn có thể trả trước NLU. Nhánh social của saved chat thấy tối đa sáu tin nhắn, còn financial NLU chưa thấy lịch sử. Semantic planner hiện chỉ được dùng phần catalog cho phép, không tự điều phối toàn bộ miền planning.
+
+**Thiết kế hội thoại cập nhật — chưa triển khai.** Phân trách nhiệm như sau; hợp đồng chi tiết và ngân sách chuẩn nằm ở [v0.13](api-contract.md#đề-xuất-v013--agent-đọc-dữ-liệu-qua-semantic-graph-chưa-triển-khai-02122026):
+
+| Thành phần | LLM đề xuất | Server quyết định và kiểm chứng |
+| --- | --- | --- |
+| Hiểu câu | Mục đích, tối đa ba vế, chủ đề tham chiếu, slot và yêu cầu đọc | Schema đóng, nguồn số tiền/ngày, thông tin thiếu/sai; phân biệt advice/simulate/write, không route chỉ vì có từ "mua" |
+| Context | Tiếp tục/đổi/quay lại chủ đề | DialogueState theo session/conversation, nguồn slot, CAS/replay; ghim snapshot và version; không lấy câu assistant cũ làm số liệu |
+| Đọc và tính | Chọn tools cần thiết, đọc bổ sung từ kết quả trước | Catalog quyền đọc, tối đa hai vòng/bốn tool requests; adapter preview thuần; server tính brief và điều kiện kết luận |
+| Lời đáp | Chọn claim, thứ tự bằng chứng/đánh đổi và câu hỏi cần thiết | Fact có metric/kỳ/đơn vị/basis; AllowedClaim và qualifier; render số/kết luận; loại câu đúng số nhưng sai nghĩa |
+| Thao tác ghi | Nhận ra người dùng muốn lưu và yêu cầu chuyển workflow | Draft, xác nhận UI, transaction idempotent, receipt; vòng đọc không tạo scenario/draft/plan |
+
+L7 giữ trạng thái hội thoại tách khỏi hồ sơ L5: "nếu thu nhập giảm" là giả định, không là cập nhật thu nhập. L6 cung cấp brief có baseline, phương án, thiếu hụt, kiểm sàn và dữ kiện thiếu. Hạn chưa rõ thì hỏi, không ngầm mặc định 12 tháng; tiền trên sàn hôm nay không đủ để kết luận mua an toàn theo ngày. L3/L4 cung cấp nguồn/kỳ/độ phủ để phân biệt actual, declared và forecast.
+
+Giao trước nhánh tư vấn có context, một tool brief và renderer xác định; sau đó mở vòng đọc thích nghi cùng schema. Không cần triển khai thêm warehouse, model forecast mới hay voice provider để cải thiện câu hỏi nhiều lượt. [AD01–AD06 và ma trận nghiệm thu](release-plan-intelligence.md#kế-hoạch-nâng-chất-lượng-hội-thoại-v013) quy định cách đo cải thiện trước khi bật cờ. Mẫu ghép facts và kiểm regex số đơn thuần không đủ cho lời khuyên tài chính tự do.
 
 Ví dụ event của thiết kế mở rộng:
 

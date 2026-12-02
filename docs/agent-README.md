@@ -4,6 +4,7 @@ Tài liệu này hướng dẫn thiết kế agent hỏi đáp và tư vấn tà
 
 - **Đọc trước:** [AGENTS.md](../AGENTS.md) (các bất biến), [architecture.md](architecture.md), [architecture-intelligence-layers.md](architecture-intelligence-layers.md#l7--realtime-agent--workflow-orchestration), [api-contract.md](api-contract.md).
 - **Trạng thái:** phần "Hiện có" mô tả code đang chạy. Phần "Đề xuất" là thiết kế, chưa được triển khai. Nếu một đề xuất làm đổi interface của `/agent/turns`, phải ghi vào [api-contract.md](api-contract.md) trước khi code.
+- **Quyết định thiết kế mới (03/12/2026, chưa triển khai):** [v0.13 cập nhật](api-contract.md#đề-xuất-v013--agent-đọc-dữ-liệu-qua-semantic-graph-chưa-triển-khai-02122026) là hợp đồng ưu tiên cho context, routing, tool budgets và lời đáp; [AD01–AD06](release-plan-intelligence.md#kế-hoạch-nâng-chất-lượng-hội-thoại-v013) là lộ trình. Các ý tưởng free-form draft + kiểm chuỗi số bên dưới chỉ còn là tham khảo nghiên cứu: bản triển khai kế tiếp dùng fact có ngữ nghĩa, claim có điều kiện và AnswerPlan để không gắn số đúng vào kết luận sai. Không bỏ schema đóng hoặc mở quyền ghi cho model.
 - **Tiến độ triển khai (01/12/2026):**
   - Bước 2–3 đã chạy trong API: frame mua sắm nhiều lượt, mặc định có nói rõ giả định, hỏi một câu mỗi lượt. Xem [contract v0.11](api-contract.md#v011--frame-mua-sắm-nhiều-lượt-qua-post-agentturns-đã-triển-khai-01122026).
   - Bước 1 đã nối cho các nhánh summary, purchase, compare và tư vấn chủ động: số liệu đi qua `FactSet` → `compose(draft=None, fallback=…)`, tiền viết "25.000.000 đồng", ngày viết "28/11/2026", xưng "mình". UI payload không đổi.
@@ -16,7 +17,7 @@ Tài liệu này hướng dẫn thiết kế agent hỏi đáp và tư vấn tà
 
 ## 1. Mục tiêu: linh hoạt khi nói, nghiêm ngặt với tiền
 
-Agent hiện tại an toàn nhưng gò bó. Bộ luật phân loại ý định quyết định agent được nói gì, câu trả lời theo mẫu cố định, và ngoài luồng lập kế hoạch thì agent không nhớ câu trước. Hướng đi của tài liệu này là tách hai việc ra:
+Agent hiện tại còn gò bó: luật nhận diện có thể trả lời trước NLU, lời đáp tài chính chủ yếu là mẫu. Đã có bộ nhớ mua sắm nhiều lượt và planning state, nhưng NLU chưa nhận ngữ cảnh chủ đề tư vấn và không tự đọc bổ sung để xử lý câu ghép. Hướng đi của tài liệu này là tách hai việc ra:
 
 | Việc | Ai làm | Mức tự do |
 | --- | --- | --- |

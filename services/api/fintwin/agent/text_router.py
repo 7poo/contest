@@ -121,6 +121,7 @@ IntentKind = Literal[
     "profile",
     "profile_overview",
     "counterparty_rank",
+    "goal_advice",
     "compare_payment",
     "ui_only",
     "unknown",
@@ -153,6 +154,16 @@ class CounterpartyArguments:
 
 
 @dataclass(frozen=True)
+class GoalAdviceArguments:
+    """What the person asked to fund. ``amount_vnd`` may be unknown (the answer then asks for it);
+    a stated term outside 1-120 months is kept as ``rejected_target_months``, never defaulted."""
+
+    amount_vnd: int | None
+    target_months: int | None = None
+    rejected_target_months: int | None = None
+
+
+@dataclass(frozen=True)
 class TextIntent:
     kind: IntentKind
     horizon_date: date | None = None
@@ -170,6 +181,7 @@ class TextIntent:
     # profile_overview: which part of the profile context the person asked about.
     focus: ProfileFocus | None = None
     counterparty: CounterpartyArguments | None = None
+    advice: GoalAdviceArguments | None = None
 
 
 def _fold(value: str) -> str:

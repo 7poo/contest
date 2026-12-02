@@ -19,6 +19,14 @@ def _vnd(value: int) -> str:
     return format_vnd(int(value), channel="text")
 
 
+def _signed(value: int, *, bare: bool = False) -> str:
+    if value > 0:
+        return _vnd(value) if bare else f"dư {_vnd(value)}"
+    if value == 0:
+        return "0 đồng" if bare else "không dư"
+    return f"âm {_vnd(-value)}"
+
+
 def _duration(months: int) -> str:
     if months < 24:
         return f"{months} tháng"
@@ -30,12 +38,13 @@ def _verdict(brief: dict[str, Any], assessment: dict[str, Any]) -> str:
     goal = _vnd(brief["goal_vnd"])
     gap = assessment["reserve_gap_vnd"]
     if brief["need_more_vnd"] == 0:
-        if gap == 0:
-            return f"Kết luận: bạn đủ tiền mua {goal} ngay mà vẫn giữ nguyên quỹ dự phòng."
-        return (
-            f"Kết luận: bạn đủ tiền mua {goal} ngay, nhưng quỹ dự phòng còn thiếu {_vnd(gap)} so với mức tham khảo, "
-            "nên sau khi mua dòng tiền sẽ mỏng."
+        verdict = (
+            f"Kết luận: số dư trên mức quỹ dự phòng hiện đủ {goal} theo ước tính ngày chốt hồ sơ, "
+            "nhưng mình chưa xét các khoản phải trả sắp tới nên chưa thể bảo bạn mua ngay được."
         )
+        if gap > 0:
+            verdict += f" Quỹ dự phòng còn thiếu {_vnd(gap)} so với mức tham khảo, nên sau khi mua dòng tiền sẽ mỏng."
+        return verdict
     if brief["months_at_capacity"] is None:
         return (
             f"Kết luận: với dòng tiền hiện tại bạn chưa để dành được đồng nào cho {goal}; "
@@ -59,6 +68,7 @@ def goal_advice_text(
     latest_month: tuple[Any, Any] | None,
     category_spend: dict[str, int] | None,
     forecast_month: str | None,
+    rejected_target_months: int | None = None,
 ) -> str:
     """Compose the review, one short paragraph per line. ``context`` is ``build_profile_context`` output."""
     assessment = context["assessment"]
@@ -79,8 +89,13 @@ def goal_advice_text(
     )
     if brief["forecast_net_vnd"] is not None and forecast_month:
         standing += (
-            f"; dự báo tháng {forecast_month[5:]}/{forecast_month[:4]} dư {_vnd(brief['forecast_net_vnd'])}, "
-            f"mình lấy mức thấp hơn ({_vnd(max(brief['monthly_capacity_vnd'], 0))}) làm khả năng để dành"
+            f"; dự báo tháng {forecast_month[5:]}/{forecast_month[:4]} "
+            + _signed(brief["forecast_net_vnd"])
+            + f", mình lấy mức thấp hơn ({_signed(brief['monthly_capacity_vnd'], bare=True)}) làm khả năng để dành"
+        )
+    if brief["unrecorded_debt_payment_vnd"] > 0:
+        standing += (
+            f" (đã trừ {_vnd(brief['unrecorded_debt_payment_vnd'])}/tháng trả nợ chưa nằm trong ledger)"
         )
     standing += "."
     if assessment["reserve_months_covered"] is not None:
@@ -102,10 +117,18 @@ def goal_advice_text(
     # What the goal needs.
     if brief["need_more_vnd"] > 0:
         need = (
-            f"Mục tiêu: tiền ngoài quỹ dự phòng hiện có {_vnd(brief['free_cash_vnd'])}, cần để dành thêm "
-            f"{_vnd(brief['need_more_vnd'])}. "
+            f"Mục tiêu: số dư trên mức quỹ dự phòng khoảng {_vnd(brief['free_cash_vnd'])} (ước tính ngày chốt, "
+            f"chưa xét khoản phải trả sắp tới), cần để dành thêm {_vnd(brief['need_more_vnd'])}. "
         )
-        if brief["target_feasible"]:
+        if brief["target_months"] is None:
+            if rejected_target_months is not None:
+                need += (
+                    f"Thời hạn {rejected_target_months} tháng nằm ngoài khoảng 1 đến 120 tháng nên mình chưa tính mức góp; "
+                    "bạn chọn lại hạn trong khoảng đó nhé."
+                )
+            else:
+                need += "Bạn chưa nêu hạn nên mình chưa tính mức cần góp mỗi tháng."
+        elif brief["target_feasible"]:
             need += (
                 f"Muốn xong trong {brief['target_months']} tháng cần {_vnd(brief['required_per_month_vnd'])}/tháng, "
                 "nằm trong khả năng hiện có."
@@ -123,11 +146,17 @@ def goal_advice_text(
         listed = ", ".join(
             f"{CATEGORY_LABELS.get(code, code)} {_vnd(amount)}" for code, amount in discretionary.items()
         )
+        deficit = brief["monthly_capacity_vnd"] < 0
         move = (
-            f"Khoản có thể chỉnh ({period_label(*latest_month)}): {listed}. Giảm một nửa để dành thêm "
-            f"{_vnd(brief['trim_per_month_vnd'])}/tháng"
+            f"Khoản có thể chỉnh ({period_label(*latest_month)}): {listed}. Đây là một minh họa: giảm một nửa "
+            f"được {_vnd(brief['trim_per_month_vnd'])}/tháng"
         )
-        if brief["target_feasible"]:
+        if deficit:
+            move += (
+                f", trước hết bù khoản âm {_vnd(-brief['monthly_capacity_vnd'])}/tháng, "
+                f"phần còn lại để dành là {_vnd(brief['capacity_with_trim_vnd'])}/tháng"
+            )
+        if brief["trim_closes_gap"] is None or brief["target_feasible"]:
             move += "."
         elif brief["trim_closes_gap"]:
             move += f", đủ lấp phần thiếu để xong trong {brief['target_months']} tháng."
@@ -153,6 +182,8 @@ def goal_advice_text(
     if brief["need_more_vnd"] > 0:
         steps.append("nếu phải mua sớm hơn lộ trình, hỏi mình \"so sánh trả góp 6 tháng\" để xem số dư thấp nhất của từng cách")
     lines.append("Thứ tự đề xuất: " + "; ".join(f"({i}) {step}" for i, step in enumerate(steps, start=1)) + ".")
+    if brief["target_months"] is None and rejected_target_months is None and brief["need_more_vnd"] > 0:
+        lines.append("Bạn muốn hoàn thành trong bao lâu? Mình sẽ tính lại mức cần góp theo hạn đó.")
     lines.append(
         "Mục tiêu này chưa lưu vào hồ sơ; muốn lưu hoặc lập kế hoạch chi tiết, thêm mục tiêu trong mục Hồ sơ rồi xác nhận. "
         + BASIS_NOTE
