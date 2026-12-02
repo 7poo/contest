@@ -1,5 +1,29 @@
 # Handoff log
 
+## 2026-12-02 — Nối bối cảnh hồ sơ vào agent, bên nhận trong semantic graph, sửa qua bản nháp (pha 2)
+
+- Semantic graph: chiều `counterparty` (`semantic/graph.py`), phép đọc `top_counterparties` ("chuyển nhiều nhất cho ai", cả chiều thu) trong `semantic/query.py` và `semantic/counterparty.py`, `list.order_by` (`date_desc`, `amount_desc`). Kết quả có `attributed_vnd`/`unattributed_vnd`, loại chuyển nội bộ khỏi tổng, không trả ID. Prompt của semantic planner đã nêu `order_by` và `top_counterparties`.
+- Agent: hai ý định đọc mới `profile_overview` (focus `overview/risk/debt/assets/insurance/reserve/household/upcoming`) và `counterparty_rank`, bằng luật trong `agent/insights.py` và qua DeepSeek (`agent/llm_nlu.py`). Câu trả lời dựng ở `agent/profile_answers.py` và `counterparty_answer_text()`, chỉ chép số từ `build_profile_context()` và `top_counterparties`. Không nêu kỳ thì lấy ba tháng nguyên gần nhất và nói rõ. Câu "quỹ khẩn cấp" của luồng hoạch định không bị bắt nhầm (có test).
+- Sửa bối cảnh: `POST /profile/context/drafts` rồi `POST /profile/context/drafts/{id}/confirm` (v0.15 trong `docs/api-contract.md`). Migration `0012_profile_context_drafts` (hai bảng riêng như bill split), `repository.confirm_profile_context()` idempotent, tăng `sessions.version` nhưng không tạo snapshot, audit chỉ có `draft_id`/`reason`. Chưa có màn hình web để sửa; hiện chỉ gọi qua API. Agent không có đường ghi.
+- Stack 8040/5180/8041 đã khởi động lại bằng code mới; kiểm trên cổng 8040: `/profile/context` 200, câu "chuyển nhiều nhất cho ai" và "còn nợ bao nhiêu" trả đúng số, bản nháp sửa bối cảnh tạo được.
+- Lệnh đã chạy: `uv run --frozen --extra dev ruff check .` → All checks passed; `uv run --frozen --extra dev python -m pytest -q` → 782 passed, 16 skipped trong 190 s (stack voice đang chạy cùng lúc; lần chạy trước vượt 600 s, chưa xác định nguyên nhân chênh lệch). Test mới: `tests/test_agent_profile_context.py`, `tests/test_profile_context_edit.py`, thêm vào `test_semantic_query.py`/`test_semantic_graph.py`. Chưa chạy các test Postgres (bị skip khi không có container) cho hai bảng mới.
+- Chưa làm: màn hình sửa bối cảnh trên web; bên nhận cho dòng đối soát đã xác nhận; `count`/`metric` chưa lọc/nhóm theo bên nhận; đồng bộ chi khai báo với ledger (An 12 triệu so với 18 triệu); tách dòng trả nợ khỏi danh mục chi; vòng agent v0.13 (nhiều tool một lượt, FACTS) và `series_stats`, `coverage`, `cashflow.upcoming`.
+
+## 2026-12-02 — Bối cảnh hồ sơ v2 và bên nhận (pha 1)
+
+- Thêm migration `0011_profile_context` và tám bảng trong `db_schema.py`: `profile_context`, `profile_debts`, `profile_assets`, `profile_insurance`, `profile_annual_obligations`, `profile_life_events`, `ledger_counterparties`, `ledger_transaction_counterparties`. Dữ liệu hư cấu cho bốn nhân vật nằm ở `seed_context.py`, gọi từ `seed.py`.
+- `profile_context.py` + `GET /profile/context` (đã triển khai, đặc tả v0.14 trong `docs/api-contract.md`): đánh giá `profile_risk_v1` do server tính. `tests/test_profile_context.py` có 17 test (bất biến tiền nguyên, bí danh không lộ ID, nợ không tính hai lần với ledger, chuyển nội bộ/hoàn tiền không có bên nhận, bối cảnh còn nguyên sau khi xác nhận bản nháp hồ sơ).
+- Docs: `docs/mock-data.md` (bối cảnh hồ sơ v2), `docs/api-contract.md` (v0.14), `docs/codemap.md` (hai module mới, hai hàng trạng thái chia sẻ, migration), `docs/architecture-intelligence-layers.md` (L5).
+- Lệnh đã chạy: `uv run --frozen --extra dev ruff check .` → All checks passed; `uv run --frozen --extra dev python -m pytest -q tests/test_profile_context.py` → 17 passed. `pytest -q tests/test_profile_context.py tests/test_mock_ledger.py tests/test_db.py tests/test_api.py tests/test_postgres_schema.py` → 96 passed, 7 skipped trong 44 s (dựng phiên không chậm đi rõ rệt; test chậm nhất 0,83 s). Cả bộ pytest vượt 600 s khi stack voice đang chạy cùng lúc nên chưa có kết quả đầy đủ; cần chạy lại trên máy rảnh trước khi coi là xong.
+- Còn mở (pha 2, chưa làm): bên nhận làm chiều của semantic graph (`group_by counterparty`), `list.order_by amount_desc`, `series_stats`, `coverage`, `cashflow.upcoming`, `profile.overview` và vòng agent v0.13; sửa bối cảnh hồ sơ qua draft/xác nhận; đồng bộ chi định kỳ khai báo với ledger (An 12 triệu so với 18 triệu); tách dòng trả nợ khỏi danh mục chi trong ledger classic.
+
+## 2026-12-02 — Sửa giọng đọc số tiền, đề xuất agent v0.13
+
+- `voice_routes.py`: trước khi gửi sang worker, đổi số tiền nhóm bằng dấu phẩy (`18,000,000 VND`) thành dấu chấm. Bộ chuẩn hóa của worker coi dấu phẩy là số thập phân và ném `invalid currency grouping`, nên các câu trả lời chi tiêu bị 503 và chỉ hiện chữ. Đo trên API local: trước sửa 8/10 câu có tiếng, sau sửa 10/10. Chữ trong chat không đổi.
+- `uv run --frozen --extra dev python -m pytest -q tests/test_voice_routes.py tests/test_conversations.py` → 17 passed; `uv run --frozen --extra dev ruff check services tests` → pass. Chưa chạy lại toàn bộ pytest.
+- `docs/api-contract.md`: thêm đề xuất v0.13 (chưa triển khai): vòng agent đọc dữ liệu qua semantic graph, có lịch sử hội thoại, tối đa 4 tool mỗi lượt, FACTS và kiểm tra số; mở thêm các node planning (snapshot, goal, khoản định kỳ, forecast) dưới dạng tool đọc; model được xem kết quả tổng hợp của dữ liệu demo (chủ dự án đồng ý). `architecture-intelligence-layers.md` L7 ghi hiện trạng lệch thiết kế và trỏ tới đề xuất.
+- Còn mở: pha A (`list.order_by`, `series_stats`, `coverage`, `original_goal_gap_vnd`, `cashflow.upcoming`) chờ vai Finance/Backend; pha B–D theo bảng trong đề xuất.
+
 ## 2026-12-02 — Giao diện Hupa, tháng gần nhất và tốc độ giọng
 
 - Đưa `services/web/` về giao diện của Hupa (`26f6337`). Bỏ code voice cũ không còn ai dùng (`state/conversation.ts`, `voice/useVoiceInput.ts`, `api/voice.ts`), thêm kiểu `VoiceTranscribeResponse`, bỏ `adoptDraft` thiếu `sessionId`. `ChatMessage` lấy từ `state/chat`.

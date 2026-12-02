@@ -264,6 +264,8 @@ Nếu người dùng chưa khai báo dư nợ hoặc nghĩa vụ bên ngoài, Ag
 
 **Cá nhân hóa MVP.** Bốn nhân vật demo (An, Bình, Chi, Dũng) ánh xạ lần lượt tới bốn profile `standard`, `steady_salary`, `variable_income`, `tight_budget`. Khi tạo phiên, người demo chọn một nhân vật; L5 chỉ đọc snapshot, reserve, ngày chốt, goals, ưu tiên và receipt thuộc phiên đó. Workflow hỏi goal/horizon còn thiếu. Không gộp dữ liệu của bốn phiên. Merchant mapping, EMA và học thói quen dài hạn thuộc thiết kế mở rộng.
 
+**Bối cảnh hồ sơ v2 (đã triển khai, 02/12/2026).** Ngoài snapshot, mỗi phiên có hộ gia đình, nợ, tài sản ngoài số dư, bảo hiểm, khoản trả theo năm và sự kiện đời sống (`profile_context` và bảy bảng liên quan), cùng bên nhận bằng bí danh trên từng dòng ledger. `GET /profile/context` trả các dữ kiện đó cùng phần đánh giá do server tính (tài sản ròng, tỷ lệ trả nợ, quỹ dự phòng so với mức tham khảo, rủi ro, chỗ dữ liệu còn thiếu) theo luật `profile_risk_v1`; model không tự đánh giá. Đặc tả ở `docs/api-contract.md` (v0.14) và dữ liệu ở `docs/mock-data.md`. `/agent/turns` đọc nó cho các câu về nợ, tài sản, bảo hiểm, quỹ dự phòng, rủi ro, hộ gia đình và khoản chi lớn sắp tới (`profile_overview`). Bên nhận là chiều `counterparty` của semantic graph, truy vấn được qua phép đọc `top_counterparties` ("chuyển nhiều nhất cho ai"); `list` có thêm `order_by`. Sửa bối cảnh đi qua `POST /profile/context/drafts` rồi xác nhận idempotent (v0.15); agent không có đường ghi. Còn thiếu: màn hình sửa trên web, bên nhận cho dòng đối soát đã xác nhận và chưa lọc/nhóm `count`/`metric` theo bên nhận. Phần đánh giá nêu rõ khi chi định kỳ khai báo lệch ledger thực tế (An, Chi), vì đó là điều agent cần nói thay vì chọn một con số.
+
 ### L6 — Financial Business & Decision Services
 
 **Mục đích:** thực thi nghiệp vụ tài chính bằng logic có thể kiểm thử, tách khỏi khả năng suy luận và hội thoại của LLM.
@@ -341,6 +343,8 @@ MVP dùng LP hai pha hiện có để phân bổ tiền cho goal hạn cứng r�
 | `prepare_payment_requests` | L6 | Preview / draft |
 
 Expose tool ở cấp nghiệp vụ, không để model tự điều phối từng phép tính nhỏ. Backend tự gọi các service phụ thuộc. Commit là API dành cho thao tác xác nhận UI, không thuộc allowlist tự thực thi của model.
+
+**Hiện trạng so với thiết kế (02/12/2026):** bản triển khai chưa có Tool Gateway và Context Builder như bảng trên. Câu hỏi đi qua chuỗi regex → phân loại 10 ý định → trò chuyện → semantic planner; mỗi tầng chỉ thấy một câu và chỉ gọi một tool. Planner chỉ nhận phần `ledger` của semantic graph, còn miền `planning` (snapshot, goal, khoản định kỳ, forecast) chưa tới được model. Hướng sửa cho câu hỏi đọc là một vòng agent gọi tối đa 4 tool trên semantic graph, có lịch sử hội thoại, viết câu trả lời từ FACTS do server dựng và kiểm tra mọi con số. Luồng ghi giữ nguyên. Chi tiết, quyền xem dữ liệu và các pha nằm ở [đề xuất v0.13](api-contract.md#đề-xuất-v013--agent-đọc-dữ-liệu-qua-semantic-graph-chưa-triển-khai-02122026).
 
 Ví dụ event của thiết kế mở rộng:
 

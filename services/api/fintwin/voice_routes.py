@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 from collections import OrderedDict
 from dataclasses import dataclass
@@ -22,6 +23,14 @@ from starlette.responses import StreamingResponse
 MAX_PCM_BYTES = 30 * 16_000 * 2
 MAX_SPEECH_CHARS = 2_000
 PCM_MIME = "application/octet-stream"
+# Text answers group VND as 18,000,000; the worker's speech normalizer reads a comma as a decimal mark
+# and rejects the sentence, which left the reply silent.
+_COMMA_GROUPED_VND = re.compile(r"(?<![\w.,])[0-9]{1,3}(?:,[0-9]{3})+(?=[  ]*(?:VND|VNĐ|đồng|đ|₫)(?!\w))")
+
+
+def spoken_text(text: str) -> str:
+    """The answer as the worker can read it. The chat text itself is not changed."""
+    return _COMMA_GROUPED_VND.sub(lambda match: match[0].replace(",", "."), text)
 
 
 @dataclass(frozen=True)
@@ -206,7 +215,7 @@ def create_voice_router(current_session, worker: VoiceWorker | None, turns: Spee
                     speech_slots.release()
 
         try:
-            payload = json.dumps({"text": text}, ensure_ascii=False).encode()
+            payload = json.dumps({"text": spoken_text(text)}, ensure_ascii=False).encode()
             upstream = active.open("speech", payload, "application/json")
             if upstream.headers.get_content_type() != PCM_MIME:
                 raise HTTPException(503, "voice worker unavailable")

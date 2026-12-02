@@ -308,7 +308,7 @@ Bearer sai/hết hạn → 401; stale `snapshot_id` → 409; request body sai sh
 
 Request và response của `POST /agent/turns` không đổi. Parser deterministic (v0.6/v0.7) luôn chạy trước. Server chỉ gọi model khi parser không ra intent dùng được (`unknown`, purchase còn thiếu trường, tháng lịch sử không hợp lệ, horizon summary không hợp lệ), khi purchase đủ trường nhưng câu không đơn giản (trả góp, nhiều hoặc ghép số tiền như “18tr5”, hay có từ tự sửa như “à không”, “nhầm”), hoặc khi một lượt planning không có mục tiêu khớp tên.
 
-- Model nhận `today` (ngày hồ sơ), `calendar` (tháng này/trước/sau, năm nay/sau tính sẵn từ `today`), `planning_in_progress`, `goal_names` và `user_text`. Model không thấy session/workflow/snapshot/goal ID, bearer, số dư hay ledger.
+- Model nhận `today` (ngày hồ sơ), `calendar` (tháng này/trước/sau, năm nay/sau tính sẵn từ `today`), `planning_in_progress`, `goal_names` và `user_text`. Model không thấy session/workflow/snapshot/goal ID, bearer, số dư hay ledger. Đề xuất v0.13 (chưa triển khai) cho vòng đọc xem kết quả tổng hợp của dữ liệu demo; xem mục cuối tài liệu.
 - Model trả một JSON object trong schema đóng: `intent` thuộc `summary`, `historical_expense`, `purchase`, `planning`, `unknown` (và các loại v0.10 bên dưới), cùng các trường đã trích xuất. Server validate strict: VND là số nguyên trong `[1, 100.000.000.000]`, ngày ISO trong khoảng `as_of − 400 ngày` đến `as_of + 3660 ngày`, field lạ thì bỏ cả câu trả lời. Ngày ngoài khoảng bị bỏ và hệ thống hỏi lại.
 - Model chỉ diễn giải ý định và tham số theo schema. Sau khi kết hợp parser và model, server chỉ mô phỏng khi số tiền khớp chính xác với cách ghi hoặc cách đọc đã xác minh trong câu. Nếu câu nêu khoảng giá, số gần đúng, số âm hoặc không xác minh được đính chính, agent hỏi lại. Trong planning, ngày parser đọc được thắng ngày của model. Mục tiêu được server đối chiếu với mục tiêu hiện có trong hồ sơ.
 - Dữ kiện mua hàng làm route mô phỏng từ chối (ví dụ ngày tính đến trước ngày mua) được trả thành câu hỏi lại kèm phần đọc lại, không thành HTTP 422.
@@ -436,7 +436,7 @@ Ba API sau yêu cầu bearer của phiên demo. Backend lấy `session_id` từ 
 | Method | Route | Hợp đồng |
 | --- | --- | --- |
 | GET | `/tools/semantic-catalog` | Trả graph v2, định nghĩa chỉ số, các phép tra cứu hiện có và ranh giới workflow hoạch định. Đề xuất bill từ ảnh được đánh dấu riêng. |
-| POST | `/tools/semantic-query` | Nhận `{snapshot_id, query}`. `query.operation` là `count`, `list`, `metric` hoặc `forecast`. |
+| POST | `/tools/semantic-query` | Nhận `{snapshot_id, query}`. `query.operation` là `count`, `list`, `metric`, `forecast` hoặc `top_counterparties`. |
 | POST | `/tools/semantic-ask` | Nhận `{snapshot_id, question}`. DeepSeek chuyển câu hỏi demo thành query có cấu trúc. Trả `{query, result}` nếu hỗ trợ. Dùng chung giới hạn lượt với `/agent/turns`. |
 
 `count`, `list` và `metric` yêu cầu `start_date`, `end_date` theo `YYYY-MM-DD`, tính cả hai đầu. `count` và `list` nhận `category`, `direction` và `transaction_type`. Ví dụ `direction="expense"` lọc dòng tiền ra theo chiều, còn `transaction_type="expense"` lọc đúng loại chi tiêu. `refund`, `internal_transfer`, `paid_on_behalf` và `debt_principal_repayment` là các loại riêng. Các bộ lọc kết hợp theo điều kiện AND. `count` nhóm được theo `date`, `category`, `month` và đếm theo từng dòng, gồm cả hai vế chuyển nội bộ nếu khớp lọc. `list` nhận `limit` tối đa 20. `metric` dùng bộ lọc và cách nhóm của registry v2. `forecast` dùng kỳ và cutoff của baseline L4. Backend giới hạn các phép đọc trong phiên hiện tại.
@@ -444,7 +444,8 @@ Ba API sau yêu cầu bearer của phiên demo. Backend lấy `session_id` từ 
 | Phép đọc | Trường kết quả chính |
 | --- | --- |
 | `count` | `count`, `period`, `source` và `groups: [{key, count}]` khi có nhóm. |
-| `list` | `transactions: [{date, category, type, direction, amount_vnd}]` theo thứ tự ngày mới trước, `count` tổng khớp bộ lọc, `returned`, `limit`, `has_more`, `period`, `source`. |
+| `list` | `transactions: [{date, category, type, direction, amount_vnd}]`, mặc định ngày mới trước; `order_by: "amount_desc"` xếp số tiền lớn trước. `count` tổng khớp bộ lọc, `returned`, `limit`, `has_more`, `order_by`, `period`, `source`. |
+| `top_counterparties` | Xếp hạng bên nhận. Nhận `start_date`, `end_date`, `direction` (`expense` mặc định, `income` là ai trả cho người dùng), `category`, `limit` (mặc định 5, tối đa 20); không nhận `group_by`, `metric`, `transaction_type`. Trả `direction`, `total_vnd`, `attributed_vnd`, `unattributed_vnd`, `groups: [{alias, kind, amount_vnd, transactions, share_bp}]`, `period`, `source`. Số tiền là tổng gộp một chiều của các dòng ledger gốc, chưa trừ hoàn tiền hay phần phải thu của hóa đơn, không gồm dòng đối soát đã xác nhận và không gồm chuyển giữa các tài khoản của người dùng (các dòng này không có bên nhận và bị loại khỏi `total_vnd`). `attributed_vnd + unattributed_vnd = total_vnd`. Bí danh là hư cấu; không có ID nào trong kết quả. |
 | `metric` | `metric`, `value`, `unit`, `period_start`, `period_end`, `groups` nếu có và provenance. |
 | `forecast` | `forecast_month`, tổng thu dự báo, chi tiêu cá nhân, tiền ra, dòng tiền ròng và provenance gồm cutoff, kỳ, seed/model version. |
 
@@ -471,3 +472,215 @@ Một conversation chỉ xử lý một lượt tại một thời điểm. Lư�
 Execution guard nằm trong process và có giới hạn 1.024 chat; với nhiều API worker vẫn cần lock dùng chung trước khi public. Transaction append khóa row để sequence transcript không trùng trong PostgreSQL.
 
 Câu xã giao hoặc trò chuyện thông thường không đi vào parser tài chính: backend có thể gửi tối đa sáu tin nhắn gần nhất của đúng cuộc hội thoại tới DeepSeek để tạo câu trả lời ngắn bằng JSON có kiểm tra. Nhánh social từ chối phản hồi dài, có nhiều hơn một câu hỏi, chứa số/đơn vị tiền/phần trăm hoặc lời khuyên tài chính. Model không được trả số liệu hay lời khuyên tài chính trong nhánh này; câu hỏi tài chính đi qua cùng typed gateway như `/agent/turns`. Nếu provider lỗi hoặc bị giới hạn lượt, backend dùng lời đáp ngắn, không trả menu chức năng. Frame mua sắm và tham chiếu phương án trong chat được scope theo conversation ID; mở chat mới không nhận frame của chat trước. Planning workflow vẫn thuộc session và phải tiếp tục bằng `workflow_id`/`workflow_revision` đã được trả về; chat mới không tự khôi phục con trỏ workflow.
+
+## Đề xuất v0.13 — Agent đọc dữ liệu qua semantic graph (CHƯA triển khai, 02/12/2026)
+
+Trạng thái: chủ dự án đã đồng ý hướng đi này, gồm cả việc cho model xem kết quả tổng hợp của dữ liệu demo. Chưa có code. Luồng ghi (draft → xác nhận UI → commit) giữ nguyên.
+
+### Vấn đề của luồng hiện tại
+
+Một câu hỏi đi qua bốn tầng nối tiếp nhau. Tầng nào nhận câu trước thì trả lời luôn:
+
+1. Regex từ khóa (`agent/insights.py`) → mẫu câu có sẵn.
+2. DeepSeek phân loại vào một trong 10 ý định đóng (`agent/llm_nlu.py`) → một tool → mẫu câu.
+3. DeepSeek trò chuyện (`agent/smalltalk.py`) và đánh dấu `data_question`.
+4. Chỉ khi hai tầng trên chịu thua mới tới semantic planner (`agent/semantic_planner.py`): một query → mẫu câu (`_semantic_answer`).
+
+Hệ quả đo trên API local ngày 02/12/2026:
+
+| Câu hỏi | Kết quả |
+| --- | --- |
+| "dòng tiền có ổn định không và khoản chi nào tương đối lớn" | Chỉ trả tổng tiền ra của một tháng; không trả lời vế nào. |
+| "dòng tiền của tôi có ổn định không", "tôi có nên lo về tiền không" | Trả "mức chi an toàn" vì tầng 1–2 gán vào `summary`. |
+| "khoản chi nào lớn nhất" | Trả danh mục lớn nhất; `list` sắp theo ngày nên không lấy được giao dịch lớn nhất. |
+| "mà có thể ảnh hưởng" (lượt tiếp theo) | Không hiểu: tầng phân loại và planner chỉ nhận một câu, không có lịch sử. |
+| Câu rơi xuống tầng 4 | Ba lần gọi LLM nối tiếp; đo 1,9 s chỉ để trả lời "chưa rõ". |
+
+Semantic graph v2 (`semantic/graph.py`) có hai miền. Miền `ledger` gồm giao dịch, overlay đối soát, loại giao dịch chuẩn và bill split. Miền `planning` gồm snapshot, dòng tiền thực tế theo tháng, khoản thu chi định kỳ, forecast tháng, goal, scenario và allocation. Planner hiện chỉ nhận `capabilities.planner`, tức bốn phép đọc trên ledger. Miền `planning` được đánh dấu không phải đích truy vấn của model. Vì vậy số dư, quỹ dự phòng, mục tiêu, khoản sắp đến hạn và forecast không tới được model, dù đã có typed read tool (`ReadToolRegistry`, `/tools/financial-summary`, `/tools/forecast-ledger`).
+
+### Thiết kế mục tiêu
+
+Câu hỏi **đọc** đi qua một vòng agent duy nhất, theo hướng Tool Gateway và Context Builder của L7 trong `architecture-intelligence-layers.md`:
+
+```
+câu hỏi + tối đa 6 tin nhắn gần nhất của conversation
+   → DeepSeek chọn 1..4 lời gọi tool (JSON, schema đóng)
+   → server kiểm tra từng lời gọi với catalog, chạy trong phiên/snapshot của bearer
+   → server dựng FACTS (số đã định dạng sẵn, có id)
+   → DeepSeek viết câu trả lời từ FACTS
+   → server kiểm tra câu trả lời; không đạt thì dùng mẫu dựng từ FACTS
+```
+
+Ý định ghi giữ đường typed hiện tại và vẫn được nhận diện **trước** vòng đọc: mua và mô phỏng mua (frame v0.11), planning workflow (v0.7), tạo bản nháp, câu xin lưu hoặc xác nhận, `ui_only`. Vòng đọc không có tool nào tạo draft, sửa hồ sơ hay commit.
+
+### Tool đọc cho vòng agent
+
+Mỗi tool ánh xạ một node của graph. Tool nhận tham số đã validate, không nhận `session_id`, `snapshot_id`, SQL, URL hay tên bảng; server tự gắn phiên và snapshot từ bearer.
+
+| Tool | Node graph | Nguồn hiện có | Thay đổi cần làm |
+| --- | --- | --- | --- |
+| `ledger.query` | `ledger_fact_stream` | `execute_semantic_query` (`count`, `list`, `metric`, `forecast`) | Thêm `list.order_by`: `date_desc` (mặc định) hoặc `amount_desc`. Thêm `series_stats` cho `metric` khi `group_by="month"` (mục dưới). Mỗi kết quả trả `coverage: {history_start, history_end}`. |
+| `profile.read` | `planning_snapshot`, `goal` | `ReadToolRegistry.PROFILE` | Trả thêm `original_goal_gap_vnd = target_vnd - funded_vnd` cho từng goal (graph hiện ghi "derivable; not emitted separately"). |
+| `profile.overview` | `planning_snapshot`, `actual_cashflow`, `planned_cashflow`, `goal` | `ReadToolRegistry.PROFILE`, `query_metric` theo tháng | Mới: bức tranh tài chính tổng hợp do server tính (mục dưới). Thay cho việc model tự ghép số dư, khoản định kỳ và ledger. |
+| `cashflow.upcoming` | `planned_cashflow` | `cashflow_items` của snapshot | Mới: liệt kê khoản thu chi đã khai báo đến hạn trong `[as_of, as_of + N ngày]`, N tối đa 92, tối đa 20 dòng. |
+| `finance.summary` | `planning_snapshot` | `/tools/financial-summary` | Không đổi; trả mức chi an toàn và dự phòng theo ngày hồ sơ. |
+| `forecast.month` | `forecast_month` | `ReadToolRegistry.MONTHLY_FORECAST` | Không đổi. |
+
+Giữ ngoài vòng đọc trong v0.13: `planning_scenario`, `goal_allocation`, `planning_comparison`, `workflow_outputs` (vẫn chỉ đi qua workflow v0.7), `future_proposals` và mọi route draft/confirm.
+
+**`series_stats`** do server tính trên chuỗi tháng đã trả trong `groups`:
+
+```json
+{"months": 6, "min_vnd": 16200000, "min_month": "2026-07", "max_vnd": 21400000, "max_month": "2026-09",
+ "mean_vnd": 18300000, "range_vnd": 5200000, "variation_ratio": 0.09, "trend": "flat"}
+```
+
+`mean_vnd` làm tròn nửa lên về VND nguyên. `variation_ratio` là độ lệch chuẩn tổng thể chia trung bình, làm tròn 2 chữ số, và là `null` khi trung bình bằng 0. `trend` nhận `flat`, `rising` hoặc `falling`: so trung bình nửa sau với nửa đầu chuỗi theo ngưỡng ±5%. Model không tự tính các giá trị này.
+
+### Hồ sơ tổng quan (`profile.overview`)
+
+Hồ sơ hiện lưu số dư, quỹ dự phòng, khoản thu chi định kỳ đã khai báo và mục tiêu. Tool `profile.read` hiện tại chỉ trả số dư, quỹ dự phòng và mục tiêu; khoản định kỳ bị bỏ, và dòng tiền thực tế theo tháng nằm riêng trong ledger. `profile.overview` ghép các nguồn đó thành một kết quả do server tính, không tham số:
+
+```json
+{
+  "as_of": "2026-11-28",
+  "balance_vnd": 35000000, "reserve_vnd": 15000000, "above_reserve_vnd": 20000000,
+  "declared": {"monthly_income_vnd": 20000000, "monthly_expense_vnd": 12000000, "monthly_net_vnd": 8000000,
+               "next_items": [{"label": "salary", "kind": "income", "amount_vnd": 20000000, "due_date": "2026-12-01"}]},
+  "actual": {"basis_months": ["2026-08", "2026-09", "2026-10"],
+             "avg_income_vnd": 20000000, "avg_expense_vnd": 18000000, "avg_net_vnd": 2000000,
+             "savings_rate": 0.1, "months": [{"month": "2026-10", "income_vnd": 20000000, "expense_vnd": 18000000, "net_vnd": 2000000}]},
+  "runway": {"months_of_expense_covered_by_balance": 1.9, "months_of_expense_covered_by_reserve": 0.8},
+  "goals": [{"name": "demo emergency top-up", "target_vnd": 20000000, "funded_vnd": 0, "gap_vnd": 20000000, "deadline": "2027-11-28"}],
+  "gaps": ["declared_vs_actual_expense_differ"]
+}
+```
+
+- `declared` cộng các khoản định kỳ của snapshot theo tháng. `actual` lấy tối đa ba tháng trọn vẹn mới nhất của ledger (`actual_cashflow`), trung bình làm tròn nửa lên về VND nguyên, `savings_rate` theo metric v2 và có thể âm.
+- `runway` là số dư (hoặc quỹ dự phòng) chia chi tiêu trung bình tháng thực tế, làm tròn một chữ số thập phân; `null` khi chưa có chi tiêu thực tế. Dùng dạng "đủ cho khoảng N tháng chi tiêu", không là lời khuyên.
+- `gaps` liệt kê điều dữ liệu chưa nói được để câu trả lời nêu thẳng, không đoán. Giá trị đã định: `declared_vs_actual_expense_differ` (lệch quá 10%), `no_ledger_history`, `no_recurring_items`, `no_goals`. Hồ sơ không có số dư tiết kiệm riêng; mục "tiết kiệm" chỉ gồm quỹ dự phòng và số đã góp cho mục tiêu. Tài khoản tiết kiệm riêng cần mở rộng hồ sơ trước khi trả lời được.
+- Mọi số là VND nguyên hoặc tỷ lệ do server tính; model chỉ diễn đạt sau bước kiểm tra FACTS. Kết quả không chứa ID.
+
+### Kỳ thời gian
+
+Tool trả `coverage`. Quy tắc đã triển khai cho câu hỏi chi tiêu ngày 02/12/2026 trở thành quy tắc chung:
+- Câu không nêu kỳ, hoặc nêu kỳ nằm sau `history_end` ("tháng này", "dạo này"), dùng tháng trọn vẹn mới nhất trong ledger. Câu trả lời phải nói rõ tháng đã dùng.
+- Kỳ trước `history_start` được trả lời là không có dữ liệu.
+- "N tháng gần đây" tính lùi từ tháng mới nhất có dữ liệu, không tính từ ngày hồ sơ.
+
+### Dữ liệu model được thấy
+
+Với vòng đọc v0.13 và **chỉ với dữ liệu demo tổng hợp**, mục này thay câu "Model không thấy … số dư hay ledger" của v0.9:
+
+- **Model thấy kết quả tool:** tổng và nhóm theo tháng, danh mục hoặc ngày; `series_stats`; tối đa 20 giao dịch mỗi lời gọi (gồm `date`, `category`, `type`, `direction`, `amount_vnd`); số dư và quỹ dự phòng của snapshot; goal (tên, mục tiêu, đã góp, còn thiếu, hạn); khoản định kỳ sắp đến hạn; forecast.
+- **Model không thấy định danh:** không thấy `session_id`, `snapshot_id`, `dataset_id`, `row_key`, ID giao dịch hay ID goal, bearer, provider key, SQL hay tên bảng. Goal được tham chiếu bằng tên, server ánh xạ lại.
+- **Dữ liệu thật ở ngoài:** dữ liệu thật của người dùng (CSV, OCR, IL03) không đi vào vòng này cho tới khi có quyết định riêng về việc người dùng đồng ý chia sẻ với nhà cung cấp model.
+- **Log:** không log prompt, câu người dùng, kết quả tool hay câu trả lời. Chỉ log tên tool, số lời gọi, thời gian và mã lỗi.
+
+### Viết câu trả lời và kiểm tra số
+
+Server dựng FACTS từ kết quả tool. Mỗi fact có `id` và giá trị đã định dạng sẵn theo kiểu đọc tiếng Việt, ví dụ `18.000.000 đồng`, `tháng 10/2026`, `9%`. Model trả `{"reply": "...", "fact_ids": [...]}`. Server chỉ chấp nhận câu trả lời khi đủ ba điều kiện:
+
+- mọi chuỗi số, số tiền, phần trăm và ngày trong `reply` khớp chính xác giá trị của một fact có trong `fact_ids`;
+- không có câu khẳng định đã lưu, đã tạo, đã chuyển hay đã xác nhận;
+- tối đa 4 câu, không markdown, không khuyên sản phẩm đầu tư.
+
+Không đạt thì dùng câu mẫu dựng từ FACTS. Giọng đọc dùng đúng `reply` đã duyệt. Vì số đã ở dạng đọc được, lỗi định dạng như `18,000,000 VND` không còn xảy ra. Cách kiểm tra này dùng lại ý của `services/voice_call/voice_call/facts.py`.
+
+Model được gọi nhiều tool trong một lượt nên câu ghép được trả lời đủ các vế. Vế nào không có tool phù hợp thì câu trả lời nói rõ là chưa hỗ trợ, không bỏ qua.
+
+### Giới hạn và lỗi
+
+- **Số lời gọi:** tối đa 4 lời gọi tool mỗi lượt. Mỗi lời gọi được validate theo catalog trước khi chạy; lời gọi sai bị loại và không chạy.
+- **Thời gian:** ngân sách cả lượt là 8 s, gồm tối đa 2 lần gọi model (chọn tool, viết câu). Dùng chung `FINTWIN_LLM_GLOBAL_RATE_LIMIT`.
+- **Lỗi:** snapshot đổi giữa chừng trả 409 như hiện tại. Provider lỗi, timeout hay JSON sai thì lượt đó quay về router v0.6–v0.11, không trả lỗi mới.
+- **Response:** `AgentTurnResponse` không đổi shape. Vòng đọc có thể phát `ui.cashflow` khi dùng `finance.summary`.
+
+### Triển khai theo pha
+
+| Pha | Nội dung | Vai trò | Điều kiện xong |
+| --- | --- | --- | --- |
+| A | `list.order_by`, `series_stats`, `coverage`, `original_goal_gap_vnd`, `cashflow.upcoming`, `profile.overview` | Finance, Backend | Test số liệu: tổng các nhóm khớp `value`, top-N đúng thứ tự, stats tính lại được từ `groups`, `profile.overview` khớp `query_metric` và khoản định kỳ của snapshot. |
+| B | Vòng đọc sau cờ `FINTWIN_AGENT_LOOP_ENABLED` (mặc định tắt), FACTS và bộ kiểm tra số | Backend | Test: câu trả lời chứa số ngoài FACTS bị thay bằng mẫu; không tool nào ghi DB; model không nhận ID. |
+| C | Bộ câu đánh giá trong `evals/llm_nlu`: các câu ở bảng trên, câu ghép, câu nối lượt trước, câu không dấu từ STT | QA | So trước và sau: tỷ lệ trả lời đủ vế, đúng tool, số khớp, thời gian p50/p95. Ghi số đo vào `docs/release-gates.md`. |
+| D | Bật cờ mặc định; bỏ các nhánh regex đọc dữ liệu đã được vòng agent thay thế | Backend, QA | Pha C đạt và chất lượng các luồng ghi không giảm. |
+
+## v0.14 — `GET /profile/context` (đã triển khai, 02/12/2026)
+
+Bearer bắt buộc, không có tham số. Trả bối cảnh hồ sơ của phiên hiện tại cùng phần đánh giá do server tính. Thiếu bearer trả 401; phiên không có bối cảnh trả 404. Response không chứa `session_id`, ID bảng, `row_key`, hay ID bên nhận (có test). Bối cảnh gắn theo phiên, nên vẫn trả được sau khi xác nhận một bản nháp hồ sơ tạo snapshot mới; `snapshot_id` trong response là snapshot hiện hành.
+
+```json
+{
+  "snapshot_id": "…", "as_of": "2026-11-28", "basis": "synthetic",
+  "household": {"adults_with_income": 2, "dependent_children": 1, "dependent_parents": 0,
+                "living_arrangement": "with_partner", "income_type": "salary",
+                "income_stability": "stable", "income_sources": 2},
+  "risk_preference": "conservative",
+  "debts": [{"kind": "mortgage", "label": "Vay mua nhà", "balance_vnd": 760000000,
+             "monthly_payment_vnd": 8000000, "annual_rate_bp": 950, "remaining_months": 180,
+             "next_due_date": "2026-12-02", "recorded_in_ledger_category": "housing"}],
+  "assets": [{"kind": "real_estate", "label": "…", "value_vnd": 1300000000, "liquidity": "locked", "maturity_date": null}],
+  "insurance": [{"kind": "life", "label": "Bảo hiểm nhân thọ", "annual_premium_vnd": 9600000}],
+  "annual_obligations": [{"label": "Học phí con", "amount_vnd": 18000000, "due_month": 9, "essential": true}],
+  "life_events": [{"kind": "other", "label": "Sửa nhà", "target_date": "2027-04-01", "estimated_cost_vnd": 40000000}],
+  "assessment": {"…": "xem bên dưới"},
+  "top_counterparties": [{"alias": "Ngân hàng cho vay nhà", "kind": "bank", "amount_vnd": 24000000,
+                          "transactions": 3, "share_of_outflow_bp": 3960}]
+}
+```
+
+Tiền là VND nguyên; lãi suất và tỷ lệ chia sẻ là điểm cơ bản (10.000 = 100%). `assets` là phần ngoài số dư tài khoản thanh toán của snapshot, nên tài sản ròng cộng cả hai.
+
+### `assessment` (heuristics `profile_risk_v1`)
+
+Server tính bằng số nguyên VND và luật cố định trong `profile_context.py`; model không tính hay xếp hạng. Các luật là ngưỡng tham khảo để nói điều gì đáng chú ý, không phải lời khuyên tài chính, và `heuristics_version` cho biết phiên bản luật khi đổi.
+
+| Trường | Quy tắc |
+| --- | --- |
+| `net_worth_vnd`, `total_assets_vnd`, `total_debt_vnd` | `net_worth = balance + tài sản − dư nợ`; `total_assets = balance + tài sản`. |
+| `liquid_assets_vnd` | `balance` cộng tài sản có `liquidity` là `immediate` hoặc `days`. Tài sản `locked` không tính. |
+| `monthly_income_basis_vnd`, `monthly_expense_basis_vnd` | Trung bình ba tháng trọn vẹn mới nhất của ledger (`total_income`, `actual_expense`, làm tròn nửa lên); nếu không có ledger thì dùng các khoản định kỳ hằng tháng của snapshot. `actual_basis_months` liệt kê các tháng đã dùng. |
+| `monthly_debt_payment_vnd`, `debt_service_ratio_bp` | Tổng tiền trả nợ mỗi tháng và tỷ lệ so với thu nhập cơ sở, theo điểm cơ bản; `null` khi thu nhập cơ sở bằng 0. |
+| `reserve_months_covered`, `liquid_months_covered` | Quỹ dự phòng (và tài sản thanh khoản) chia chi tiêu cơ sở, một chữ số thập phân. |
+| `reserve_target_months`, `reserve_target_vnd`, `reserve_gap_vnd` | Mức tham khảo: 3 tháng, cộng 3 nếu có người phụ thuộc (con hoặc cha mẹ), cộng 3 nếu thu nhập `variable` hoặc `irregular`, tối đa 9. `reserve_gap = max(target − reserve, 0)`. Quỹ dự phòng vẫn là mức sàn do người dùng đặt; hệ thống chỉ so sánh, không tự đổi. |
+| `risks` | Danh sách `{code, severity}` xếp theo mức `high` → `medium` → `low`, rồi theo mã. |
+| `data_gaps` | Điều dữ liệu chưa nói được: `no_ledger_history`, `no_recurring_items`, `declared_vs_actual_expense_differ` (chi định kỳ khai báo lệch quá 10% so với chi thực tế). |
+
+| Mã rủi ro | Điều kiện |
+| --- | --- |
+| `high_debt_service` | `debt_service_ratio_bp ≥ 4000` → `high`; `≥ 3000` → `medium`. |
+| `high_interest_debt` | Có khoản nợ còn dư với lãi suất `≥ 1500` điểm cơ bản (15%/năm) → `high`. |
+| `reserve_below_target` | Quỹ dự phòng thấp hơn `reserve_target_vnd`: `high` nếu thấp hơn một tháng chi tiêu, ngược lại `medium`. |
+| `no_health_insurance` | Không có bảo hiểm y tế → `high`. |
+| `dependents_without_life_insurance` | Có người phụ thuộc mà không có bảo hiểm nhân thọ → `medium`. |
+| `irregular_income` | Thu nhập `irregular` → `medium`; `variable` → `low`. |
+
+`top_counterparties` là tối đa 5 bên nhận có tổng chi (chiều `expense`, chưa trừ hoàn tiền) lớn nhất trong ba tháng cơ sở, sắp theo số tiền giảm dần rồi theo bí danh. `share_of_outflow_bp` chia cho tổng mọi dòng chi trong kỳ, kể cả dòng chưa có bên nhận.
+
+`top_counterparties` trong `/profile/context` dùng chung phép xếp hạng với phép đọc `top_counterparties` của semantic query (chi, ba tháng cơ sở, không gồm chuyển nội bộ); `share_of_outflow_bp` là `share_bp` của phép đó.
+
+**Đã nối vào agent (02/12/2026).** `/agent/turns` (và chat lưu theo hội thoại) có hai ý định đọc mới, đều trả lời bằng câu chữ do server dựng từ dữ liệu trên, không có lượt gọi model nào tính hay xếp hạng:
+
+| Ý định | Nhận dạng | Nguồn số liệu |
+| --- | --- | --- |
+| `profile_overview` với `focus` là `overview`, `risk`, `debt`, `assets`, `insurance`, `reserve`, `household` hoặc `upcoming` | Luật cho các câu hỏi như "tôi còn nợ bao nhiêu", "tài sản ròng", "quỹ dự phòng đã đủ chưa", "có rủi ro gì", "bảo hiểm", "người phụ thuộc", "khoản chi lớn sắp tới"; DeepSeek chọn `intent` và `focus` cho cách nói luật chưa bắt được. | `build_profile_context()` như `GET /profile/context`. Mọi câu trả lời nói rõ đây là dữ liệu khai báo mô phỏng và nêu `data_gaps` khi có. |
+| `counterparty_rank` với `direction` `expense` hoặc `income`, kỳ và danh mục tùy chọn | "chuyển/trả nhiều nhất cho ai", "nhận tiền nhiều nhất từ ai", "ai trả tôi nhiều nhất". | Phép đọc `top_counterparties`, qua `execute_semantic_query` nên có kiểm tra snapshot và phạm vi ledger. |
+
+Không nêu kỳ thì `counterparty_rank` lấy ba tháng nguyên gần nhất của ledger và nói rõ điều đó trong câu trả lời. Kỳ sau dữ liệu mới nhất (tháng này, tháng tương lai) cũng quay về ba tháng gần nhất kèm ghi chú. Kỳ nằm trước lịch sử thì trả lời ngoài phạm vi. Cả hai ý định là `side read`: không tạo bản nháp, kế hoạch hay kịch bản, và không bắt đầu workflow hoạch định. Câu có "quỹ khẩn cấp" mà không hỏi về mức đủ hay thiếu vẫn thuộc luồng hoạch định mục tiêu.
+
+## v0.15 — Sửa bối cảnh hồ sơ qua bản nháp (đã triển khai, 02/12/2026)
+
+Ghi bối cảnh hồ sơ theo đúng chuỗi: bản nháp, người dùng xác nhận, giao dịch cơ sở dữ liệu idempotent, biên nhận. Lời nói không đủ để xác nhận; agent không có đường ghi nào, và câu "cập nhật hồ sơ" vẫn chỉ được chỉ sang giao diện.
+
+| Method | Route | Hợp đồng |
+| --- | --- | --- |
+| POST | `/profile/context/drafts` | Nhận `base_snapshot_id`, `base_version` (lấy từ `GET /profile`) và ít nhất một phần cần thay: `household`, `risk_preference`, `debts`, `assets`, `insurance`, `annual_obligations`, `life_events`. Phần có mặt được thay nguyên, phần vắng mặt giữ nguyên; danh sách rỗng xóa phần đó. Trả `draft_id`, `status: pending`, `expires_at`, `sections_replaced` và `preview` gồm `sections` (đúng các dòng sẽ ghi, cùng dạng `GET /profile/context`), `assessment_before`, `assessment_after`. Chưa ghi gì. |
+| POST | `/profile/context/drafts/{draft_id}/confirm` | Header `Idempotency-Key` (1–128 ký tự) bắt buộc. Trả `{draft_id, status: committed, version, sections_replaced, committed_at}`. |
+
+Quy tắc:
+
+- Giới hạn: tối đa 10 khoản nợ, 20 tài sản, 10 bảo hiểm, 20 khoản trả theo năm, 10 sự kiện; số tiền là số nguyên không âm tối đa 100 nghìn tỷ VND; `annual_rate_bp` từ 0 đến 10.000; `remaining_months` 1–600; `due_month` 1–12; ngày nằm trong 30 năm quanh ngày hồ sơ; nhãn 1–60 ký tự, không có ký tự điều khiển; `recorded_in_ledger_category` phải là danh mục ledger; tiền trả hằng tháng không vượt dư nợ. Trường lạ (kể cả `session_id`) trả 422.
+- Bản nháp ghim `snapshot_id` và `version` của phiên. Base cũ trả 409 khi tạo. Khi xác nhận, bản nháp đã `committed`, hết hạn (30 phút), hoặc ghim phiên bản cũ trả 409; `draft_id` của phiên khác trả 404.
+- Xác nhận khóa dòng phiên, kiểm tra biên nhận cũ cùng khóa (cùng bản nháp thì trả lại đúng biên nhận, kể cả `committed_at`; khác bản nháp thì 409), thay các phần, đánh dấu bản nháp, lưu biên nhận, tăng `sessions.version` thêm một và ghi audit trong cùng một giao dịch. Không tạo snapshot mới: bối cảnh thuộc phiên. Vì `version` tăng, các bản nháp tạo từ cùng base (kể cả bản nháp hồ sơ, kế hoạch) thành cũ và phải tạo lại.
+- Audit chỉ có `draft_id` hoặc `reason` (`draft_not_found`, `draft_not_pending`, `stale_snapshot`, `idempotency_key_conflict`), không có số tiền hay nhãn.
+- Chưa có màn hình sửa bối cảnh trong giao diện web; hiện chỉ gọi được qua API.

@@ -50,6 +50,7 @@ from .ledger import (
     pair_internal_transfer,
     record_receivable_collection,
 )
+from .seed_context import seed_profile_context
 
 SEED_VERSION = "demo-ledger-v2"
 EXPANDED_SEED_VERSION = "demo-ledger-expanded-v1"
@@ -524,6 +525,14 @@ def seed_demo_session(
         connection.execute(ledger_transaction_semantics.insert(), base_semantics)
     if extended_semantics:
         connection.execute(ledger_extended_transaction_semantics.insert(), extended_semantics)
+    seed_profile_context(
+        connection,
+        session_id=session_id,
+        dataset_id=dataset_id,
+        profile_id=profile_id,
+        ledger_rows=ledger_rows,
+        original_rows=transactions,
+    )
     if ledger_variant == "expanded":
         _seed_expanded_relations(
             connection,

@@ -119,9 +119,14 @@ IntentKind = Literal[
     "balance_forecast",
     "spending_forecast",
     "profile",
+    "profile_overview",
+    "counterparty_rank",
     "compare_payment",
     "ui_only",
     "unknown",
+]
+ProfileFocus = Literal[
+    "overview", "risk", "debt", "assets", "insurance", "reserve", "household", "upcoming"
 ]
 
 
@@ -135,6 +140,16 @@ class MetricArguments:
     category: str | None = None
     compare_previous: bool = False
     breakdown: bool = False
+
+
+@dataclass(frozen=True)
+class CounterpartyArguments:
+    """Who received (expense) or paid (income) the most; the period is whole months or unset."""
+
+    direction: Literal["expense", "income"] = "expense"
+    period_start: date | None = None
+    period_end: date | None = None
+    category: str | None = None
 
 
 @dataclass(frozen=True)
@@ -152,6 +167,9 @@ class TextIntent:
     defer_date: date | None = None
     ui_action: UiAction | None = None
     before_payday: bool = False
+    # profile_overview: which part of the profile context the person asked about.
+    focus: ProfileFocus | None = None
+    counterparty: CounterpartyArguments | None = None
 
 
 def _fold(value: str) -> str:

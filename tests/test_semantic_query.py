@@ -380,3 +380,82 @@ def test_date_coverage_is_capped_by_the_pinned_current_snapshot(tmp_path):
         )
 
     assert exc_info.value.covered_end == date(2026, 10, 15)
+
+
+def test_list_can_order_by_amount_and_order_by_is_rejected_elsewhere(tmp_path):
+    engine, session_id, snapshot_id = _seeded_engine(tmp_path)
+    with engine.connect() as connection:
+        largest = execute_semantic_query(
+            connection,
+            session_id,
+            snapshot_id,
+            _query("list", direction="expense", limit=5, order_by="amount_desc"),
+        )
+        newest = execute_semantic_query(
+            connection, session_id, snapshot_id, _query("list", direction="expense", limit=5)
+        )
+
+    amounts = [row["amount_vnd"] for row in largest["transactions"]]
+    assert amounts == sorted(amounts, reverse=True)
+    assert largest["order_by"] == "amount_desc"
+    assert newest["order_by"] == "date_desc"
+    assert largest["count"] == newest["count"]
+    for operation, extra in (("count", {}), ("metric", {"metric": "net_cashflow"})):
+        with pytest.raises(ValidationError):
+            _query(operation, order_by="amount_desc", **extra)
+    with pytest.raises(ValidationError):
+        SemanticQuery(operation="forecast", order_by="amount_desc")
+
+
+def test_top_counterparties_rank_gross_amounts_and_report_what_is_unattributed(tmp_path):
+    engine, session_id, snapshot_id = _seeded_engine(tmp_path, ledger_variant="expanded")
+    with engine.connect() as connection:
+        spent = execute_semantic_query(
+            connection,
+            session_id,
+            snapshot_id,
+            _query("top_counterparties", "2026-08-01", "2026-10-31", limit=3),
+        )
+        housing = execute_semantic_query(
+            connection,
+            session_id,
+            snapshot_id,
+            _query("top_counterparties", "2026-08-01", "2026-10-31", category="housing"),
+        )
+        earned = execute_semantic_query(
+            connection,
+            session_id,
+            snapshot_id,
+            _query("top_counterparties", "2026-08-01", "2026-10-31", direction="income"),
+        )
+
+    assert spent["direction"] == "expense"
+    assert 1 <= len(spent["groups"]) <= 3
+    amounts = [group["amount_vnd"] for group in spent["groups"]]
+    assert amounts == sorted(amounts, reverse=True)
+    assert spent["attributed_vnd"] + spent["unattributed_vnd"] == spent["total_vnd"]
+    assert sum(amounts) <= spent["attributed_vnd"] <= spent["total_vnd"]
+    assert all(0 < group["share_bp"] <= 10_000 for group in spent["groups"])
+    assert "fictional" in spent["source"]["counterparty_scope"]
+    assert len({group["alias"] for group in housing["groups"]}) == len(housing["groups"]) >= 1
+    assert earned["direction"] == "income"
+    assert earned["groups"] and all(
+        group["kind"] in {"employer", "client", "person"} for group in earned["groups"]
+    )
+    text = str((spent, housing, earned))
+    for forbidden in ("session_id", "dataset_id", "counterparty_id", "row_key"):
+        assert forbidden not in text
+
+
+def test_top_counterparties_reject_unsupported_fields_and_uncovered_periods(tmp_path):
+    engine, session_id, snapshot_id = _seeded_engine(tmp_path)
+    for extra in ({"group_by": "month"}, {"transaction_type": "expense"}, {"metric": "total_income"}):
+        with pytest.raises(ValidationError):
+            _query("top_counterparties", **extra)
+    with engine.connect() as connection, pytest.raises(LedgerPeriodNotCovered):
+        execute_semantic_query(
+            connection,
+            session_id,
+            snapshot_id,
+            _query("top_counterparties", "2026-11-01", "2026-11-30"),
+        )

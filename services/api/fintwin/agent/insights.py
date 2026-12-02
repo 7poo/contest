@@ -22,9 +22,11 @@ from datetime import date, timedelta
 from ..semantic.query import SemanticQuery
 from .planning import fold_text
 from .text_router import (
+    CounterpartyArguments,
     MetricArguments,
     MetricName,
     PaymentType,
+    ProfileFocus,
     PurchaseArguments,
     TextIntent,
     UiAction,
@@ -140,6 +142,52 @@ _PROFILE_CUE = re.compile(
 _PROFILE_EDIT = re.compile(
     r"(?:sua|cap nhat|doi|thay doi) (?:lai )?(?:ho so|so du|luong|thu nhap|quy du (?:phong|tru))"
     r"|them muc tieu|xoa muc tieu|bo muc tieu"
+)
+_WHO = r"(?:ai|nguoi nao|ben nao|noi nao|doi tuong nao)(?![a-z])"
+# Who received the most money: "chuyển nhiều nhất cho ai", "tôi trả tiền cho ai nhiều nhất".
+_COUNTERPARTY_PAID = re.compile(
+    rf"(?<![a-z])(?:chuyen|tra|gui|chi|tieu|xai|dua)(?![a-z]).*(?<![a-z])(?:cho|vao|den|toi)\s+{_WHO}"
+    r"|(?:nguoi|ben|doi tuong) nhan (?:tien )?nhieu nhat"
+)
+# Who paid the user the most: "tôi nhận tiền nhiều nhất từ ai".
+_COUNTERPARTY_EARNED = re.compile(
+    rf"(?<![a-z])(?:nhan|kiem|thu)(?![a-z]).*(?<![a-z])tu\s+{_WHO}"
+    rf"|(?<![a-z]){_WHO}\s+(?:tra|gui|chuyen)(?: tien)?(?: cho)?(?: (?:toi|minh))?\s+nhieu nhat"
+    r"|nguon thu nao nhieu nhat"
+)
+# Parts of the profile context (debt, assets, insurance, risk...). Order matters: the first
+# focus whose pattern matches wins, most specific first.
+_PROFILE_FOCUS: tuple[tuple[ProfileFocus, re.Pattern[str]], ...] = (
+    ("insurance", re.compile(r"bao hiem")),
+    (
+        "debt",
+        re.compile(
+            r"khoan no|du no|(?<![a-z])(?:toi|minh|em|gia dinh)(?: dang)?(?: con)? no(?![a-z])|tien no|"
+            r"khoan vay|dang vay|tien vay|the tin dung|lai suat|tra no|gap no"
+        ),
+    ),
+    (
+        "reserve",
+        re.compile(
+            r"quy du (?:phong|tru|khan cap).*(?:du chua|co du|du khong|bao nhieu thang|thieu|on khong|an toan)|"
+            r"(?:du chua|co du|du khong|thieu).*quy du (?:phong|tru)"
+        ),
+    ),
+    ("assets", re.compile(r"tai san|so tiet kiem|bat dong san|chung khoan|(?<![a-z])vang(?![a-z])|net worth")),
+    ("household", re.compile(r"nguoi phu thuoc|tinh trang gia dinh|hoan canh gia dinh|nuoi (?:bo me|con)")),
+    (
+        "upcoming",
+        re.compile(
+            r"khoan chi lon|chi phi lon|khoan phai tra (?:trong|sap)|nghia vu tai chinh|su kien (?:lon|sap)|ke hoach lon"
+        ),
+    ),
+    (
+        "risk",
+        re.compile(
+            r"rui ro|suc khoe tai chinh|diem yeu|tai chinh (?:cua )?(?:toi|minh|em)?\s*(?:co |dang )?(?:on|tot|vung|lanh manh|an toan)|"
+            r"can (?:chu y|luu y|lo)|dang lo"
+        ),
+    ),
 )
 _UI_ONLY: tuple[tuple[re.Pattern[str], UiAction], ...] = (
     (re.compile(r"chia (?:hoa don|bill|tien|tien an|tien nha)"), "bill_split"),
@@ -260,6 +308,23 @@ def parse_insight_intent(text: str, *, as_of: date) -> TextIntent | None:
         return None
     if re.search(r"(?<![a-z])mua(?! sam)(?![a-z])", folded):
         return None
+    if not _PROFILE_EDIT.search(folded):
+        paid = bool(_COUNTERPARTY_PAID.search(folded))
+        earned = bool(_COUNTERPARTY_EARNED.search(folded))
+        if paid != earned:
+            period = _period(folded, as_of=as_of)
+            return TextIntent(
+                kind="counterparty_rank",
+                counterparty=CounterpartyArguments(
+                    direction="expense" if paid else "income",
+                    period_start=period[0] if period else None,
+                    period_end=period[1] if period else None,
+                    category=_category(folded) if paid else None,
+                ),
+            )
+        for focus, pattern in _PROFILE_FOCUS:
+            if pattern.search(folded):
+                return TextIntent(kind="profile_overview", focus=focus)
     if _PROFILE_CUE.search(folded) and not _PROFILE_EDIT.search(folded):
         return TextIntent(kind="profile")
     if not _QUESTION.search(folded):
@@ -562,4 +627,55 @@ def ui_only_text(action: UiAction | None) -> str:
     return (
         "FinTwin chỉ mô phỏng và lập kế hoạch, không chuyển tiền hay thanh toán. "
         "Mình không thực hiện giao dịch nào."
+    )
+
+
+# ---------------------------------------------------------------------------
+# Counterparty answers
+# ---------------------------------------------------------------------------
+
+COUNTERPARTY_KIND_LABELS = {
+    "person": "cá nhân",
+    "merchant": "cửa hàng",
+    "utility": "tiện ích",
+    "bank": "ngân hàng",
+    "employer": "nơi làm việc",
+    "client": "khách hàng",
+    "institution": "tổ chức",
+}
+
+
+def _share_text(share_bp: int) -> str:
+    """Basis points as a percent, copied from the server figure (no new arithmetic)."""
+    return f"{share_bp // 100},{share_bp % 100:02d}%".replace(",00%", "%")
+
+
+def counterparty_answer_text(result: dict[str, object], *, label: str, note: str = "") -> str:
+    """Describe a ``top_counterparties`` result; prints only the figures the tool returned."""
+    income = result["direction"] == "income"
+    groups = result["groups"]
+    assert isinstance(groups, list)
+    if not groups:
+        return (
+            f"{note}Trong {label}, mình không thấy khoản {'thu' if income else 'chi'} nào "
+            "gắn với một bên nhận trong dữ liệu giao dịch mô phỏng."
+        )
+    lines = "; ".join(
+        f"{item['alias']} ({COUNTERPARTY_KIND_LABELS.get(str(item['kind']), item['kind'])}) "
+        f"{format_vnd(int(item['amount_vnd']), channel='text')}, {_share_text(int(item['share_bp']))} "
+        f"tổng {'thu' if income else 'chi'}, {item['transactions']} giao dịch"
+        for item in groups
+    )
+    head = "nguồn thu nhiều nhất" if income else "bạn chi nhiều nhất cho"
+    text = (
+        f"{note}Trong {label}, {head}: {lines}. "
+        f"Tổng {'thu' if income else 'chi'} trong kỳ là {format_vnd(int(result['total_vnd']), channel='text')}"
+    )
+    unattributed = int(result["unattributed_vnd"])
+    if unattributed > 0:
+        text += f", trong đó {format_vnd(unattributed, channel='text')} chưa rõ bên nhận"
+    return (
+        text
+        + ". Số tiền là tổng gộp theo giao dịch (chưa trừ hoàn tiền), không tính chuyển giữa các "
+        "tài khoản của bạn; tên bên nhận là bí danh mô phỏng."
     )

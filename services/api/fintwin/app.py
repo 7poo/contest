@@ -66,6 +66,7 @@ from .agent.insights import (
     compare_missing_text,
     compare_request_data,
     compare_result_text,
+    counterparty_answer_text,
     metric_answer_text,
     month_bounds,
     parse_insight_intent,
@@ -73,6 +74,7 @@ from .agent.insights import (
     period_label,
     previous_period,
     resolve_compare_inputs,
+    shift_month,
     ui_only_text,
 )
 from .agent.llm_client import JsonChatClient, client_from_env
@@ -92,6 +94,7 @@ from .agent.option_reference import (
     parse_option_request,
 )
 from .agent.planning import PlanningCommand, fold_text, is_planning_start, parse_planning_command
+from .agent.profile_answers import profile_overview_text
 from .agent.read_tools import (
     ForecastProvenance,
     LedgerPeriodNotCovered,
@@ -111,6 +114,7 @@ from .agent.semantic_planner import (
 )
 from .agent.social import is_social_turn, social_fallback, social_reply
 from .agent.text_router import (
+    CounterpartyArguments,
     MetricArguments,
     PurchaseArguments,
     TextIntent,
@@ -154,6 +158,7 @@ from .db_schema import (
     ledger_transfer_pairs,
     metadata,
     plans,
+    profile_context_drafts,
     sessions,
 )
 from .events import UiEvent, accept_event
@@ -182,6 +187,8 @@ from .ledger_forecast import (
 from .ledger_routes import create_ledger_router
 from .optimizer import GoalSpec, optimize_goals
 from .personalization import compute_priority_preference, fetch_draft_history
+from .profile_context import build_profile_context
+from .profile_context_edit import ProfileContextDraftRequest, normalize
 from .realtime_routes import create_realtime_router
 from .repository import (
     BillSplitIdempotencyConflict,
@@ -197,6 +204,7 @@ from .repository import (
     StaleSnapshot,
     confirm_bill_split,
     confirm_plan,
+    confirm_profile_context,
     confirm_profile_draft,
     create_scenario,
     get_scenario,
@@ -421,6 +429,10 @@ def _semantic_answer(result: dict[str, Any], query: dict[str, Any]) -> str:
         )
     period = result["period"]
     scope = f"trong dữ liệu demo từ {period['start_date']} đến {period['end_date']}{filter_note}"
+    if operation == "top_counterparties":
+        return counterparty_answer_text(
+            result, label=f"dữ liệu demo từ {period['start_date']} đến {period['end_date']}{filter_note}"
+        )
     if operation == "count":
         groups = result.get("groups") or []
         breakdown = "\n".join(f"{group['key']}: {group['count']}" for group in groups)
@@ -1715,6 +1727,112 @@ def create_app(
     def get_profile(session: Annotated[Row, Depends(current_session)]):
         with db() as connection:
             return _load_profile(connection, session.id)
+
+    @app.get("/profile/context")
+    def get_profile_context(session: Annotated[Row, Depends(current_session)]):
+        """Household, debts, assets, protection and plans plus a server-derived assessment."""
+        with db() as connection:
+            profile = _load_profile(connection, session.id)
+            context = build_profile_context(connection, session.id, profile)
+        if context is None:
+            raise HTTPException(status_code=404, detail="profile context is not available for this session")
+        return context
+
+    @app.post("/profile/context/drafts")
+    def create_profile_context_draft(
+        request: ProfileContextDraftRequest, session: Annotated[Row, Depends(current_session)]
+    ):
+        """Preview replacing whole sections of the profile context; nothing is saved until confirmed."""
+        with db() as connection:
+            profile = _load_profile(connection, session.id)
+            if (
+                request.base_snapshot_id != profile["snapshot_id"]
+                or request.base_version != profile["version"]
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail="base snapshot/version is stale; refetch GET /profile and retry",
+                )
+            try:
+                request.check_dates(date.fromisoformat(profile["as_of"]))
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            sections = normalize(request)
+            before = build_profile_context(connection, session.id, profile)
+            if before is None:
+                raise HTTPException(
+                    status_code=404, detail="profile context is not available for this session"
+                )
+            after = build_profile_context(connection, session.id, profile, overrides=sections)
+        preview = {
+            "sections": sections,
+            "assessment_before": before["assessment"],
+            "assessment_after": after["assessment"],
+        }
+        draft_id = str(uuid4())
+        now = datetime.now(UTC)
+        with engine.begin() as connection:
+            connection.execute(
+                profile_context_drafts.insert().values(
+                    id=draft_id,
+                    session_id=session.id,
+                    base_snapshot_id=request.base_snapshot_id,
+                    base_version=request.base_version,
+                    result_json={"sections": sections},
+                    status="pending",
+                    created_at=now,
+                    expires_at=now + PROFILE_DRAFT_TTL,
+                )
+            )
+        return {
+            "draft_id": draft_id,
+            "status": "pending",
+            "base_snapshot_id": request.base_snapshot_id,
+            "base_version": request.base_version,
+            "expires_at": (now + PROFILE_DRAFT_TTL).isoformat(),
+            "sections_replaced": list(request.sections()),
+            "preview": preview,
+        }
+
+    @app.post("/profile/context/drafts/{draft_id}/confirm")
+    def confirm_profile_context_route(
+        draft_id: str,
+        session: Annotated[Row, Depends(current_session)],
+        idempotency_key: str | None = Header(default=None),
+    ):
+        if not idempotency_key or len(idempotency_key) > 128:
+            raise HTTPException(status_code=400, detail="Idempotency-Key required (max 128 chars)")
+        reasons = (
+            (DraftNotFound, 404, "draft_not_found"),
+            (DraftNotPending, 409, "draft_not_pending"),
+            (StaleSnapshot, 409, "stale_snapshot"),
+            (IdempotencyKeyConflict, 409, "idempotency_key_conflict"),
+        )
+        try:
+            with engine.begin() as connection:
+                receipt = confirm_profile_context(
+                    connection,
+                    session_id=session.id,
+                    draft_id=draft_id,
+                    idempotency_key=idempotency_key,
+                    request_id=str(uuid4()),
+                )
+        except tuple(error for error, _, _ in reasons) as exc:
+            status_code, reason = next((code, why) for error, code, why in reasons if isinstance(exc, error))
+            _record_audit(
+                "profile_context.confirm_rejected",
+                session.id,
+                object_id=draft_id,
+                metadata={"reason": reason},
+            )
+            raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+        return {
+            "draft_id": receipt.draft_id,
+            "status": receipt.status,
+            "version": receipt.version,
+            "sections_replaced": receipt.sections_replaced,
+            "committed_at": receipt.committed_at,
+        }
 
     @app.post("/tools/safe-to-spend")
     def safe_spend(request: SafeSpendRequest, session: Annotated[Row, Depends(current_session)]):
@@ -4158,6 +4276,64 @@ def create_app(
             f"{forecast.predicted_expense_vnd:,} VND, còn dư khoảng {forecast.predicted_net_vnd:,} VND."
         )
 
+    def _profile_overview_turn_text(intent: TextIntent, session: Row, profile: dict[str, Any]) -> str:
+        """Answer from the server-derived profile context; the model computes nothing."""
+        with db() as connection:
+            context = build_profile_context(connection, session.id, profile)
+        if context is None:
+            return "Phiên này chưa có thông tin hộ gia đình, nợ hay tài sản để mình đánh giá."
+        return profile_overview_text(context, intent.focus)
+
+    def _counterparty_turn_text(intent: TextIntent, session: Row, profile: dict[str, Any]) -> str:
+        """Rank who received (or paid) the most, through the typed semantic query."""
+        arguments = intent.counterparty or CounterpartyArguments()
+        latest = _latest_covered_month(session)
+        if latest is None:
+            return "Phiên này không có lịch sử giao dịch tổng hợp nên mình chưa xếp hạng được bên nhận."
+        recent = (shift_month(latest[0], -2), latest[1])
+        start, end = arguments.period_start, arguments.period_end
+        note = ""
+        if start is None or end is None:
+            start, end = recent
+            note = f"Bạn chưa nói rõ kỳ nên mình lấy ba tháng gần nhất có dữ liệu ({period_label(start, end)}). "
+
+        def run(first: date, last: date) -> dict[str, Any]:
+            query = SemanticQuery(
+                operation="top_counterparties",
+                start_date=first.isoformat(),
+                end_date=last.isoformat(),
+                direction=arguments.direction,
+                category=arguments.category,
+                limit=5,
+            )
+            with db() as connection:
+                return execute_semantic_query(connection, session.id, profile["snapshot_id"], query)
+
+        try:
+            try:
+                result = run(start, end)
+            except LedgerPeriodNotCovered as exc:
+                if exc.requested_start <= exc.covered_end:
+                    raise
+                start, end = recent
+                note = (
+                    f"Dữ liệu mình có chỉ đến {exc.covered_end.strftime('%d/%m/%Y')} nên mình lấy ba "
+                    f"tháng gần nhất ({period_label(start, end)}). "
+                )
+                result = run(start, end)
+        except StaleReadSnapshot as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except LedgerDatasetNotFound:
+            return "Phiên này không có lịch sử giao dịch tổng hợp nên mình chưa xếp hạng được bên nhận."
+        except LedgerPeriodNotCovered as exc:
+            return (
+                "Kỳ bạn hỏi nằm ngoài phạm vi dữ liệu giao dịch tổng hợp hiện có "
+                f"({exc.covered_start.isoformat()} đến {exc.covered_end.isoformat()})."
+            )
+        except ValueError:
+            return "Mình chưa xếp hạng được bên nhận cho kỳ hoặc danh mục này."
+        return counterparty_answer_text(result, label=period_label(start, end), note=note)
+
     def _profile_text(profile: dict[str, Any]) -> str:
         """Read the current profile back; every figure is copied from the snapshot."""
         text = (
@@ -4548,6 +4724,7 @@ def create_app(
             )
             side_read = intent.kind in (
                 "summary", "metric", "historical_expense", "profile",
+                "profile_overview", "counterparty_rank",
                 "balance_forecast", "spending_forecast", "greeting",
             )
             if not side_read or is_planning_start(body.input_text):
@@ -4797,6 +4974,10 @@ def create_app(
             assistant_text = _spending_forecast_text(intent, session, profile)
         elif intent.kind == "profile":
             assistant_text = _profile_text(profile)
+        elif intent.kind == "profile_overview":
+            assistant_text = _profile_overview_turn_text(intent, session, profile)
+        elif intent.kind == "counterparty_rank":
+            assistant_text = _counterparty_turn_text(intent, session, profile)
         elif intent.kind == "ui_only":
             assistant_text = ui_only_text(intent.ui_action)
         elif (
