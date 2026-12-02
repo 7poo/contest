@@ -260,7 +260,7 @@ def test_proactive_suggestion_sentence_works_verbatim(demo):
     api, _ = demo
     headers, profile = _open(api)
 
-    advice = _turn(api, headers, profile, "Tôi có 25 triệu, lên kế hoạch mua laptop")
+    advice = _turn(api, headers, profile, "Lên kế hoạch mua laptop giá 25 triệu")
     assert _types(advice) == ["ui.comparison"]
     match = re.search(r"“(?P<sentence>[^”]+)”", advice["assistant_text"])
     assert match is not None

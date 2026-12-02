@@ -60,6 +60,15 @@ export function postAgentTurn(
   body: AgentTurnRequest,
   signal?: AbortSignal,
 ): Promise<AgentTurnResponse> {
+  return postTurn("/agent/turns", token, body, signal);
+}
+
+export function postTurn(
+  path: string,
+  token: string,
+  body: AgentTurnRequest,
+  signal?: AbortSignal,
+): Promise<AgentTurnResponse> {
   // Mint once per logical turn so any transport retry replays the same UUID
   // and exact body. The field stays optional in the public wire type for old
   // clients, but this client always sends it.
@@ -71,7 +80,7 @@ export function postAgentTurn(
       const remainingMs = deadline - Date.now();
       if (remainingMs <= 0) throw lastFailure;
       try {
-        return await request<AgentTurnResponse>("/agent/turns", {
+        return await request<AgentTurnResponse>(path, {
           method: "POST",
           token,
           body: requestBody,

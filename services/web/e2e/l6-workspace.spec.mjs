@@ -31,7 +31,8 @@ function launchOptions() {
 async function submitText(page, text) {
   const previousAssistantCount = await page.locator(".transcript .chat-row--assistant .chat-bubble--assistant").count();
   await page.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" }).fill(text);
-  const responsePromise = page.waitForResponse((response) => isApiResponse(response, "POST", "/agent/turns"));
+  const responsePromise = page.waitForResponse((response) =>
+    response.request().method() === "POST" && /\/conversations\/[^/]+\/turns$/.test(new URL(response.url()).pathname));
   await page.getByRole("button", { name: /^(Gửi|Ngắt và gửi)$/ }).click();
   const response = await responsePromise;
   const body = await response.json();
@@ -109,6 +110,7 @@ try {
   assert.equal(historyBefore.status, 200);
   const cashOutflowBefore = historyBefore.body.monthly.reduce((sum, month) => sum + month.cash_outflow_vnd, 0);
 
+  await page.getByRole("button", { name: "Mở tiện ích" }).click();
   const billSourceSelect = page.getByRole("combobox", { name: "Khoản chi" });
   await billSourceSelect.selectOption(firstExpense.transaction_id);
   await assertWorkspaceTargets(page);
@@ -180,11 +182,13 @@ try {
   assert.equal(staleBillDraft.status(), 200);
   await page.getByRole("heading", { name: "Xem trước phân bổ" }).waitFor();
 
+  await page.getByRole("button", { name: "Đóng tiện ích" }).last().click();
   const oldWorkflow = await submitText(page, "Lập kế hoạch tài chính của tôi.");
   assert.equal(oldWorkflow.response.status(), 200);
   assert.equal(oldWorkflow.body.workflow.status, "collecting");
   const oldWorkflowId = oldWorkflow.body.workflow_id;
 
+  await page.getByRole("button", { name: "Mở tiện ích" }).click();
   await page.getByText("Đối soát giao dịch trong dữ liệu demo").click();
   await assertWorkspaceTargets(page);
   await page.getByRole("textbox", { name: "Số tiền dòng 1" }).fill("250000");
@@ -219,12 +223,14 @@ try {
   await page.getByRole("alert").filter({ hasText: "Bản nháp thuộc phiên hoặc phiên bản hồ sơ cũ" }).waitFor();
   assert.equal(await page.getByRole("heading", { name: "Xem trước phân bổ" }).count(), 0, "version bump must discard the unattempted stale bill preview");
 
+  await page.getByRole("button", { name: "Đóng tiện ích" }).last().click();
   const restarted = await submitText(page, "Lập kế hoạch tài chính của tôi.");
   assert.equal(restarted.response.status(), 200, "planning should restart after reconciliation refresh");
   assert.equal(Object.hasOwn(restarted.request, "workflow_id"), false, "stale workflow cursor must not be reused");
   assert.equal(Object.hasOwn(restarted.request, "workflow_revision"), false);
   assert.notEqual(restarted.body.workflow_id, oldWorkflowId);
 
+  await page.getByRole("button", { name: "Mở tiện ích" }).click();
   await page.getByText("Xu hướng thu chi theo tháng").click();
   await assertWorkspaceTargets(page);
   const incomeMetricPromise = page.waitForResponse((response) =>

@@ -1,5 +1,20 @@
 # Handoff log
 
+## 2026-12-02 — Trả lời yêu cầu kế hoạch khi người dùng nêu số dư
+
+- `services/api/fintwin/app.py`: câu “tôi có 30tr ... kế hoạch đầu tư, tiết kiệm, chi phí sinh hoạt” không dừng ở nhánh ghi nhận số dư. Backend dùng số dư tạm, `safe_to_spend` và sàn dự phòng để đề xuất phân bổ thận trọng cho tháng tới; nếu thiếu sàn thì ưu tiên bù thiếu. Không sửa profile hay lưu kế hoạch.
+- `tests/test_conversations.py` kiểm đúng câu người dùng, các nội dung gợi ý và việc profile không đổi. `docs/api-contract.md` ghi lại hành vi này.
+- `uv run --frozen --extra dev python -m pytest -q --tb=short` → 515 passed, 15 skipped. `uv run --frozen --extra dev ruff check services/api/fintwin tests --output-format concise` → pass. Thử HTTP thật qua API 8001 → 200, trả kế hoạch sơ bộ và không hỏi “bắt đầu từ đâu”.
+- Phân bổ là giả định thận trọng của bản demo, chưa chọn sản phẩm đầu tư. API 8001 đã khởi động lại với mã mới; Vite 5173 tiếp tục proxy tới cổng này.
+
+## 2026-12-02 — Rà soát luồng sau khi nhập code
+
+- Sửa import trùng ở `services/web/src/state/chat.ts`, thêm `sqlalchemy.func` ở `services/api/fintwin/app.py`. Text chat nay đi qua `/conversations/{id}/turns` để lưu lịch sử; voice fallback vẫn dùng `/agent/turns`.
+- Hội thoại chào hỏi đi qua nhánh social; câu hỏi phụ trong planning giữ workflow. `/conversations/{id}/turns` dùng `request_id` để phát lại kết quả mà không ghi trùng, và web gửi lại cùng UUID khi lỗi mạng.
+- Cập nhật browser E2E theo route chat và tiện ích chứa bản nháp/công cụ. Sửa hai test bị ghép kỳ vọng mâu thuẫn sau merge; giữ quy tắc “Tôi có 5 triệu” là số dư hiện tại.
+- `uv run --frozen --extra dev python -m pytest -q --tb=short` → 514 passed, 15 skipped. `uv run --frozen --extra dev ruff check services/api/fintwin tests --output-format concise` → pass. `npm run typecheck`, `npm test -- --reporter=dot` → 94 passed; `npm run build` → pass. `npm run test:e2e` → pass (4 luồng Chromium). `$env:WEB_URL = 'http://127.0.0.1:5173/'; npm run test:e2e:layout` → pass ở 375px và 1280px. `git diff --check` → pass.
+- Ruff toàn repo còn 185 lỗi trong `.agents/skills/` (ngoài code sản phẩm). Chưa nghiệm thu giọng nói trên điện thoại thật/HTTPS. Vite đang chạy ở 5173, API kiểm tra ở 8001 với DB `.local/audit-merge.sqlite`; API cũ ở 8000 được giữ nguyên.
+
 ## 2026-12-02 — Tham chiếu phương án và bàn giao bản build
 
 V06, V08, V19 và V20 dùng các kết quả đã được server trả về. Phương án mua được đọc lại từ kho scenario theo bearer, snapshot và version. Planning dùng đúng cặp phương án của revision hiện hành. Chọn mơ hồ thì hỏi số thứ tự. Chọn rõ chỉ tạo một nháp và chờ xác nhận trên UI. Bộ nhớ tham chiếu chỉ giữ ID và thứ tự trong tiến trình API.

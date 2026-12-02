@@ -20,7 +20,7 @@ function isApiResponse(response, method, suffix) {
 }
 
 function isAgentTurn(response) {
-  return isApiResponse(response, "POST", "/agent/turns");
+  return response.request().method() === "POST" && /\/conversations\/[^/]+\/turns$/.test(new URL(response.url()).pathname);
 }
 
 function isPlansList(response) {
@@ -39,6 +39,24 @@ function launchOptions() {
   ].filter(Boolean);
   const executablePath = candidates.find((candidate) => existsSync(candidate));
   return executablePath ? { executablePath, headless: true } : { headless: true };
+}
+
+async function openUtility(page) {
+  const sheet = page.locator("#chat-utility-sheet");
+  try {
+    await sheet.waitFor({ state: "visible", timeout: 500 });
+    return;
+  } catch {
+    // A restored draft may open the sheet asynchronously; click only if it has not.
+  }
+  const toggle = page.getByRole("button", { name: "Mở tiện ích" });
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") {
+    try {
+      await toggle.click({ timeout: 2_000 });
+    } catch (cause) {
+      if ((await toggle.getAttribute("aria-expanded")) !== "true") throw cause;
+    }
+  }
 }
 
 async function startSession(page, pageErrors, profileId = PROFILE_ID) {
@@ -139,7 +157,7 @@ async function checkNaturalPlanning(page, pageErrors) {
   const draftText = "Lấy phương án ưu tiên du lịch, tạo nháp giúp mình.";
   const attempts = [];
   let firstDraftResponse;
-  await page.route("**/agent/turns", async (route) => {
+  await page.route("**/conversations/*/turns", async (route) => {
     const request = route.request().postDataJSON();
     if (request.input_text !== draftText) return route.continue();
     attempts.push(request);
@@ -149,15 +167,17 @@ async function checkNaturalPlanning(page, pageErrors) {
     await route.abort("connectionreset");
   });
   const drafted = await submitText(page, draftText);
-  await page.unroute("**/agent/turns");
+  await page.unroute("**/conversations/*/turns");
   assert.equal(attempts.length, 2);
   assert.deepEqual(attempts[1], attempts[0], "retry must preserve the original turn UUID");
   assert.deepEqual(drafted.body, firstDraftResponse, "server must replay the first draft result");
   assert.equal(drafted.request.workflow_revision, changed.body.workflow_revision);
   assert.ok(eventOf(drafted, "ui.draft"));
   await page.getByRole("button", { name: "Xác nhận lưu kế hoạch" }).waitFor();
+  await page.getByRole("button", { name: "Đóng tiện ích" }).last().click();
   const spoken = await submitText(page, "Đồng ý, lưu luôn.");
   assert.equal(spoken.body.workflow.status, "awaiting_confirmation");
+  await openUtility(page);
   await page.getByRole("button", { name: "Xác nhận lưu kế hoạch" }).waitFor();
 }
 
@@ -271,7 +291,7 @@ try {
   // Send an old workflow cursor through the real UI and let FastAPI return
   // its actual 409. The reducer clears the old comparison immediately, and
   // no stale draft preview can render from the rejected response.
-  await page.route("**/agent/turns", async (route) => {
+  await page.route("**/conversations/*/turns", async (route) => {
     const body = route.request().postDataJSON();
     await route.continue({
       postData: JSON.stringify({
@@ -288,7 +308,7 @@ try {
   await page.getByRole("alert").filter({ hasText: "Hồ sơ đã thay đổi" }).waitFor();
   assert.equal(await page.locator(".workspace-comparison").count(), 0, "old comparison remained after stale workflow 409");
   assert.equal(await page.locator(".plan-draft-card").count(), 0, "rejected stale turn rendered a plan preview");
-  await page.unroute("**/agent/turns");
+  await page.unroute("**/conversations/*/turns");
 
   // A previous option is also rejected by the real POST /plans/drafts route;
   // this read-only test probe uses the authenticated browser bearer and the
@@ -337,6 +357,7 @@ try {
   assert.equal(draftEvent.payload.workflow_id, createDraft.body.workflow_id);
   assert.equal(draftEvent.payload.workflow_revision, createDraft.body.workflow_revision);
   const draftId = draftEvent.payload.draft_id;
+  await openUtility(page);
   await page.getByRole("heading", { name: /Xem trước kế hoạch/ }).waitFor();
   await page.getByRole("button", { name: "Xác nhận lưu kế hoạch" }).waitFor();
   assert.equal(confirmRequests.length, 0, "planning text must not confirm a plan");
@@ -345,6 +366,7 @@ try {
   await page.reload();
   const plansBeforeConfirm = await (await pendingPlansPromise).json();
   assert.equal(plansBeforeConfirm.plans.length, 0, "pending draft must not appear in committed plan history");
+  await openUtility(page);
   await page.getByRole("heading", { name: /Xem trước kế hoạch/ }).waitFor();
   assert.equal(confirmRequests.length, 0, "reload must not confirm a plan");
 
@@ -369,6 +391,7 @@ try {
   await page.reload();
   const persistedPlans = await (await persistedPlansPromise).json();
   assert.ok(persistedPlans.plans.some((plan) => plan.id === receipt.plan_id), "committed plan did not survive reload");
+  await openUtility(page);
   await page.getByText("Tối ưu phân bổ mục tiêu", { exact: true }).waitFor();
 
   assert.equal(pageErrors.length, 0, `uncaught browser errors: ${pageErrors.join("; ")}`);

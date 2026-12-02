@@ -300,7 +300,7 @@ it("keeps a current comparison through a side read and hides it after a stale-wo
       headers: new Headers(),
       clone: () => ({ json: async () => ({ detail: "workflow revision changed" }) }),
     });
-  vi.stubGlobal("fetch", fetchMock);
+  stubConversationFetch(fetchMock);
   const user = userEvent.setup();
   render(<App />);
 

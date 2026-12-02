@@ -1,4 +1,5 @@
 import { request } from "./client";
+import { postTurn } from "./realtime";
 import type { AgentTurnRequest, AgentTurnResponse } from "./types";
 
 export interface SavedConversation {
@@ -21,5 +22,5 @@ export function getConversation(token: string, id: string): Promise<SavedConvers
 }
 
 export function postConversationTurn(token: string, id: string, body: AgentTurnRequest, signal?: AbortSignal): Promise<AgentTurnResponse> {
-  return request(`/conversations/${encodeURIComponent(id)}/turns`, { method: "POST", token, body, signal });
+  return postTurn(`/conversations/${encodeURIComponent(id)}/turns`, token, body, signal);
 }

@@ -10,7 +10,6 @@ import { openMicCapture, VoiceEndpoint } from "../voice/micCapture";
 import { transcribeVoice } from "../voice/voiceInput";
 import { ProviderUnavailableError, type FallbackReason, type VoiceProviderAdapter } from "../voice/providerAdapter";
 import { addDays, addMonths } from "./dates";
-import type { FallbackReason, VoiceProviderAdapter } from "../voice/providerAdapter";
 import {
   acceptAgentTurnResponse,
   beginEventTurn,
@@ -490,11 +489,6 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
           cursor.base_version === turnContext.version
             ? { workflow_id: cursor.workflow_id, workflow_revision: cursor.workflow_revision }
             : {};
-        return api.postAgentTurn(
-          turnContext.token,
-          { input_text: inputText, snapshot_id: turnContext.snapshotId, request_id: requestId, ...workflowFields },
-          signal,
-        );
         const send = async () => {
           let id = conversationRef.current;
           if (!id) {
@@ -507,7 +501,7 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
           }
           const response = await api.postConversationTurn(
             turnContext.token, id,
-            { input_text: inputText, snapshot_id: turnContext.snapshotId, ...workflowFields }, signal,
+            { input_text: inputText, snapshot_id: turnContext.snapshotId, request_id: requestId, ...workflowFields }, signal,
           );
           const saved = await api.listConversations(turnContext.token);
           setConversations(saved.conversations.map((item) => ({ id: item.id, title: item.title || "Cuộc trò chuyện" })));

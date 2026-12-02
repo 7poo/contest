@@ -39,7 +39,7 @@ from uuid import uuid4
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
-from sqlalchemy import Engine, and_, create_engine, select
+from sqlalchemy import Engine, and_, create_engine, func, select
 from sqlalchemy.engine import Connection, Row
 
 from .agent.amount_support import supported_purchase_amount
@@ -943,6 +943,7 @@ def create_app(
         window_seconds=float(os.environ.get("FINTWIN_AGENT_TURN_RATE_WINDOW_S", "60")),
     )
     turn_replay = TurnReplay()
+    conversation_turn_replay = TurnReplay()
     voice_worker = VoiceWorker.from_env()
     speech_turns = SpeechTurns()
     # Short-lived purchase/compare slots so a follow-up keeps the price and
@@ -4933,8 +4934,7 @@ def create_app(
             ).all()
         return {"id": conversation_id, "messages": [dict(row._mapping) for row in rows]}
 
-    @app.post("/conversations/{conversation_id}/turns")
-    def conversation_turn(
+    def _conversation_turn_once(
         conversation_id: str, body: ConversationTurnRequest,
         session: Annotated[Row, Depends(current_session)],
     ):
@@ -4967,6 +4967,9 @@ def create_app(
             cue in folded for cue in ("dien thoai", "iphone", "laptop", "may tinh")
         )
         says_price = any(cue in folded for cue in ("gia", "tri gia", "may khoang"))
+        wants_money_plan = any(cue in folded for cue in (
+            "dau tu", "tiet kiem", "chi phi sinh hoat", "phan bo tien", "ke hoach tai chinh",
+        ))
         if amount is not None and says_balance and not says_price:
             state["balance_vnd"] = amount
             snapshot = replace(snapshot, balance_vnd=amount)
@@ -4978,6 +4981,34 @@ def create_app(
                     f"Hồ sơ demo ghi {profile['balance_vnd']:,} VND; mình chỉ dùng số mới trong phiên này. "
                     f"Theo lịch thu chi, mức có thể chi an toàn trong một tháng tới khoảng {available:,} VND. "
                     "Bạn đang nhắm máy giá bao nhiêu để mình so sánh mua ngay và chờ thêm?"
+                )
+            elif wants_money_plan:
+                horizon = _add_months(as_of, 1)
+                safety = safe_to_spend(snapshot, horizon)
+                available = safety["available_vnd"]
+                investment = available // 5
+                savings = available - investment
+                if safety["shortfall_vnd"]:
+                    allocation = (
+                        f"Dòng tiền dự kiến còn thiếu {format_vnd(safety['shortfall_vnd'], channel='text')} "
+                        "so với sàn dự phòng; tháng này nên ưu tiên bù khoản thiếu, chưa phân tiền để đầu tư. "
+                    )
+                else:
+                    allocation = (
+                        "Nếu tạm chọn hướng thận trọng, phần có thể phân bổ thêm trong tháng tới là "
+                        f"{format_vnd(available, channel='text')}: dành "
+                        f"{format_vnd(savings, channel='text')} cho tiết kiệm và "
+                        f"{format_vnd(investment, channel='text')} cho khoản đầu tư dài hạn. "
+                        "Đây là tỷ lệ gợi ý, chưa phải quyết định đầu tư hay chọn sản phẩm. "
+                    )
+                answer = (
+                    f"Mình lấy {format_vnd(amount, channel='text')} bạn đang có làm số dư tạm cho cuộc trò chuyện; "
+                    f"hồ sơ demo vẫn ghi {format_vnd(profile['balance_vnd'], channel='text')}. "
+                    f"Kế hoạch sơ bộ đến {format_date(horizon, channel='text')}: "
+                    "chi phí sinh hoạt theo các khoản thu chi đã có trong hồ sơ được ưu tiên trước; "
+                    f"giữ sàn dự phòng {format_vnd(snapshot.reserve_vnd, channel='text')}. "
+                    + allocation
+                    + "Mình chưa thay đổi hồ sơ hay lưu kế hoạch."
                 )
             else:
                 answer = (
@@ -5079,9 +5110,9 @@ def create_app(
                 "Mình chỉ thay số dư đầu kỳ để tính thử trong phiên này; hồ sơ gốc chưa đổi. "
                 "Bạn muốn xem một khoản mua cụ thể hay mục tiêu tiết kiệm?"
             )
-        elif is_social_turn(body.input_text) and parse_text_intent(
+        elif body.workflow_id is None and is_social_turn(body.input_text) and parse_text_intent(
             body.input_text, as_of=as_of
-        ).kind == "unknown" and parse_insight_intent(body.input_text, as_of=as_of) is None:
+        ).kind in {"unknown", "greeting"} and parse_insight_intent(body.input_text, as_of=as_of) is None:
             with db() as connection:
                 recent = connection.execute(
                     select(conversation_messages.c.role, conversation_messages.c.text)
@@ -5128,6 +5159,28 @@ def create_app(
                 )
             ])
         return result
+
+    @app.post("/conversations/{conversation_id}/turns")
+    def conversation_turn(
+        conversation_id: str, body: ConversationTurnRequest,
+        session: Annotated[Row, Depends(current_session)],
+    ):
+        with db() as connection:
+            profile = _load_profile(connection, session.id)
+        request_id = body.request_id
+        if request_id is not None:
+            replay = conversation_turn_replay.begin(
+                session.id, request_id, f"{conversation_id}:{body.model_dump_json()}", profile["version"]
+            )
+            if replay is not None:
+                return replay
+        receipt = None
+        try:
+            receipt = _conversation_turn_once(conversation_id, body, session)
+            return receipt
+        finally:
+            if request_id is not None:
+                conversation_turn_replay.finish(session.id, request_id, receipt)
 
     return app
 

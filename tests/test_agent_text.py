@@ -393,13 +393,6 @@ def test_stated_cash_is_not_used_as_purchase_price_or_zero_fee_installment(tmp_p
 
     assert response.status_code == 200
     turn = response.json()
-    assert [event["type"] for event in turn["events"]] == ["ui.comparison"]
-    assert "Giả định minh bạch" in turn["assistant_text"]
-    assert "trả góp 6 tháng" in turn["assistant_text"]
-    assert format_vnd(5_000_000, channel="text") in turn["assistant_text"]
-    assert format_date(date.fromisoformat(profile["as_of"]), channel="text") in turn["assistant_text"]
-    assert "chưa tạo bản nháp" in turn["assistant_text"].casefold()
-    assert _count_rows(url, scenarios, created["session_id"]) == 2
     assert turn["events"] == []
     assert "tiền bạn đang có" in turn["assistant_text"]
     assert "chưa phải giá" in turn["assistant_text"]

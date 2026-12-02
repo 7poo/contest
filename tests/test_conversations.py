@@ -2,6 +2,7 @@
 
 import json
 from datetime import date
+from uuid import uuid4
 
 from fastapi.testclient import TestClient
 from fintwin.agent.llm_client import LlmUnavailable
@@ -25,6 +26,44 @@ class FriendlyModel:
 class UnavailableModel:
     def complete_json(self, *, system, user):
         raise LlmUnavailable("network")
+
+
+def test_conversation_turn_replays_without_duplicate_messages(tmp_path):
+    api = TestClient(create_app(f"sqlite+pysqlite:///{tmp_path / 'replay.db'}"))
+    session = api.post("/demo/session").json()
+    headers = {"Authorization": f"Bearer {session['token']}"}
+    chat_id = api.post("/conversations", headers=headers).json()["id"]
+    body = {"input_text": "hello", "snapshot_id": session["snapshot_id"], "request_id": str(uuid4())}
+
+    first = api.post(f"/conversations/{chat_id}/turns", headers=headers, json=body)
+    replay = api.post(f"/conversations/{chat_id}/turns", headers=headers, json=body)
+
+    assert first.status_code == replay.status_code == 200
+    assert replay.json() == first.json()
+    messages = api.get(f"/conversations/{chat_id}", headers=headers).json()["messages"]
+    assert [message["role"] for message in messages] == ["user", "assistant"]
+
+
+def test_stated_balance_with_savings_and_investment_gets_a_plan(tmp_path):
+    api = TestClient(create_app(f"sqlite+pysqlite:///{tmp_path / 'budget.db'}"))
+    session = api.post("/demo/session").json()
+    headers = {"Authorization": f"Bearer {session['token']}"}
+    profile = api.get("/profile", headers=headers).json()
+    chat_id = api.post("/conversations", headers=headers).json()["id"]
+
+    response = api.post(f"/conversations/{chat_id}/turns", headers=headers, json={
+        "input_text": "tôi có 30tr thì bạn thử lên 1 kế hoạch đầu tư, tiết kiệm, chi phí sinh hoạt đi",
+        "snapshot_id": profile["snapshot_id"],
+    })
+
+    assert response.status_code == 200
+    turn = response.json()
+    text = turn["assistant_text"].casefold()
+    assert "30.000.000 đồng" in text
+    assert all(cue in text for cue in ("chi phí sinh hoạt", "dự phòng", "tiết kiệm", "đầu tư"))
+    assert "bạn muốn bắt đầu từ đâu" not in text
+    assert turn["events"] == []
+    assert api.get("/profile", headers=headers).json() == profile
 
 
 def test_social_chat_uses_model_and_recent_memory_without_making_up_finances(tmp_path):
