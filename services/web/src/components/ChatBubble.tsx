@@ -1,5 +1,5 @@
 import Mascot from "./Mascot";
-import type { ChatMessage } from "../state/chat";
+import type { ChatMessage } from "../state/conversation";
 
 interface ChatBubbleProps {
   message: ChatMessage;

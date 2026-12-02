@@ -142,6 +142,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .greeting { flex: 1; display: flex; flex-direction: column; gap: 10px; text-align: left; padding: 28px 4px 8px; }
 .greeting-head { display: flex; align-items: flex-start; gap: 12px; }
 .greeting h1 { font-size: clamp(1.35rem, 5.6vw, 1.65rem); font-weight: 800; letter-spacing: -.035em; line-height: 1.17; margin: 0; max-width: 22ch; }
+.greeting p { color: var(--color-body); margin: 0 0 8px 54px; max-width: 42ch; }
 .greeting-feature { flex: 1; min-height: 260px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; padding: 24px 0; }
 .greeting-feature-caption { color: var(--color-heading); font-family: cursive; font-size: 1.1rem; transform: rotate(-4deg); }
 .greeting-feature-card { width: min(47%, 190px); min-width: 150px; padding: 4px 4px 14px; border: 2px solid white; border-radius: 20px; background: white; color: #29232d; box-shadow: 0 12px 35px #674f681c; font-weight: 500; }
@@ -213,8 +214,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .error li { margin: 2px 0; }
 
 /* F04 workspace: cashflow registry panel, chart + accessible table, demo trigger */
-.workspace-demo p { color: var(--color-body); line-height: 1.6; }
-.workspace-demo-events { display: grid; gap: 14px; margin-top: 14px; }
 .workspace-cashflow-panel { display: grid; gap: 14px; }
 .workspace-chart { display: grid; gap: 12px; }
 .chart-wrap { width: 100%; }

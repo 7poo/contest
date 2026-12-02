@@ -1,5 +1,13 @@
 # Handoff log
 
+## 2026-12-02 — Nhập cập nhật từ các nhánh remote
+
+- Fetch cập nhật `origin/feat/deepseek-planner` lên `26f6337` (sáu commit chưa có trên `main`); fast-forward `main`. Nhánh này thêm lưu hội thoại/giao diện tiện ích và xóa skills đã vendored. `origin/feat/voice-input-pipeline` có hai commit riêng chưa nhập; đã merge vào `main`. `origin/feat/voice-call-duplex` đã nằm trong lịch sử `main`.
+- Giải conflict ở `.gitignore`, `services/web/src/api/client.ts`, `GreetingScreen.tsx`, `styles/app.css` và `styles/tokens.css`: giữ UI hiện tại, thêm lời chỉ dẫn dùng mic; client nhận cả `ArrayBuffer` và binary body có content type.
+- `git ls-files -u` → rỗng; quét marker ở năm file conflict → không còn. `git diff --cached --check` → còn trailing whitespace trong các báo cáo ASR được nhập từ nhánh voice.
+- `uv run --frozen --extra dev python -m pytest -q` → chưa chạy; `uv run --frozen --extra dev ruff check .` → chưa chạy (slice merge, chưa yêu cầu kiểm chứng).
+- Còn mở: pipeline mới trong `services/api/fintwin/voice/` chưa nối vào `create_app`/`voice_routes`; helper mới gửi WAV trong khi route hiện hành nhận PCM `application/octet-stream`. Cần thống nhất hợp đồng API trước khi bật hook mới. Nhánh cũng mang theo `.local/audit-merge.sqlite` và `.local/ui-recovery.sqlite` dưới dạng file được Git track dù `.local/` đã bị ignore.
+
 ## 2026-12-02 — Mở rộng vùng nhập câu hỏi
 
 - `InputBar.tsx`, `app.css`: khi có nội dung, textarea dùng toàn chiều rộng ở hàng trên; nút gửi và nói ở hàng dưới. Khi trống trở về thanh gọn. Giữ tự tăng chiều cao, Shift+Enter, trạng thái voice và giới hạn chiều cao.
