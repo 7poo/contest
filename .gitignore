@@ -12,3 +12,4 @@ node_modules/
 evals/asr_bench/data/
 evals/asr_bench/models/
 models/
+/.agent/
