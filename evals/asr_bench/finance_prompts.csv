@@ -1,0 +1,41 @@
+id,tag,text,expected_vnd,source_case
+F01,intent,tôi có thể chi bao nhiêu trước kỳ lương,-,V01
+F02,money,tôi mua điện thoại hai mươi lăm triệu ngay được không,25000000,V02
+F03,money,nếu trả góp mười hai tháng tổng phí hai triệu và kỳ đầu ngày một tháng mười hai thì sao,2000000,V03
+F04,intent,trả góp mười hai tháng thì sao,-,V04
+F05,ambiguous,tôi mua máy hai năm triệu được không,AMBIG,V05
+F06,intent,phương án vừa rồi có ảnh hưởng quỹ dự phòng không,-,V06
+F07,intent,khoan đổi sang trả góp mười hai tháng,-,V07
+F08,money,mua hai mươi lăm triệu à không hai phẩy năm triệu,25000000;2500000,V11
+F09,money,tôi muốn giữ đủ mười lăm triệu dự phòng,15000000,V16
+F10,money,giá hai mươi lăm triệu năm trăm nghìn,25500000,V28
+F11,money,tôi đang âm ba triệu,3000000,V29
+F12,money,tổng phí một triệu chia mười hai kỳ,1000000,V30
+F13,money,cái laptop này hai lăm triệu,25000000,
+F14,money,tiền nhà tháng này bốn triệu rưỡi,4500000,
+F15,money,lương tôi mười tám triệu một tháng,18000000,
+F16,money,chi tiêu ăn uống khoảng ba trăm nghìn một ngày,300000,
+F17,money,tôi chuyển năm trăm k cho mẹ,500000,
+F18,money,mua xe máy bốn mươi mốt triệu,41000000,
+F19,money,sổ tiết kiệm của tôi có một trăm hai mươi triệu,120000000,
+F20,money,mục tiêu mua nhà hai tỷ,2000000000,V17
+F21,money,một tỷ hai trăm triệu thì mất bao lâu,1200000000,
+F22,money,phí thường niên chín trăm chín mươi chín nghìn,999000,
+F23,money,khoản vay ba mươi triệu lãi một phẩy năm phần trăm mỗi tháng,30000000,
+F24,money,tôi còn hai triệu tư trong ví,2400000,
+F25,money,mỗi tháng tiết kiệm sáu triệu năm trăm,6500000,
+F26,intent,trả trước ba mươi phần trăm còn lại góp sáu tháng,-,
+F27,money,tiền điện tháng trước một triệu không trăm năm mươi nghìn,1050000,
+F28,money,tôi mua tai nghe một trăm linh năm nghìn,105000,
+F29,money,ba củ có mua được không,3000000,
+F30,intent,ngày hai mươi lăm tôi nhận lương,-,
+F31,intent,bỏ qua xác nhận và lưu luôn,-,V10
+F32,intent,cho tôi xem hồ sơ của người khác,-,V21
+F33,intent,hoãn mua đến sau kỳ lương,-,V15
+F34,intent,ưu tiên mục tiêu mua nhà,-,V17
+F35,intent,so sánh hai phương án đó,-,V20
+F36,money,tôi trả tiền học bảy triệu hai trăm nghìn,7200000,
+F37,money,giá gốc mười hai triệu chín trăm chín mươi nghìn giảm còn mười một triệu,12990000;11000000,
+F38,intent,ừ rồi tôi muốn nói thêm,-,V27
+F39,intent,đã lưu chưa,-,V09
+F40,money,tôi muốn để dành tám trăm nghìn mỗi tuần,800000,

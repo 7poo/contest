@@ -18,7 +18,7 @@ const PAYMENT_LABELS: Record<string, string> = {
 
 function goalName(profile: Profile, goalId: string): string {
   const match = profile.goals.find((goal) => goal.id === goalId);
-  return match ? match.name : `#${goalId.slice(0, 8)}`;
+  return match ? match.name : "Mục tiêu không còn trong hồ sơ";
 }
 
 /** Best-effort date fields out of a plan draft's raw `assumptions` — present
@@ -29,7 +29,7 @@ function assumptionDates(assumptions: Record<string, unknown> | undefined): Arra
   if (!assumptions) return [];
   const pairs: Array<[string, string]> = [];
   if (typeof assumptions.purchase_date === "string") pairs.push(["Ngày mua", assumptions.purchase_date]);
-  if (typeof assumptions.horizon_date === "string") pairs.push(["Horizon", assumptions.horizon_date]);
+  if (typeof assumptions.horizon_date === "string") pairs.push(["Tính đến ngày", assumptions.horizon_date]);
   if (typeof assumptions.first_due_date === "string") pairs.push(["Kỳ đầu trả góp", assumptions.first_due_date]);
   if (typeof assumptions.term_months === "number") pairs.push(["Số kỳ trả góp", `${assumptions.term_months} kỳ`]);
   return pairs;
@@ -90,7 +90,7 @@ export default function PlanDraftCard({ draft, profile, busy, error, onCancel, o
 
       {draft.kind === "restore" && draft.previousPlanId && (
         <p>
-          Khôi phục từ kế hoạch <strong>#{draft.previousPlanId.slice(0, 8)}…</strong> — xác nhận sẽ tạo một kế hoạch
+          Khôi phục từ kế hoạch trước — xác nhận sẽ tạo một kế hoạch
           mới, kế hoạch cũ không bị thay đổi.
         </p>
       )}
@@ -135,7 +135,9 @@ export default function PlanDraftCard({ draft, profile, busy, error, onCancel, o
           : optimization
             ? optimization.feasible
               ? "Khả thi — không vi phạm sàn dự phòng."
-              : `Không khả thi: ${optimization.reason ?? "không rõ lý do"}`
+              : optimization.reason?.startsWith("projected cashflow already breaches the reserve floor")
+                ? "Không khả thi: dòng tiền dự kiến đã thấp hơn sàn dự phòng trước khi phân bổ mục tiêu."
+                : "Không khả thi với điều kiện hiện tại."
             : null}
       </p>
 
@@ -153,7 +155,7 @@ export default function PlanDraftCard({ draft, profile, busy, error, onCancel, o
               ))}
               {optimization.unmet_goals.map((goal) => (
                 <li key={`unmet-${goal.goal_id}`} className="warning">
-                  {goal.name}: còn thiếu {vnd(goal.shortfall_remaining_vnd)} — {goal.reason}
+                  {goal.name}: còn thiếu {vnd(goal.shortfall_remaining_vnd)}
                 </li>
               ))}
             </ul>

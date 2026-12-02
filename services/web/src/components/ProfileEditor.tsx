@@ -34,8 +34,7 @@ export default function ProfileEditor({ token, profile, onCommitted, refetch }: 
         </button>
       </div>
       <p>
-        Số dư {vnd(profile.balance_vnd)} · Sàn dự phòng {vnd(profile.reserve_vnd)} · tính đến {profile.as_of} ·
-        phiên bản v{profile.version}
+        Số dư {vnd(profile.balance_vnd)} · Sàn dự phòng {vnd(profile.reserve_vnd)} · tính đến {profile.as_of}
       </p>
       {open && editor.pendingDraft && (
         <ProfilePreview

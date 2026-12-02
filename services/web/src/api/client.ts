@@ -21,7 +21,6 @@ export type ApiErrorCode =
   | "not_found" // 404 — object missing or not owned by this session
   | "conflict" // 409 — stale version/snapshot, replayed idempotency key for another draft
   | "invalid" // 422 — malformed/incomplete input
-  | "api_version_mismatch" // backend does not recognize the turn idempotency field
   | "rate_limited" // 429 — quota/rate limit
   | "server_error" // 5xx
   | "network_error" // fetch itself failed (offline, CORS, DNS, refused)
@@ -71,10 +70,11 @@ export function onUnauthorized(handler: (() => void) | null): void {
 }
 
 export interface RequestOptions {
-  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  method?: "GET" | "POST" | "PATCH";
   token?: string;
   body?: unknown;
-  rawBody?: ArrayBuffer;
+  /** Binary body sent as-is (e.g. a WAV for /voice/transcribe); excludes `body`. */
+  rawBody?: ArrayBuffer | { data: Blob | ArrayBuffer; contentType: string };
   idempotencyKey?: string;
   signal?: AbortSignal;
   timeoutMs?: number;
@@ -116,22 +116,6 @@ async function parseDetail(response: Response): Promise<string | undefined> {
   return undefined;
 }
 
-async function rejectsRequestId(response: Response): Promise<boolean> {
-  try {
-    const data: unknown = await response.clone().json();
-    if (!data || typeof data !== "object" || !("detail" in data)) return false;
-    const detail = (data as { detail: unknown }).detail;
-    return Array.isArray(detail) && detail.some((issue: unknown) => {
-      if (!issue || typeof issue !== "object") return false;
-      const { type, loc } = issue as { type?: unknown; loc?: unknown };
-      return type === "extra_forbidden" && Array.isArray(loc) && loc.length === 2 &&
-        loc[0] === "body" && loc[1] === "request_id";
-    });
-  } catch {
-    return false;
-  }
-}
-
 /**
  * Low-level request helper. Every typed endpoint in src/api/*.ts goes through
  * this so bearer attachment, timeouts, and error mapping happen exactly once.
@@ -148,16 +132,32 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 
   const headers: Record<string, string> = {};
   if (options.token) headers.Authorization = "Bearer " + options.token;
-  if (options.rawBody !== undefined) headers["Content-Type"] = "application/octet-stream";
+  const rawBody = options.rawBody;
+  const binaryBody = rawBody === undefined
+    ? undefined
+    : rawBody instanceof ArrayBuffer
+      ? rawBody
+      : rawBody.data;
+  const rawContentType = rawBody === undefined
+    ? undefined
+    : rawBody instanceof ArrayBuffer
+      ? "application/octet-stream"
+      : rawBody.contentType;
+  if (rawContentType) headers["Content-Type"] = rawContentType;
   else if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  const hasBody = options.body !== undefined || rawBody !== undefined;
   if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
 
   let response: Response;
   try {
     response = await fetch(API_BASE_URL + path, {
-      method: options.method ?? (options.body === undefined && options.rawBody === undefined ? "GET" : "POST"),
+      method: options.method ?? (hasBody ? "POST" : "GET"),
       headers,
-      body: options.rawBody ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
+      body: binaryBody
+        ? binaryBody
+        : options.body === undefined
+          ? undefined
+          : JSON.stringify(options.body),
       signal: controller.signal,
     });
   } catch (cause) {
@@ -171,8 +171,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   }
 
   if (!response.ok) {
-    const code = response.status === 422 && /^\/conversations\/[^/]+\/turns$/.test(path) &&
-      await rejectsRequestId(response) ? "api_version_mismatch" : codeForStatus(response.status);
+    const code = codeForStatus(response.status);
     if (code === "unauthorized") unauthorizedHandler?.();
     const detail = await parseDetail(response);
     let retryAfterMs: number | undefined;

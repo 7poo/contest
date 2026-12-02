@@ -1,0 +1,32 @@
+{
+  "started": "2026-11-30T01:16:54",
+  "machine": "AMD64 Family 23 Model 96 Stepping 1, AuthenticAMD",
+  "os": "Windows-11-10.0.26300-SP0",
+  "cpu_count": 6,
+  "threads": 4,
+  "conditions": [
+    "clean",
+    "snr10"
+  ],
+  "sets": {
+    "finance_tts": 160,
+    "fleurs_vi": 200,
+    "no_speech": 4
+  },
+  "versions": {
+    "sherpa-onnx": "2.0.3",
+    "faster-whisper": "1.2.1",
+    "ctranslate2": "4.9.1",
+    "onnxruntime": "1.32.0",
+    "jiwer": "4.0.0"
+  },
+  "engines": {
+    "zipformer-vi-30m-int8": "sherpa-onnx release asr-models/sherpa-onnx-zipformer-vi-30M-int8-2026-02-09",
+    "zipformer-vi-int8": "sherpa-onnx release asr-models/sherpa-onnx-zipformer-vi-int8-2025-04-20",
+    "moonshine-base-vi-q": "sherpa-onnx release asr-models/sherpa-onnx-moonshine-base-vi-quantized-2026-02-27",
+    "phowhisper-base-int8": "hf:diepho/PhoWhisper-base-ct2@1b2bbb10f8",
+    "phowhisper-small-int8": "hf:mad1999/pho-whisper-small-ct2@9b086d1fca",
+    "phowhisper-small-int8-vad": "hf:mad1999/pho-whisper-small-ct2@9b086d1fca",
+    "whisper-small-int8": "hf:Systran/faster-whisper-small@536b066274"
+  }
+}

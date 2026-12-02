@@ -1,6 +1,6 @@
 # Các cổng release và phân quyền sở hữu
 
-Workspace local đã qua các luồng text planning, chia bill, đối soát, thu chi theo tháng và mic fallback trên Chromium. Kiểm PostgreSQL dùng database test riêng đến migration `0009_structured_reconciliation`; migration `0010_conversations` mới có kiểm tra route với SQLite, chưa chạy trên PostgreSQL thật. [Handoff và lệnh kiểm](../HANDOFF.md)
+Workspace local đã qua các luồng text planning, chia bill, đối soát, thu chi theo tháng và mic fallback trên Chromium. Kiểm PostgreSQL dùng database test riêng và migration đến `0009_structured_reconciliation`. [Handoff và lệnh kiểm](../HANDOFF.md)
 
 **Phạm vi demo:** L1 tạo dữ liệu giả lập đã hoàn tất; L2 lưu các hồ sơ/ledger demo theo session đã hoàn tất. Backup/restore và đối soát warehouse không phải gate cho hai layer này. Đối soát dòng thu/chi trong workspace là chức năng L6 riêng.
 
@@ -33,6 +33,13 @@ Không trình bày goal optimizer, giọng nói trực tiếp (live voice), fall
 - VieNeu CUDA trên RTX 3050 Ti ghi nhận P50/P95 **159/236 ms** đến PCM có tiếng trong 50 lượt đã làm nóng. Cặp yêu cầu đồng thời đều hoàn thành. Đây là số của worker trên loopback, không phải độ trễ từ mic đến loa.
 - 10/10 tiến trình VieNeu CUDA mới phát được PCM có tiếng ở lần gọi đầu khi weights đã có trên đĩa. Từ lúc gửi HTTP đến mẫu có tiếng đầu, P50 là 11,31 s và max 12,99 s. Hai ca đối chiếu text V01 và V12 qua API trả đúng mức chi trước lương và số kỳ đã sửa.
 - G3 và phần voice của G4 vẫn cần đối chứng với người nói thật, loa ngoài, điện thoại và HTTPS. [Bảng theo dõi VO-0…6](voice-implementation-plan.md#5-bảng-theo-dõi-triển-khai) · [Bộ eval](../evals/voice-results.csv)
+
+## Bằng chứng đo ngày 02/12/2026 — Web Bootstrap và gói HTTPS
+
+- `scripts/check.ps1` với PostgreSQL 16 cô lập đạt 708 test, 6 skip. Ruff đạt.
+- Frontend có 109 test đạt, production build đạt. Chromium chạy qua Nginx và PostgreSQL với chat, hoạch định, xác nhận, sửa hồ sơ, khôi phục kế hoạch, chia hóa đơn, đối soát, thu chi và mic fallback. Bài bố cục đi hết từ mở phiên đến kết quả ở 320, 375 và 1280 px.
+- Voice qua worker dùng WAV tổng hợp để kiểm Zipformer và VieNeu thật ở hai chế độ. Bài Chromium mô phỏng nhận dạng kiểm lượt mua trả góp bằng mic, nhập kỳ hạn bằng bàn phím, hỏi một câu về phí và khôi phục cả hai tin sau tải lại.
+- Compose đã build và chạy PostgreSQL, migration, API, Nginx và Caddy. TLS localhost được kiểm bằng CA riêng của Caddy. DNS, chứng chỉ ACME và thiết bị thật vẫn là các bước của bản phát hành công khai. [Hướng dẫn triển khai](deployment.md)
 
 ## Bằng chứng đo ngày 01/12/2026 — Chat trước khi nối voice
 

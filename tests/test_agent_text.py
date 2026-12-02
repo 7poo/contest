@@ -383,7 +383,7 @@ def test_out_of_range_relative_horizon_clarifies_instead_of_using_as_of(tmp_path
     assert _count_rows(url, drafts, created["session_id"]) == 0
 
 
-def test_stated_cash_is_not_used_as_purchase_price_or_zero_fee_installment(tmp_path):
+def test_purchase_budget_gets_proactive_profile_backed_advice(tmp_path):
     url = _db_url(tmp_path)
     api = TestClient(create_app(url))
     created, headers = _open_session(api)
@@ -393,11 +393,13 @@ def test_stated_cash_is_not_used_as_purchase_price_or_zero_fee_installment(tmp_p
 
     assert response.status_code == 200
     turn = response.json()
-    assert turn["events"] == []
-    assert "tiền bạn đang có" in turn["assistant_text"]
-    assert "chưa phải giá" in turn["assistant_text"]
-    assert "phí 0 VND" not in turn["assistant_text"]
-    assert _count_rows(url, scenarios, created["session_id"]) == 0
+    assert [event["type"] for event in turn["events"]] == ["ui.comparison"]
+    assert "Giả định minh bạch" in turn["assistant_text"]
+    assert "trả góp 6 tháng" in turn["assistant_text"]
+    assert format_vnd(5_000_000, channel="text") in turn["assistant_text"]
+    assert format_date(date.fromisoformat(profile["as_of"]), channel="text") in turn["assistant_text"]
+    assert "chưa tạo bản nháp" in turn["assistant_text"].casefold()
+    assert _count_rows(url, scenarios, created["session_id"]) == 2
     assert _count_rows(url, drafts, created["session_id"]) == 0
     assert _count_rows(url, plans, created["session_id"]) == 0
 
@@ -445,11 +447,11 @@ def test_missing_purchase_parameters_clarify_without_any_write(tmp_path):
     # Defaults policy: dates the user did not mention are defaulted and
     # announced with the result; the term and the fee are still required, one
     # question per turn (term first, then fee).
-    assert "số tháng trả góp" in turn["assistant_text"]
+    assert "mấy tháng?" in turn["assistant_text"].casefold()
     assert "tổng phí trả góp" not in turn["assistant_text"]
     fee_question = _turn(api, headers, profile, "12 tháng").json()
     assert fee_question["events"] == []
-    assert "tổng phí trả góp" in fee_question["assistant_text"]
+    assert "tổng phí trả góp" in fee_question["assistant_text"].casefold()
     assert _count_rows(url, scenarios, created["session_id"]) == 0
     assert _count_rows(url, drafts, created["session_id"]) == 0
     assert _count_rows(url, plans, created["session_id"]) == 0
@@ -462,7 +464,7 @@ def test_missing_purchase_parameters_clarify_without_any_write(tmp_path):
     )
     assert invalid_amount.status_code == 200
     assert invalid_amount.json()["events"] == []
-    assert "số tiền mua bằng VND" in invalid_amount.json()["assistant_text"]
+    assert "giá bao nhiêu?" in invalid_amount.json()["assistant_text"].casefold()
     assert _count_rows(url, scenarios, created["session_id"]) == 0
     assert _count_rows(url, drafts, created["session_id"]) == 0
 

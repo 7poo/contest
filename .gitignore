@@ -1,5 +1,4 @@
 .venv/
-/.agents/
 __pycache__/
 .pytest_cache/
 .ruff_cache/
@@ -13,3 +12,6 @@ node_modules/
 evals/asr_bench/data/
 evals/asr_bench/models/
 models/
+/.agent/
+/.agents/
+.local/

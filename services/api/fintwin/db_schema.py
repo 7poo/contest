@@ -767,7 +767,9 @@ conversation_messages = Table(
     UniqueConstraint("conversation_id", "sequence", name="uq_conversation_message_sequence"),
 )
 
-# Server-owned planning workflow state. Raw transcripts are kept separate.
+# Server-owned, session-scoped planning workflow state. Only normalized task
+# fields and current scenario references are stored here; raw user text and
+# transcripts must never be copied into this table.
 agent_workflows = Table(
     "agent_workflows",
     metadata,

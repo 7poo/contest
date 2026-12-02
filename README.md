@@ -16,7 +16,7 @@ Cần Python 3.12+, `uv` và Node.js 24 nếu chạy web. Tại thư mục gốc
 
 ```powershell
 uv sync --python 3.12 --frozen --extra dev
-uv run --frozen uvicorn fintwin.app:app --reload --host 127.0.0.1 --port 8000
+uv run --frozen uvicorn fintwin.app:app --host 127.0.0.1 --port 8000
 ```
 
 Mở terminal thứ hai cho web:
@@ -28,8 +28,6 @@ npm run dev
 ```
 
 Mở `http://127.0.0.1:5173/`, chọn nhân vật giả lập rồi bấm **Tạo phiên demo**. Bốn lựa chọn ánh xạ tới bốn bộ dữ liệu độc lập; mỗi phiên chỉ đọc profile đã chọn. Vite proxy `/api` tới FastAPI. Swagger ở `http://127.0.0.1:8000/docs`. Khi thử bằng API, gọi `POST /demo/session` rồi dùng token trả về làm bearer. SQLite mặc định lưu trong `fintwin.db`; có thể đặt `FINTWIN_DB_PATH` trỏ tới file mới để chạy phiên thử riêng.
-
-Nếu cổng 8000 hoặc 5173 đã được sử dụng, dừng đúng API hoặc web cũ trong terminal đã khởi chạy nó trước khi chạy lại. Không mở Vite ở cổng khác rồi mặc định cho rằng API đã cập nhật: web vẫn trỏ tới API ở 8000 trừ khi đặt `FINTWIN_DEV_API_ORIGIN`. Cờ `--reload` chỉ dành cho phát triển local và giúp API nạp mã mới khi sửa file.
 
 ### Thử với hồ sơ mặc định
 
@@ -47,21 +45,25 @@ Từ Swagger, lấy `snapshot_id` qua `GET /profile`. Gọi `POST /tools/semanti
 
 Để hỏi bằng tiếng Việt, cấp `FINTWIN_DEEPSEEK_API_KEY` qua môi trường chạy API. Trong workspace, thử “Tra cứu: Tháng 10/2026 có bao nhiêu giao dịch?” hoặc “Tra cứu: Liệt kê 3 giao dịch chi ăn uống tháng 10/2026”. Dùng câu hỏi giả lập vì nội dung sau `Tra cứu:` được gửi đến DeepSeek. [Hợp đồng truy vấn](docs/api-contract.md#tra-cứu-ledger-qua-semantic-layer)
 
+Trong màn hình chia hóa đơn, chọn ảnh JPG, PNG, HEIC/HEIF, AVIF, GIF, WebP, BMP hoặc TIFF tối đa 5 MB rồi bấm **Đọc ảnh hóa đơn**. Backend chuyển HEIC/HEIF, AVIF, BMP và TIFF sang JPEG trong bộ nhớ trước khi gửi tới DeepSeek bằng `FINTWIN_DEEPSEEK_API_KEY` và model `deepseek-flash`; có thể phát sinh phí. Kiểm tra và sửa từng dòng, sau đó chọn khoản chi trước khi xem phân bổ. Tổng phải khớp khoản chi đã chọn; điều chỉnh thủ công nếu có phí hoặc giảm giá. Chức năng này không cần bật `FINTWIN_LLM_ENABLED`.
+
 Để chỉ đếm các khoản tiêu dùng, thêm `"transaction_type":"expense"` vào query. Có thể thay bằng `refund` hoặc `internal_transfer` để kiểm loại giao dịch khác.
 
 ## Chạy Docker Compose với PostgreSQL
 
-Đặt mật khẩu local trong biến môi trường hoặc file `.env` đã được Git bỏ qua. Compose khởi động PostgreSQL 16, chạy Alembic migration rồi mở API và web.
+Đặt `FINTWIN_DB_PASSWORD` trong môi trường hoặc file `.env` đã được Git bỏ qua. Compose khởi động PostgreSQL 16, chạy Alembic migration rồi mở API và web. Tên cũ `FINTWIN_DEV_DB_PASSWORD` vẫn được hỗ trợ.
 
 ```powershell
-$env:FINTWIN_DEV_DB_PASSWORD = "<local password>"
+$env:FINTWIN_DB_PASSWORD = "<URL-safe password; 64 hex characters recommended>"
 docker compose up --build -d
 docker compose ps
 ```
 
-Mở web tại `http://127.0.0.1:8080/`. DB local ở `127.0.0.1:5433`, database/user là `fintwin`. Dữ liệu seed khi tạo phiên và nằm trong volume `fintwin_pg_data`. Nếu cần đối soát DWH sau khi tạo phiên, chạy `docker compose exec db psql -U fintwin -d fintwin -c "SELECT dwh.refresh();"`.
+Mở web tại `http://127.0.0.1:8080/`. DB local ở `127.0.0.1:5433`, database/user là `fintwin`. Dữ liệu seed khi tạo phiên và nằm trong named volume PostgreSQL của Compose. Nếu cần đối soát DWH sau khi tạo phiên, chạy `docker compose exec db psql -U fintwin -d fintwin -c "SELECT dwh.refresh();"`.
 
 `docker compose down` dừng stack và giữ volume. `compose.pgtest.yaml` cũng dùng cổng 5433, nên dừng stack demo trước khi chạy stack test.
+
+Để đưa web và toàn bộ API lên domain HTTPS trên một máy Linux, dùng profile Caddy và hướng dẫn [triển khai Docker Compose](docs/deployment.md). Caddy tự lấy và gia hạn chứng chỉ; PostgreSQL và API chỉ được bind vào loopback của máy chủ.
 
 ## Bật thử WebRTC local
 
@@ -77,7 +79,7 @@ Cài [worker và model](services/voice_call/README.md#worker-audio-riêng-cho-ap
 .\scripts\start-voice-local.ps1
 ```
 
-Mở http://127.0.0.1:5174/. Nút **Nói** bắt đầu hoặc chốt một lượt. Nút hình điện thoại mở hoặc kết thúc cuộc gọi thử nghiệm. Khi chưa tự chốt được do tiếng nền, bấm **Gửi câu vừa nói** để gửi đoạn thu gần nhất mà vẫn ở trong cuộc gọi. Script tải model khi cần và làm nóng bằng một câu giả lập trước khi báo sẵn sàng. Dùng `-TtsEngine turbo-fp32` nếu không có CUDA hoặc `-SkipWarmup` để bỏ qua bước làm nóng. API và worker chạy trên loopback, với DB demo riêng trong thư mục tạm. [Kế hoạch và bảng nghiệm thu](docs/voice-implementation-plan.md)
+Mở http://127.0.0.1:5174/. Nút **Nói** bắt đầu hoặc chốt một lượt nói. Giao diện hiện không có nút mở cuộc gọi liên tục thử nghiệm. Script tải model khi cần và làm nóng bằng một câu giả lập trước khi báo sẵn sàng. Dùng `-TtsEngine turbo-fp32` nếu không có CUDA hoặc `-SkipWarmup` để bỏ qua bước làm nóng. API và worker chạy trên loopback, với DB demo riêng trong thư mục tạm. [Kế hoạch và bảng nghiệm thu](docs/voice-implementation-plan.md)
 
 Khi triển khai qua HTTPS, API kết nối worker trên mạng nội bộ. Với Nginx, mount riêng bản Silero đã tải vào `/usr/share/nginx/html/voice-models/silero_vad.onnx` ở chế độ chỉ đọc. Trình duyệt kiểm hash của model và xử lý phát hiện tiếng nói tại thiết bị. Khi thiếu model, trình duyệt dùng phát hiện theo mức âm lượng. Độ chính xác và hiện tượng vọng âm cần kiểm trên từng thiết bị.
 
@@ -89,7 +91,7 @@ Khi triển khai qua HTTPS, API kết nối worker trên mạng nội bộ. Vớ
 uv run --frozen --env-file .env uvicorn fintwin.app:app --host 127.0.0.1 --port 8000
 ```
 
-Parser có sẵn vẫn chạy trước. DeepSeek chỉ được hỏi khi parser không hiểu câu, ví dụ “Mình định mua con iPhone 25 củ trả thẳng hôm nay, tính tới cuối tháng sau xem sao”. Server đọc lại dữ kiện đã hiểu rồi mới đưa kết quả tính. Mất mạng hoặc lỗi model thì trợ lý hỏi lại như khi tắt LLM. Docker Compose truyền các biến `FINTWIN_LLM_*` từ `.env` vào container API lúc chạy. [Hợp đồng v0.9](docs/api-contract.md#v09--llm-fallback-cho-câu-tự-nhiên-deepseek-đã-triển-khai)
+Khi bật LLM, DeepSeek phân loại lượt mới trước khi mở workflow hoạch định; parser vẫn là phương án dự phòng nếu model không khả dụng hoặc không hiểu. Lời chào, tra cứu, một số lượt tiếp nối và workflow đang mở có cách xử lý riêng. Server kiểm tra dữ kiện rồi dùng tool tài chính để tính. Docker Compose truyền các biến `FINTWIN_LLM_*` từ `.env` vào container API lúc chạy. [Hợp đồng v0.9](docs/api-contract.md#v09--llm-fallback-cho-câu-tự-nhiên-deepseek-đã-triển-khai)
 
 ## Kiểm tra
 

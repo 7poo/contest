@@ -10,7 +10,8 @@
 ## Quy tắc áp dụng
 
 - Nền sáng hơi tím, lớp hồng nhẹ ở chân màn hình; magenta dùng cho tin người dùng và hành động chính, thẻ trả lời dùng nền trắng.
-- Lời chào trái cạnh linh vật FinTwin, không đặt các thẻ gợi ý cố định lên màn chat. Lịch sử, tạo phiên mới và công cụ nghiệp vụ nằm trong bảng tiện ích mở từ biểu tượng lưới cạnh ô nhập; voice đứng riêng.
-- Vùng chạm tối thiểu 44px. Chữ chat 13px theo yêu cầu hiển thị gọn; ô nhập 16px để tránh iOS tự phóng trang. Dải hồng bắt đầu `#d9278c` có tương phản trắng khoảng 4,55:1; đầu đậm `#a50064` khoảng 7,54:1.
-- Khung điện thoại trên desktop là mockup trình diễn; trên điện thoại thật giao diện dùng toàn viewport.
-- Header và chọn phiên nằm ngoài vùng cuộn. Chỉ nội dung hội thoại cuộn, kết thúc phía trên ô soạn; thanh cuộn được ẩn về mặt hình ảnh nhưng vùng hội thoại vẫn dùng được bằng chạm, chuột và bàn phím.
+- Lời chào mời người dùng nêu điều cần trợ giúp. Lịch sử, tạo cuộc trò chuyện mới và các công cụ nằm trong bảng tiện ích. Mic nằm ở thanh soạn.
+- Vùng chạm tối thiểu 44 px. Ô nhập 16 px để tránh iOS tự phóng trang. Hồng tím đậm là màu của hành động chính.
+- Lưới Bootstrap xếp hội thoại và kết quả trên hai cột ở màn hình rộng. Điện thoại hiển thị một cột với thanh soạn luôn trong tầm chạm.
+- Các mục Kết quả, Kế hoạch và Hồ sơ có hành động mở rõ ràng. Bản nháp từ hội thoại xuất hiện cùng kết quả và cần một lần bấm xác nhận.
+- Lượt gõ và lượt mic dùng chung lịch sử hội thoại. Web chỉ gửi bản chép lời cuối đã chốt, còn số liệu và sự kiện giao diện đến từ API.

@@ -1,0 +1,16 @@
+INFO:     127.0.0.1:59828 - "GET /openapi.json HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59829 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50076 - "POST /demo/session HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58116 - "GET /plans HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58115 - "GET /profile HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62990 - "GET /plans HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62989 - "GET /profile HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64693 - "GET /plans HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64692 - "GET /profile HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55272 - "GET /openapi.json HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52932 - "GET /openapi.json HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52969 - "POST /demo/session HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52970 - "POST /bills/read-image HTTP/1.1" 422 Unprocessable Content
+INFO:     127.0.0.1:52980 - "POST /demo/session HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52981 - "POST /bills/read-image HTTP/1.1" 422 Unprocessable Content
+INFO:     127.0.0.1:61519 - "GET /profile HTTP/1.1" 401 Unauthorized

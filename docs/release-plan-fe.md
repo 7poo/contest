@@ -11,7 +11,7 @@
 | State tại browser | Nguồn và vòng đời | Cách kiểm tra |
 | --- | --- | --- |
 | App session bearer, session ID | POST /demo/session; giữ trong sessionStorage của tab để reload cùng tab, xóa khi 401/hết hạn. Không đưa vào URL, localStorage, log hoặc ảnh chụp. | Tab A/B độc lập; reload cùng tab còn đọc plan; token không lộ qua console. |
-| Snapshot ID, version, profile, plans | Splash chọn nhân vật giả lập, ánh xạ sang `profile_id` của POST /demo/session; GET /profile và GET /plans đọc state phiên sau khi mở. Không có profile editor/panel. | UI không render profile thô; reducer loại response/event gắn session hoặc snapshot cũ. |
+| Snapshot ID, version, profile, plans | Splash chọn nhân vật giả lập, ánh xạ sang `profile_id` của POST /demo/session. GET /profile và GET /plans đọc phiên, mục Hồ sơ mở biểu mẫu chỉnh sửa. | Reducer loại response/event gắn session hoặc snapshot cũ. Sửa hồ sơ cần xem và xác nhận bản nháp. |
 | Danh mục profile mock, lịch sử giả lập | Backend seed/API harness tạo profile và ledger; `src/demo/people.ts` ánh xạ roster An/Bình/Chi/Dũng cho selector và bill split. UI không đọc lịch sử ledger thô. | QA kiểm tra bốn fixture, 12 tháng và đối soát manifest/snapshot qua API; user có thể chọn nhân vật nhưng không sửa số liệu seed. |
 | Active turn, tool call ID, transcript, audio state | FE reducer nhận response `/agent/turns`; transcript chỉ hiển thị tạm, không lưu mặc định. WebRTC theo lượt có cờ runtime; provider thật chưa nghiệm thu. | Event sai schema/session/turn/snapshot/type/payload bị bỏ; request text mới loại kết quả đến muộn. |
 | Draft, idempotency key | `ui.draft` đã validate; key tạo một lần và giữ qua retry/reload cùng tab. Draft gắn với session, snapshot và version. | Draft cũ bị ẩn/xóa sau khi context tải; confirm chỉ qua click UI và dùng lại cùng key. |
@@ -40,7 +40,7 @@
 **Tiến độ đã review: HOÀN TẤT phần khung web/mobile-first.**
 
 - [x] F02.1–F02.4: tokens, component shell, demo mic permission state, mobile layout, growing keyboard-friendly composer, insert prompts, voice activity ring around the notch, accessibility và tap targets.
-- [x] F02.5 (bổ sung): phone-frame trang trí cho desktop demo; Chrome screenshot ở desktop 1280×900 và viewport điện thoại 390×844 xác nhận frame chỉ hiện trên desktop.
+- [x] F02.5: lưới Bootstrap thay khung điện thoại mô phỏng. Desktop hiển thị hội thoại và kết quả cạnh nhau. Điện thoại dùng một cột và thanh soạn ở đáy.
 - [x] Chạy lại `cd services/web && npm test -- --run` sau composer CSS/behavior update: 11 files, 60 tests passed; `npm run typecheck`, `npm run build` và mobile/desktop layout E2E cũng xanh (chi tiết ở HANDOFF).
 
 **Phụ thuộc:** F01. **File dự kiến:** src/styles/tokens.css, App shell, components.
@@ -54,19 +54,13 @@
 
 ## F03 — Session và profile context
 
-**Tiến độ:** session và việc đọc profile/plans vẫn chạy nội bộ. Theo quyết định sản phẩm, profile form/draft UI không còn được mount; profile tiếp tục được lưu trong DB. Tool agent đọc profile được lên kế hoạch ở A03 nhưng agent chưa được nối.
+**Tiến độ:** web lưu bearer phiên trong `sessionStorage` và đọc profile cùng kế hoạch của phiên. Mục **Hồ sơ** mở `ProfileEditor` để tạo bản nháp từ biểu mẫu. Sau lần bấm xác nhận, web tải lại hồ sơ theo snapshot mới và loại các sự kiện kết quả đã cũ.
 
-- [x] F03.1: tạo/khôi phục session, GET /profile + GET /plans, bearer giữ trong sessionStorage.
-- [x] Code profile form/draft/confirm và idempotency vẫn còn trong repo; hiện không nằm trong luồng sản phẩm.
-- [x] Bằng chứng cũ cho hai tab độc lập áp dụng cho session/state trước khi gỡ profile UI; chưa thay thế E2E toàn bộ luồng F09.
+- [x] Tạo và khôi phục phiên demo, đọc `GET /profile` và `GET /plans`.
+- [x] Sửa hồ sơ qua bản nháp, xác nhận trên web và đọc lại dữ liệu sau receipt.
+- [x] Giao diện hỗ trợ màn hình nhỏ và màn hình rộng với lưới Bootstrap.
 
-**Phụ thuộc:** BE B03/B04; F01. **File dự kiến:** src/api/session.ts, src/state/session.ts; profile editing không nằm trong UI hiện tại.
-
-1. Session hiện tại tạo từ `POST /demo/session` và lưu bearer trong `sessionStorage`; khi có session, frontend đọc `/profile` nội bộ và `/plans`, không render hồ sơ.
-2. `ProfileEditor`/preview và `POST /profile/drafts` confirm UI là implementation cũ còn trong repo nhưng đã tháo khỏi app entrypoint. Không đưa form hoặc bảng hồ sơ trở lại màn chat.
-3. Sửa hồ sơ qua hội thoại chưa thuộc phạm vi hiện tại. Nếu mở lại, agent chỉ được tạo profile draft typed; FE phải hiển thị preview và yêu cầu chạm xác nhận trước transaction idempotent/receipt.
-
-**Bằng chứng lịch sử:** luồng cũ đã có test hai tab và draft/confirm; bằng chứng đó không có nghĩa editor còn được cung cấp trong UI sản phẩm. Không tồn tại route `PATCH /profile` để ghi thẳng.
+Luồng Chromium kiểm hai phiên độc lập, chỉnh sửa hồ sơ và khôi phục kế hoạch. [Kịch bản E2E](../services/web/e2e/agent-turns.spec.mjs)
 
 ## F04 — Workspace từ kết quả server
 

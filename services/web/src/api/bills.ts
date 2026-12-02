@@ -6,6 +6,17 @@ import type {
   BillSplitReceipt,
 } from "./types";
 
+export interface BillImageResult {
+  items: { name: string; amount_vnd: number | null }[];
+  total_vnd: number | null;
+}
+
+export function readBillImage(token: string, image: ArrayBuffer): Promise<BillImageResult> {
+  return request<BillImageResult>("/bills/read-image", {
+    method: "POST", token, rawBody: image, timeoutMs: 60_000,
+  });
+}
+
 /** GET /bills/eligible-expenses — minimal owner-scoped source list for the bill workspace. */
 export function getBillEligibleExpenses(
   token: string,

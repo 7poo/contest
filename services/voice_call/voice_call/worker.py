@@ -194,9 +194,14 @@ def create_app(
     def transcribe_audio(audio: bytes) -> str:
         nonlocal transcriber
         try:
+            pcm = np.frombuffer(audio, dtype="<i2")
+            # Silence and constant input can produce phantom text in Zipformer.
+            # Leave quiet dynamic input to the recognizer.
+            if int(pcm.max()) - int(pcm.min()) <= 2:
+                return ""
             if transcriber is None:
                 transcriber = transcriber_factory()
-            samples = np.frombuffer(audio, dtype="<i2").astype(np.float32) / 32768
+            samples = pcm.astype(np.float32) / 32768
             transcript = transcriber.transcribe(samples).strip()
             transcript.encode("utf-8")
             if len(transcript) > MAX_TRANSCRIPT_CHARS:
