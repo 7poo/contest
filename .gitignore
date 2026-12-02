@@ -14,3 +14,4 @@ evals/asr_bench/models/
 models/
 /.agent/
 /.agents/
+.local/

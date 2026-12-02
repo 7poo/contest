@@ -225,8 +225,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .error li { margin: 2px 0; }
 
 /* F04 workspace: cashflow registry panel, chart + accessible table, demo trigger */
-.workspace-demo p { color: var(--color-body); line-height: 1.6; }
-.workspace-demo-events { display: grid; gap: 14px; margin-top: 14px; }
 .workspace-cashflow-panel { display: grid; gap: 14px; }
 .workspace-chart { display: grid; gap: 12px; }
 .chart-wrap { width: 100%; }

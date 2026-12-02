@@ -639,6 +639,11 @@ export interface AgentTurnResponse {
   workflow?: AgentWorkflowDetails | null;
 }
 
+/** Reply of POST /voice/transcribe. An empty transcript means nothing was heard clearly. */
+export interface VoiceTranscribeResponse {
+  transcript: string;
+}
+
 export interface ReadyzResponse {
   status: "ready";
 }

@@ -191,7 +191,7 @@ def test_out_of_range_model_dates_are_dropped_and_asked_for(tmp_path):
 
     response = _turn(api, headers, profile, "Mua tủ lạnh 25 củ trả thẳng hôm nay, tính tới mãi sau")
     assert response.status_code == 200
-    assert "ngày tính đến" in response.json()["assistant_text"]
+    assert "dòng tiền đến ngày nào?" in response.json()["assistant_text"].casefold()
     assert response.json()["events"] == []
     assert _count(url, scenarios, created["session_id"]) == 0
 
@@ -241,7 +241,7 @@ def test_field_the_model_left_empty_is_asked_not_back_filled_from_rules(tmp_path
 
     response = _turn(api, headers, profile, "Mua laptop khoảng 20-25 triệu trả thẳng hôm nay, xem tới tháng sau")
     assert response.status_code == 200
-    assert "số tiền" in response.json()["assistant_text"]
+    assert "giá bao nhiêu?" in response.json()["assistant_text"].casefold()
     assert _count(url, scenarios, created["session_id"]) == 0
 
 
@@ -252,7 +252,7 @@ def test_amount_guessed_for_a_unitless_number_is_dropped_and_asked(tmp_path):
 
     response = _turn(api, headers, profile, "Mua xe 300, trả thẳng hôm nay, tính tới cuối năm sau")
     assert response.status_code == 200
-    assert "số tiền" in response.json()["assistant_text"]
+    assert "giá bao nhiêu?" in response.json()["assistant_text"].casefold()
     assert _count(url, scenarios, created["session_id"]) == 0
 
 
@@ -278,7 +278,7 @@ def test_model_amount_must_match_the_exact_spoken_purchase_amount(tmp_path):
         "mua điện thoại mười lăm triệu trả thẳng hôm nay xem tới cuối tháng sau",
     )
     assert response.status_code == 200
-    assert "số tiền" in response.json()["assistant_text"]
+    assert "giá bao nhiêu?" in response.json()["assistant_text"].casefold()
     assert response.json()["events"] == []
     assert _count(url, scenarios, created["session_id"]) == 0
 
@@ -296,7 +296,7 @@ def test_model_cannot_use_a_negated_correction_amount(tmp_path):
     )
     assert response.status_code == 200
     assert len(model.calls) == 2
-    assert "số tiền" in response.json()["assistant_text"]
+    assert "giá bao nhiêu?" in response.json()["assistant_text"].casefold()
     assert response.json()["events"] == []
     assert _count(url, scenarios, created["session_id"]) == 0
 
@@ -321,7 +321,7 @@ def test_installment_fee_cannot_support_the_purchase_amount(tmp_path):
         "kỳ đầu ngày 2026-12-28, hôm nay xem tới cuối tháng sau",
     )
     assert response.status_code == 200
-    assert "số tiền" in response.json()["assistant_text"]
+    assert "giá bao nhiêu?" in response.json()["assistant_text"].casefold()
     assert response.json()["events"] == []
     assert _count(url, scenarios, created["session_id"]) == 0
 
@@ -346,7 +346,7 @@ def test_model_cannot_guess_an_installment_fee(tmp_path):
         "kỳ đầu ngày 2026-12-28, hôm nay xem tới cuối tháng sau",
     )
     assert response.status_code == 200
-    assert "tổng phí trả góp" in response.json()["assistant_text"]
+    assert "tổng phí trả góp" in response.json()["assistant_text"].casefold()
     assert response.json()["events"] == []
     assert _count(url, scenarios, created["session_id"]) == 0
 
@@ -449,7 +449,7 @@ def test_partial_digit_compound_cannot_support_a_purchase_amount(tmp_path):
         "Mua tai nghe 8 triệu 500k trả thẳng hôm nay xem tới cuối tháng sau",
     )
     assert response.status_code == 200
-    assert "số tiền" in response.json()["assistant_text"]
+    assert "giá bao nhiêu?" in response.json()["assistant_text"].casefold()
     assert response.json()["events"] == []
     assert _count(url, scenarios, created["session_id"]) == 0
 
@@ -488,7 +488,7 @@ def test_self_corrected_amount_needs_two_agreeing_reads(tmp_path, second_amount,
     if executes:
         assert response.json()["events"][0]["payload"]["scenario"]["amount_vnd"] == 63_000_000
     else:
-        assert "số tiền" in response.json()["assistant_text"]
+        assert "giá bao nhiêu?" in response.json()["assistant_text"].casefold()
         assert _count(url, scenarios, created["session_id"]) == 0
 
 
@@ -511,7 +511,7 @@ def test_two_matching_reads_cannot_keep_a_pre_correction_amount(tmp_path):
     )
     assert response.status_code == 200
     assert len(model.calls) == 2
-    assert "số tiền" in response.json()["assistant_text"]
+    assert "giá bao nhiêu?" in response.json()["assistant_text"].casefold()
     assert response.json()["events"] == []
     assert _count(url, scenarios, created["session_id"]) == 0
 
@@ -523,7 +523,7 @@ def test_spelled_amount_typed_without_diacritics_is_asked(tmp_path):
 
     response = _turn(api, headers, profile, "mua may anh tam muoi tam trieu chin tram tra thang hom nay xem toi cuoi thang sau")
     assert response.status_code == 200
-    assert "số tiền" in response.json()["assistant_text"]
+    assert "giá bao nhiêu?" in response.json()["assistant_text"].casefold()
     assert _count(url, scenarios, created["session_id"]) == 0
 
 
@@ -544,7 +544,7 @@ def test_unaccented_spelled_amount_is_asked_even_when_a_fee_has_digits(tmp_path)
         "mua dong ho sau muoi sau trieu tra gop 9 thang phi 1 trieu ky dau 2026-12-28 hom nay xem toi cuoi thang sau",
     )
     assert response.status_code == 200
-    assert "số tiền" in response.json()["assistant_text"]
+    assert "giá bao nhiêu?" in response.json()["assistant_text"].casefold()
     assert _count(url, scenarios, created["session_id"]) == 0
 
 
@@ -603,7 +603,7 @@ def test_model_unavailable_drops_a_rule_amount_before_the_correction(tmp_path):
     assert len(model.calls) == 1
     body = response.json()
     assert body["events"] == []
-    assert "số tiền" in body["assistant_text"]
+    assert "giá bao nhiêu?" in body["assistant_text"].casefold()
     assert _count(url, scenarios, created["session_id"]) == 0
 
 
@@ -638,7 +638,7 @@ def test_model_unavailable_drops_a_rule_amount_for_ambiguous_input(tmp_path, tex
     assert response.status_code == 200
     assert len(model.calls) == 1
     assert response.json()["events"] == []
-    assert "số tiền" in response.json()["assistant_text"]
+    assert "giá bao nhiêu?" in response.json()["assistant_text"].casefold()
     assert _count(url, scenarios, created["session_id"]) == 0
 
 

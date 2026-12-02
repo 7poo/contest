@@ -21,6 +21,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["httpx>=0.27,<1", "pytest>=8,<9", "ruff>=0.9,<1"]
+# Server-side Vietnamese STT + VAD for POST /voice/transcribe (models: python -m fintwin.voice.fetch_models)
+voice = ["sherpa-onnx>=2.0,<3"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["services/api/fintwin"]

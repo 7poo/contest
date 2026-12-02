@@ -11,6 +11,7 @@ export default function GreetingScreen({ onAsk }: GreetingScreenProps) {
         <Mascot size={42} />
         <h1 id="greeting-title">Chào bạn, mình có thể giúp gì về tài chính hôm nay?</h1>
       </div>
+      <p>Bấm mic và nói, hoặc gõ câu hỏi ở thanh cuối trang. Mình sẽ hỏi lại nếu còn thiếu thông tin.</p>
       <div className="greeting-feature">
         <div className="greeting-feature-caption">Bắt đầu với một câu hỏi</div>
         <button type="button" className="greeting-feature-card" onClick={() => onAsk("Giúp tôi lập ngân sách chi tiêu tháng này") }>

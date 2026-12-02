@@ -122,6 +122,8 @@ export interface PlanDraftState {
   createFromPlan: (planId: string) => Promise<void>;
   confirmDraft: () => Promise<void>;
   cancelDraft: () => void;
+  /** A plan draft the assistant already created on the server (`ui.draft` event from
+   * POST /agent/turns): shown for the same explicit confirm tap, never auto-confirmed. */
 }
 
 export function usePlanDraft(

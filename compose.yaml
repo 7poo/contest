@@ -1,21 +1,23 @@
 name: fintwin
 
-# Local demo runs on PostgreSQL (schema via Alembic). The password comes from
-# FINTWIN_DEV_DB_PASSWORD (shell or the git-ignored .env); it is never committed.
+# Local and single-host deployments use PostgreSQL (schema via Alembic). The
+# password comes from FINTWIN_DB_PASSWORD, or the legacy FINTWIN_DEV_DB_PASSWORD
+# name (shell or git-ignored .env); it is never committed.
 services:
   db:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: fintwin
       POSTGRES_DB: fintwin
-      POSTGRES_PASSWORD: ${FINTWIN_DEV_DB_PASSWORD:?Set FINTWIN_DEV_DB_PASSWORD}
+      POSTGRES_PASSWORD: ${FINTWIN_DB_PASSWORD:-${FINTWIN_DEV_DB_PASSWORD:?Set FINTWIN_DB_PASSWORD}}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U fintwin -d fintwin"]
       interval: 2s
       timeout: 2s
       retries: 15
     ports:
-      - "127.0.0.1:5433:5432"
+      - "127.0.0.1:${FINTWIN_HOST_DB_PORT:-5433}:5432"
     volumes:
       - fintwin_pg_data:/var/lib/postgresql/data
 
@@ -25,7 +27,7 @@ services:
       dockerfile: Dockerfile.api
       target: runtime
     environment:
-      FINTWIN_POSTGRES_URL: postgresql+psycopg://fintwin:${FINTWIN_DEV_DB_PASSWORD}@db:5432/fintwin
+      FINTWIN_POSTGRES_URL: postgresql+psycopg://fintwin:${FINTWIN_DB_PASSWORD:-${FINTWIN_DEV_DB_PASSWORD:?Set FINTWIN_DB_PASSWORD}}@db:5432/fintwin
     command: ["alembic", "-c", "alembic.ini", "upgrade", "head"]
     depends_on:
       db:
@@ -36,14 +38,22 @@ services:
       context: .
       dockerfile: Dockerfile.api
       target: runtime
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
-      FINTWIN_POSTGRES_URL: postgresql+psycopg://fintwin:${FINTWIN_DEV_DB_PASSWORD}@db:5432/fintwin
+      FINTWIN_POSTGRES_URL: postgresql+psycopg://fintwin:${FINTWIN_DB_PASSWORD:-${FINTWIN_DEV_DB_PASSWORD:?Set FINTWIN_DB_PASSWORD}}@db:5432/fintwin
+      FINTWIN_WEB_ORIGIN: ${FINTWIN_WEB_ORIGIN:-http://localhost:5173}
+      # Enable only when public requests can reach the API through the Nginx proxy.
+      FINTWIN_TRUST_PROXY_HEADERS: ${FINTWIN_TRUST_PROXY_HEADERS:-0}
       # Optional DeepSeek fallback for /agent/turns; the key stays in the git-ignored .env/shell.
       FINTWIN_LLM_ENABLED: ${FINTWIN_LLM_ENABLED:-0}
       FINTWIN_LLM_PROVIDER: ${FINTWIN_LLM_PROVIDER:-deepseek}
       FINTWIN_LLM_BASE_URL: ${FINTWIN_LLM_BASE_URL:-https://api.deepseek.com}
       FINTWIN_LLM_MODEL: ${FINTWIN_LLM_MODEL:-deepseek-chat}
       FINTWIN_DEEPSEEK_API_KEY: ${FINTWIN_DEEPSEEK_API_KEY:-}
+      FINTWIN_REALTIME_ENABLED: ${FINTWIN_REALTIME_ENABLED:-0}
+      FINTWIN_OPENAI_API_KEY: ${FINTWIN_OPENAI_API_KEY:-}
       FINTWIN_LLM_TIMEOUT_S: ${FINTWIN_LLM_TIMEOUT_S:-7}
       FINTWIN_LLM_GLOBAL_RATE_LIMIT: ${FINTWIN_LLM_GLOBAL_RATE_LIMIT:-60}
       FINTWIN_VOICE_WORKER_URL: ${FINTWIN_VOICE_WORKER_URL:-}
@@ -52,7 +62,7 @@ services:
       migrate:
         condition: service_completed_successfully
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${FINTWIN_HOST_API_PORT:-8000}:8000"
 
   api-tests:
     profiles: [test]
@@ -67,14 +77,39 @@ services:
       context: .
       dockerfile: Dockerfile.web
       args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
+        VITE_FINTWIN_REALTIME_ENABLED: ${VITE_FINTWIN_REALTIME_ENABLED:-0}
         VITE_FINTWIN_LOCAL_VOICE_ENABLED: ${VITE_FINTWIN_LOCAL_VOICE_ENABLED:-0}
         VITE_FINTWIN_DUPLEX_VOICE_ENABLED: ${VITE_FINTWIN_DUPLEX_VOICE_ENABLED:-0}
+    restart: unless-stopped
     depends_on:
       api:
         condition: service_healthy
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${FINTWIN_HOST_WEB_PORT:-8080}:8080"
+
+  # Optional public HTTPS entrypoint. Set FINTWIN_DOMAIN in .env and open
+  # TCP 80/443 (and optionally UDP 443) on the host firewall.
+  caddy:
+    image: caddy:2-alpine
+    profiles: [deploy]
+    restart: unless-stopped
+    environment:
+      FINTWIN_DOMAIN: ${FINTWIN_DOMAIN:-localhost}
+    ports:
+      - "${FINTWIN_CADDY_BIND_IP:-0.0.0.0}:${FINTWIN_HOST_HTTP_PORT:-80}:80"
+      - "${FINTWIN_CADDY_BIND_IP:-0.0.0.0}:${FINTWIN_HOST_HTTPS_PORT:-443}:443"
+      - "${FINTWIN_CADDY_BIND_IP:-0.0.0.0}:${FINTWIN_HOST_HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - fintwin_caddy_data:/data
+      - fintwin_caddy_config:/config
+    depends_on:
+      web:
+        condition: service_started
 
 volumes:
   # The previous SQLite demo data stays in the unreferenced fintwin_data_v2 volume.
   fintwin_pg_data:
+  fintwin_caddy_data:
+  fintwin_caddy_config:

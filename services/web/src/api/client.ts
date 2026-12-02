@@ -73,7 +73,8 @@ export interface RequestOptions {
   method?: "GET" | "POST" | "PATCH";
   token?: string;
   body?: unknown;
-  rawBody?: ArrayBuffer;
+  /** Binary body sent as-is (e.g. a WAV for /voice/transcribe); excludes `body`. */
+  rawBody?: ArrayBuffer | { data: Blob | ArrayBuffer; contentType: string };
   idempotencyKey?: string;
   signal?: AbortSignal;
   timeoutMs?: number;
@@ -131,16 +132,32 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 
   const headers: Record<string, string> = {};
   if (options.token) headers.Authorization = "Bearer " + options.token;
-  if (options.rawBody !== undefined) headers["Content-Type"] = "application/octet-stream";
+  const rawBody = options.rawBody;
+  const binaryBody = rawBody === undefined
+    ? undefined
+    : rawBody instanceof ArrayBuffer
+      ? rawBody
+      : rawBody.data;
+  const rawContentType = rawBody === undefined
+    ? undefined
+    : rawBody instanceof ArrayBuffer
+      ? "application/octet-stream"
+      : rawBody.contentType;
+  if (rawContentType) headers["Content-Type"] = rawContentType;
   else if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  const hasBody = options.body !== undefined || rawBody !== undefined;
   if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
 
   let response: Response;
   try {
     response = await fetch(API_BASE_URL + path, {
-      method: options.method ?? (options.body === undefined && options.rawBody === undefined ? "GET" : "POST"),
+      method: options.method ?? (hasBody ? "POST" : "GET"),
       headers,
-      body: options.rawBody ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
+      body: binaryBody
+        ? binaryBody
+        : options.body === undefined
+          ? undefined
+          : JSON.stringify(options.body),
       signal: controller.signal,
     });
   } catch (cause) {

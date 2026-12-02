@@ -4,7 +4,7 @@
 
 Người dùng hỏi tình hình tài chính hoặc yêu cầu lập kế hoạch cho một mục tiêu có sẵn trong hồ sơ giả lập. Trợ lý hỏi mục tiêu ưu tiên và ngày muốn xem, rồi backend tính hai phương án trên cùng dữ liệu. Người dùng có thể đổi ưu tiên, so lại kết quả, chọn phương án, xem bản nháp và nhấn xác nhận. Tải lại trang vẫn thấy kế hoạch đã lưu.
 
-Workspace React/Vite hiển thị hội thoại, kết quả, bản nháp và lịch sử. FastAPI chạy dạng modular monolith. [Đặc tả L1–L7](architecture-intelligence-layers.md) nêu trách nhiệm từ kiểm đầu vào đến điều phối hội thoại. Mỗi yêu cầu gọi trực tiếp phần cần dùng.
+Workspace React/Vite dùng lưới Bootstrap để xếp hội thoại và công cụ theo chiều rộng màn hình. Web hiển thị kết quả, bản nháp, lịch sử, hồ sơ và kế hoạch. FastAPI chạy dạng modular monolith. [Đặc tả L1–L7](architecture-intelligence-layers.md) nêu trách nhiệm từ kiểm đầu vào đến điều phối hội thoại. Mỗi yêu cầu gọi trực tiếp phần cần dùng.
 
 ## 2. Dữ liệu và thành phần đang chạy
 

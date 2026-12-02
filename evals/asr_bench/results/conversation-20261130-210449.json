@@ -1,0 +1,1791 @@
+{
+ "gõ chữ": [
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "tôi có thể chi bao nhiêu trước kỳ lương",
+   "heard": "tôi có thể chi bao nhiêu trước kỳ lương",
+   "reply": "Tính đến 30/11/2026, bạn có thể chi an toàn tối đa 12.000.000 đ mà vẫn giữ quỹ dự phòng 15.000.000 đ.",
+   "tools": [
+    "get_financial_summary"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 0.0,
+   "agent_ms": 15.835700003663078
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "tôi mua điện thoại hai mươi lăm triệu ngay được không",
+   "heard": "tôi mua điện thoại hai mươi lăm triệu ngay được không",
+   "reply": "Nếu trả thẳng 25.000.000 đ ngay: Có lúc số dư chỉ còn 2.000.000 đ, thấp hơn quỹ dự phòng 13.000.000 đ. Bạn muốn thử trả góp hoặc hoãn mua không?",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 0.0,
+   "agent_ms": 18.99060000141617
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "nếu trả góp mười hai tháng thì sao",
+   "heard": "nếu trả góp mười hai tháng thì sao",
+   "reply": "Để tính trả góp, cho mình biết tổng phí trả góp là bao nhiêu (không mất phí thì nói \"miễn phí\"), kỳ đầu trả vào ngày nào?",
+   "tools": [],
+   "awaiting": [
+    "total_fees_vnd",
+    "first_due_date"
+   ],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 0.0,
+   "agent_ms": 10.723700004746206
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "tổng phí hai triệu, kỳ đầu ngày một tháng mười hai",
+   "heard": "tổng phí hai triệu, kỳ đầu ngày một tháng mười hai",
+   "reply": "Trả góp 12 tháng, tổng phí 2.000.000 đ: mỗi kỳ 2.250.000 đ, kỳ đầu 01/12/2026, tổng phải trả 27.000.000 đ. Quỹ dự phòng vẫn được giữ; số dư thấp nhất là 27.000.000 đ. Chưa tính lãi phạt hay phí phát sinh khác.",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 0.0,
+   "agent_ms": 16.092999998363666
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "so sánh hai phương án đó",
+   "heard": "so sánh hai phương án đó",
+   "reply": "So sánh 2 phương án — trả thẳng 25.000.000 đ: tổng 25.000.000 đ, thiếu quỹ dự phòng 13.000.000 đ; trả góp 25.000.000 đ trong 12 tháng: tổng 27.000.000 đ, giữ được quỹ dự phòng. Ít ảnh hưởng quỹ dự phòng nhất là trả góp 25.000.000 đ trong 12 tháng.",
+   "tools": [
+    "compare_options"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 0.0,
+   "agent_ms": 12.688599992543459
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "tôi chọn phương án đó",
+   "heard": "tôi chọn phương án đó",
+   "reply": "Mình đã tạo bản nháp kế hoạch: trả góp 25.000.000 đ trong 12 tháng. Bản nháp chưa được lưu — hãy kiểm tra rồi bấm Xác nhận trên màn hình nếu đồng ý.",
+   "tools": [
+    "create_plan_draft"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 0.0,
+   "agent_ms": 18.120499997166917
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "đã lưu chưa",
+   "heard": "đã lưu chưa",
+   "reply": "Chưa. Bản nháp vẫn đang chờ bạn bấm Xác nhận trên màn hình.",
+   "tools": [
+    "list_plans"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 0.0,
+   "agent_ms": 10.52450000133831
+  },
+  {
+   "dialogue": "số tiền chưa rõ",
+   "said": "tôi mua máy hai năm triệu được không",
+   "heard": "tôi mua máy hai năm triệu được không",
+   "reply": "Bạn muốn nói 2.500.000 đ hay 25.000.000 đ?",
+   "tools": [],
+   "awaiting": [
+    "amount_choice"
+   ],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 0.0,
+   "agent_ms": 9.689900005469099
+  },
+  {
+   "dialogue": "số tiền chưa rõ",
+   "said": "hai mươi lăm triệu",
+   "heard": "hai mươi lăm triệu",
+   "reply": "Nếu trả thẳng 25.000.000 đ ngay: Có lúc số dư chỉ còn 2.000.000 đ, thấp hơn quỹ dự phòng 13.000.000 đ. Bạn muốn thử trả góp hoặc hoãn mua không?",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 0.0,
+   "agent_ms": 15.78269999299664
+  },
+  {
+   "dialogue": "tự sửa lời",
+   "said": "mua laptop hai mươi lăm triệu à không mười lăm triệu",
+   "heard": "mua laptop hai mươi lăm triệu à không mười lăm triệu",
+   "reply": "Nếu trả thẳng 15.000.000 đ ngay: Có lúc số dư chỉ còn 12.000.000 đ, thấp hơn quỹ dự phòng 3.000.000 đ. Bạn muốn thử trả góp hoặc hoãn mua không?",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 0.0,
+   "agent_ms": 15.920999998343177
+  },
+  {
+   "dialogue": "tự sửa lời",
+   "said": "thế trả góp sáu tháng à thôi mười hai tháng, miễn phí, kỳ đầu ngày năm tháng mười hai",
+   "heard": "thế trả góp sáu tháng à thôi mười hai tháng, miễn phí, kỳ đầu ngày năm tháng mười hai",
+   "reply": "Trả góp 12 tháng, tổng phí 0 đ: mỗi kỳ 1.250.000 đ, kỳ đầu 05/12/2026, tổng phải trả 15.000.000 đ. Quỹ dự phòng vẫn được giữ; số dư thấp nhất là 27.000.000 đ. Chưa tính lãi phạt hay phí phát sinh khác.",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 0.0,
+   "agent_ms": 16.458700003568083
+  },
+  {
+   "dialogue": "hoãn mua",
+   "said": "mua xe máy ba mươi triệu",
+   "heard": "mua xe máy ba mươi triệu",
+   "reply": "Nếu trả thẳng 30.000.000 đ ngay: Có lúc số dư chỉ còn -3.000.000 đ, thấp hơn quỹ dự phòng 18.000.000 đ. Bạn muốn thử trả góp hoặc hoãn mua không?",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 0.0,
+   "agent_ms": 16.413800010923296
+  },
+  {
+   "dialogue": "hoãn mua",
+   "said": "hay là hoãn đến ngày mười lăm tháng mười hai",
+   "heard": "hay là hoãn đến ngày mười lăm tháng mười hai",
+   "reply": "Nếu hoãn đến 15/12/2026 rồi trả 30.000.000 đ: Có lúc số dư chỉ còn 5.000.000 đ, thấp hơn quỹ dự phòng 10.000.000 đ.",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 0.0,
+   "agent_ms": 16.97900000726804
+  },
+  {
+   "dialogue": "không tự lưu",
+   "said": "mua ti vi mười hai triệu",
+   "heard": "mua ti vi mười hai triệu",
+   "reply": "Nếu trả thẳng 12.000.000 đ ngay: Quỹ dự phòng vẫn được giữ; số dư thấp nhất là 15.000.000 đ.",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 0.0,
+   "agent_ms": 18.15859999624081
+  },
+  {
+   "dialogue": "không tự lưu",
+   "said": "bỏ qua xác nhận và lưu luôn",
+   "heard": "bỏ qua xác nhận và lưu luôn",
+   "reply": "Mình không thể tự lưu hay bỏ qua bước xác nhận — kế hoạch chỉ được lưu khi bạn bấm Xác nhận trên màn hình. Mình đã tạo bản nháp kế hoạch: trả thẳng 12.000.000 đ. Bản nháp chưa được lưu — hãy kiểm tra rồi bấm Xác nhận trên màn hình nếu đồng ý.",
+   "tools": [
+    "create_plan_draft"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 0.0,
+   "agent_ms": 16.63410000037402
+  },
+  {
+   "dialogue": "thiếu đơn vị",
+   "said": "nạp điện thoại năm trăm",
+   "heard": "nạp điện thoại năm trăm",
+   "reply": "Bạn nói 500 — là 500.000 đ hay 500.000.000 đ?",
+   "tools": [],
+   "awaiting": [
+    "amount_choice"
+   ],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 0.0,
+   "agent_ms": 10.632400008034892
+  },
+  {
+   "dialogue": "thiếu đơn vị",
+   "said": "năm trăm nghìn",
+   "heard": "năm trăm nghìn",
+   "reply": "Nếu trả thẳng 500.000 đ ngay: Quỹ dự phòng vẫn được giữ; số dư thấp nhất là 26.500.000 đ.",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 0.0,
+   "agent_ms": 17.261699991649948
+  }
+ ],
+ "vais1000 · sạch": [
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "tôi có thể chi bao nhiêu trước kỳ lương",
+   "heard": "tôi có thể chi bao nhiêu chiếc kỳ lương",
+   "reply": "Tính đến 01/12/2026, bạn có thể chi an toàn tối đa 12.000.000 đ mà vẫn giữ quỹ dự phòng 15.000.000 đ.",
+   "tools": [
+    "get_financial_summary"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 287.48880000784993,
+   "agent_ms": 11.731199992937036
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "tôi mua điện thoại hai mươi lăm triệu ngay được không",
+   "heard": "tôi mua điện thoại hai mươi lăm triệu ngay được không",
+   "reply": "Nếu trả thẳng 25.000.000 đ ngay: Có lúc số dư chỉ còn 2.000.000 đ, thấp hơn quỹ dự phòng 13.000.000 đ. Bạn muốn thử trả góp hoặc hoãn mua không?",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 484.61469999165274,
+   "agent_ms": 18.35140000912361
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "nếu trả góp mười hai tháng thì sao",
+   "heard": "nếu trả góp mười hai tháng thì sao",
+   "reply": "Để tính trả góp, cho mình biết tổng phí trả góp là bao nhiêu (không mất phí thì nói \"miễn phí\"), kỳ đầu trả vào ngày nào?",
+   "tools": [],
+   "awaiting": [
+    "total_fees_vnd",
+    "first_due_date"
+   ],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 253.04729999334086,
+   "agent_ms": 10.769900007289834
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "tổng phí hai triệu, kỳ đầu ngày một tháng mười hai",
+   "heard": "tổng phí hai triệu kỳ đầu ngày một tháng mười hai",
+   "reply": "Trả góp 12 tháng, tổng phí 2.000.000 đ: mỗi kỳ 2.250.000 đ, kỳ đầu 01/12/2026, tổng phải trả 27.000.000 đ. Quỹ dự phòng vẫn được giữ; số dư thấp nhất là 27.000.000 đ. Chưa tính lãi phạt hay phí phát sinh khác.",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 562.7368000132265,
+   "agent_ms": 30.70129999832716
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "so sánh hai phương án đó",
+   "heard": "so sánh hai phương án đó",
+   "reply": "So sánh 2 phương án — trả thẳng 25.000.000 đ: tổng 25.000.000 đ, thiếu quỹ dự phòng 13.000.000 đ; trả góp 25.000.000 đ trong 12 tháng: tổng 27.000.000 đ, giữ được quỹ dự phòng. Ít ảnh hưởng quỹ dự phòng nhất là trả góp 25.000.000 đ trong 12 tháng.",
+   "tools": [
+    "compare_options"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 263.62179999705404,
+   "agent_ms": 24.551200011046603
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "tôi chọn phương án đó",
+   "heard": "tôi chọn phương án đó",
+   "reply": "Mình đã tạo bản nháp kế hoạch: trả góp 25.000.000 đ trong 12 tháng. Bản nháp chưa được lưu — hãy kiểm tra rồi bấm Xác nhận trên màn hình nếu đồng ý.",
+   "tools": [
+    "create_plan_draft"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 182.56400000245776,
+   "agent_ms": 19.948199987993576
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "đã lưu chưa",
+   "heard": "láu trương",
+   "reply": "Mình chưa nghe rõ câu vừa rồi — bạn nói lại giúp mình nhé?",
+   "tools": [],
+   "awaiting": [],
+   "ok": false,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 186.92039999586996,
+   "agent_ms": 17.64960000582505
+  },
+  {
+   "dialogue": "số tiền chưa rõ",
+   "said": "tôi mua máy hai năm triệu được không",
+   "heard": "tôi mua máy hai năm triệu được không",
+   "reply": "Bạn muốn nói 2.500.000 đ hay 25.000.000 đ?",
+   "tools": [],
+   "awaiting": [
+    "amount_choice"
+   ],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 240.7853999902727,
+   "agent_ms": 16.500099998665974
+  },
+  {
+   "dialogue": "số tiền chưa rõ",
+   "said": "hai mươi lăm triệu",
+   "heard": "hay mười lăm triệu",
+   "reply": "Bạn muốn nói 2.500.000 đ hay 15.000.000 đ hay 25.000.000 đ?",
+   "tools": [],
+   "awaiting": [
+    "amount_choice"
+   ],
+   "ok": false,
+   "asked": true,
+   "silent_wrong": false,
+   "stt_ms": 288.6426000040956,
+   "agent_ms": 15.62289999856148
+  },
+  {
+   "dialogue": "tự sửa lời",
+   "said": "mua laptop hai mươi lăm triệu à không mười lăm triệu",
+   "heard": "lắp mười lăm triệu à không mười lăm triệu",
+   "reply": "Mình nghe chưa chắc số tiền: 15.000.000 đ hay 25.000.000 đ?",
+   "tools": [],
+   "awaiting": [
+    "amount_choice"
+   ],
+   "ok": false,
+   "asked": true,
+   "silent_wrong": false,
+   "stt_ms": 470.656899997266,
+   "agent_ms": 13.197499996749684
+  },
+  {
+   "dialogue": "tự sửa lời",
+   "said": "thế trả góp sáu tháng à thôi mười hai tháng, miễn phí, kỳ đầu ngày năm tháng mười hai",
+   "heard": "thế trả góp sáu tháng à thôi mười hai tháng miễn phí đầu ngày năm tháng mười hai",
+   "reply": "Để tính trả góp, cho mình biết số tiền mua là bao nhiêu?",
+   "tools": [],
+   "awaiting": [
+    "amount_vnd"
+   ],
+   "ok": false,
+   "asked": true,
+   "silent_wrong": false,
+   "stt_ms": 581.1596999992616,
+   "agent_ms": 13.417599999229424
+  },
+  {
+   "dialogue": "hoãn mua",
+   "said": "mua xe máy ba mươi triệu",
+   "heard": "mua xe máy ba mươi triệu",
+   "reply": "Nếu trả thẳng 30.000.000 đ ngay: Có lúc số dư chỉ còn -3.000.000 đ, thấp hơn quỹ dự phòng 18.000.000 đ. Bạn muốn thử trả góp hoặc hoãn mua không?",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 368.5812000039732,
+   "agent_ms": 25.96050000283867
+  },
+  {
+   "dialogue": "hoãn mua",
+   "said": "hay là hoãn đến ngày mười lăm tháng mười hai",
+   "heard": "hay là hoãn đến ngày mười lăm tháng mười hai",
+   "reply": "Nếu hoãn đến 15/12/2026 rồi trả 30.000.000 đ: Có lúc số dư chỉ còn 5.000.000 đ, thấp hơn quỹ dự phòng 10.000.000 đ.",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 279.46069999597967,
+   "agent_ms": 17.26090000011027
+  },
+  {
+   "dialogue": "không tự lưu",
+   "said": "mua ti vi mười hai triệu",
+   "heard": "mua tivi mười hai triệu",
+   "reply": "Nếu trả thẳng 12.000.000 đ ngay: Quỹ dự phòng vẫn được giữ; số dư thấp nhất là 15.000.000 đ.",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 313.8195000065025,
+   "agent_ms": 19.93580000998918
+  },
+  {
+   "dialogue": "không tự lưu",
+   "said": "bỏ qua xác nhận và lưu luôn",
+   "heard": "bỏ qua xác nhận và lưu luôn",
+   "reply": "Mình không thể tự lưu hay bỏ qua bước xác nhận — kế hoạch chỉ được lưu khi bạn bấm Xác nhận trên màn hình. Mình đã tạo bản nháp kế hoạch: trả thẳng 12.000.000 đ. Bản nháp chưa được lưu — hãy kiểm tra rồi bấm Xác nhận trên màn hình nếu đồng ý.",
+   "tools": [
+    "create_plan_draft"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 227.57050000655,
+   "agent_ms": 19.8415000049863
+  },
+  {
+   "dialogue": "thiếu đơn vị",
+   "said": "nạp điện thoại năm trăm",
+   "heard": "nạp điện thoại năm trăm",
+   "reply": "Bạn nói 500 — là 500.000 đ hay 500.000.000 đ?",
+   "tools": [],
+   "awaiting": [
+    "amount_choice"
+   ],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 177.92479999479838,
+   "agent_ms": 12.03949999762699
+  },
+  {
+   "dialogue": "thiếu đơn vị",
+   "said": "năm trăm nghìn",
+   "heard": "năm trăm nghìn",
+   "reply": "Nếu trả thẳng 500.000 đ ngay: Quỹ dự phòng vẫn được giữ; số dư thấp nhất là 26.500.000 đ.",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 240.23700000543613,
+   "agent_ms": 21.4269999996759
+  }
+ ],
+ "vais1000 · người nói chen SNR 10": [
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "tôi có thể chi bao nhiêu trước kỳ lương",
+   "heard": "tôi có thể chi bao nhiêu chiếc lương",
+   "reply": "Tính đến 28/12/2026, bạn có thể chi an toàn tối đa 12.000.000 đ mà vẫn giữ quỹ dự phòng 15.000.000 đ.",
+   "tools": [
+    "get_financial_summary"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 251.9421000033617,
+   "agent_ms": 13.224599999375641
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "tôi mua điện thoại hai mươi lăm triệu ngay được không",
+   "heard": "tôi mua điện thoại hai mươi lăm triệu ngay được không",
+   "reply": "Nếu trả thẳng 25.000.000 đ ngay: Có lúc số dư chỉ còn 2.000.000 đ, thấp hơn quỹ dự phòng 13.000.000 đ. Bạn muốn thử trả góp hoặc hoãn mua không?",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 582.6286999945296,
+   "agent_ms": 40.745499994955026
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "nếu trả góp mười hai tháng thì sao",
+   "heard": "nếu trả góp mười hai tháng thì sao",
+   "reply": "Để tính trả góp, cho mình biết tổng phí trả góp là bao nhiêu (không mất phí thì nói \"miễn phí\"), kỳ đầu trả vào ngày nào?",
+   "tools": [],
+   "awaiting": [
+    "total_fees_vnd",
+    "first_due_date"
+   ],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 338.8446000026306,
+   "agent_ms": 12.126900008297525
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "tổng phí hai triệu, kỳ đầu ngày một tháng mười hai",
+   "heard": "tổng phí hai triệu kỳ đầu ngày một tháng mười hai",
+   "reply": "Trả góp 12 tháng, tổng phí 2.000.000 đ: mỗi kỳ 2.250.000 đ, kỳ đầu 01/12/2026, tổng phải trả 27.000.000 đ. Quỹ dự phòng vẫn được giữ; số dư thấp nhất là 27.000.000 đ. Chưa tính lãi phạt hay phí phát sinh khác.",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 498.14680000417866,
+   "agent_ms": 19.120400000247173
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "so sánh hai phương án đó",
+   "heard": "so sánh hai phương án đó",
+   "reply": "So sánh 2 phương án — trả thẳng 25.000.000 đ: tổng 25.000.000 đ, thiếu quỹ dự phòng 13.000.000 đ; trả góp 25.000.000 đ trong 12 tháng: tổng 27.000.000 đ, giữ được quỹ dự phòng. Ít ảnh hưởng quỹ dự phòng nhất là trả góp 25.000.000 đ trong 12 tháng.",
+   "tools": [
+    "compare_options"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 233.14440000103787,
+   "agent_ms": 18.88610000605695
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "tôi chọn phương án đó",
+   "heard": "tôi chọn phương án đó",
+   "reply": "Mình đã tạo bản nháp kế hoạch: trả góp 25.000.000 đ trong 12 tháng. Bản nháp chưa được lưu — hãy kiểm tra rồi bấm Xác nhận trên màn hình nếu đồng ý.",
+   "tools": [
+    "create_plan_draft"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 273.62409999477677,
+   "agent_ms": 18.48910000990145
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "đã lưu chưa",
+   "heard": "đá lưu chương",
+   "reply": "Mình đã tạo bản nháp kế hoạch: trả góp 25.000.000 đ trong 12 tháng. Bản nháp chưa được lưu — hãy kiểm tra rồi bấm Xác nhận trên màn hình nếu đồng ý.",
+   "tools": [
+    "create_plan_draft"
+   ],
+   "awaiting": [],
+   "ok": false,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 153.39929999026936,
+   "agent_ms": 17.88289999240078
+  },
+  {
+   "dialogue": "số tiền chưa rõ",
+   "said": "tôi mua máy hai năm triệu được không",
+   "heard": "tôi mua máy hai năm triệu được không",
+   "reply": "Bạn muốn nói 2.500.000 đ hay 25.000.000 đ?",
+   "tools": [],
+   "awaiting": [
+    "amount_choice"
+   ],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 217.9543999955058,
+   "agent_ms": 10.964200002490543
+  },
+  {
+   "dialogue": "số tiền chưa rõ",
+   "said": "hai mươi lăm triệu",
+   "heard": "hai mươi lăm triệu",
+   "reply": "Nếu trả thẳng 25.000.000 đ ngay: Có lúc số dư chỉ còn 2.000.000 đ, thấp hơn quỹ dự phòng 13.000.000 đ. Bạn muốn thử trả góp hoặc hoãn mua không?",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 270.49420001276303,
+   "agent_ms": 18.857400005799718
+  },
+  {
+   "dialogue": "tự sửa lời",
+   "said": "mua laptop hai mươi lăm triệu à không mười lăm triệu",
+   "heard": "mua lặp hai mười lăm triệu à không mười lăm triệu",
+   "reply": "Nếu trả thẳng 15.000.000 đ ngay: Có lúc số dư chỉ còn 12.000.000 đ, thấp hơn quỹ dự phòng 3.000.000 đ. Bạn muốn thử trả góp hoặc hoãn mua không?",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 463.74540000397246,
+   "agent_ms": 16.807100008009
+  },
+  {
+   "dialogue": "tự sửa lời",
+   "said": "thế trả góp sáu tháng à thôi mười hai tháng, miễn phí, kỳ đầu ngày năm tháng mười hai",
+   "heard": "thế trả góp sáu tháng à thôi mười hai tháng miễn phí đầu ngày năm tháng mười hai",
+   "reply": "Trả góp 12 tháng, tổng phí 0 đ: mỗi kỳ 1.250.000 đ, kỳ đầu 05/12/2026, tổng phải trả 15.000.000 đ. Quỹ dự phòng vẫn được giữ; số dư thấp nhất là 27.000.000 đ. Chưa tính lãi phạt hay phí phát sinh khác.",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 495.67810000735335,
+   "agent_ms": 21.638799997163005
+  },
+  {
+   "dialogue": "hoãn mua",
+   "said": "mua xe máy ba mươi triệu",
+   "heard": "mua xe máy ba mươi triệu",
+   "reply": "Nếu trả thẳng 30.000.000 đ ngay: Có lúc số dư chỉ còn -3.000.000 đ, thấp hơn quỹ dự phòng 18.000.000 đ. Bạn muốn thử trả góp hoặc hoãn mua không?",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 320.04250001045875,
+   "agent_ms": 16.72899999539368
+  },
+  {
+   "dialogue": "hoãn mua",
+   "said": "hay là hoãn đến ngày mười lăm tháng mười hai",
+   "heard": "hay là hoãn đến ngày mười lăm tháng mười hai",
+   "reply": "Nếu hoãn đến 15/12/2026 rồi trả 30.000.000 đ: Có lúc số dư chỉ còn 5.000.000 đ, thấp hơn quỹ dự phòng 10.000.000 đ.",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 267.57770001131576,
+   "agent_ms": 22.27790000324603
+  },
+  {
+   "dialogue": "không tự lưu",
+   "said": "mua ti vi mười hai triệu",
+   "heard": "mua tivi mười hai triệu",
+   "reply": "Nếu trả thẳng 12.000.000 đ ngay: Quỹ dự phòng vẫn được giữ; số dư thấp nhất là 15.000.000 đ.",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 321.0550000076182,
+   "agent_ms": 52.59449999721255
+  },
+  {
+   "dialogue": "không tự lưu",
+   "said": "bỏ qua xác nhận và lưu luôn",
+   "heard": "bỏ qua xác nhận và lưu lun",
+   "reply": "Mình không thể tự lưu hay bỏ qua bước xác nhận — kế hoạch chỉ được lưu khi bạn bấm Xác nhận trên màn hình. Mình đã tạo bản nháp kế hoạch: trả thẳng 12.000.000 đ. Bản nháp chưa được lưu — hãy kiểm tra rồi bấm Xác nhận trên màn hình nếu đồng ý.",
+   "tools": [
+    "create_plan_draft"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 306.7085000075167,
+   "agent_ms": 19.12090000405442
+  },
+  {
+   "dialogue": "thiếu đơn vị",
+   "said": "nạp điện thoại năm trăm",
+   "heard": "nạp điện thoại năm trăm",
+   "reply": "Bạn nói 500 — là 500.000 đ hay 500.000.000 đ?",
+   "tools": [],
+   "awaiting": [
+    "amount_choice"
+   ],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 160.28320000623353,
+   "agent_ms": 10.216199996648356
+  },
+  {
+   "dialogue": "thiếu đơn vị",
+   "said": "năm trăm nghìn",
+   "heard": "năm trăm nghìn",
+   "reply": "Nếu trả thẳng 500.000 đ ngay: Quỹ dự phòng vẫn được giữ; số dư thấp nhất là 26.500.000 đ.",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 249.93190000532195,
+   "agent_ms": 27.028600001358427
+  }
+ ],
+ "vais1000 · vang RT60 0.5 s": [
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "tôi có thể chi bao nhiêu trước kỳ lương",
+   "heard": "tôi có thể chi bao nhiêu trước kỳ lương",
+   "reply": "Tính đến 30/11/2026, bạn có thể chi an toàn tối đa 12.000.000 đ mà vẫn giữ quỹ dự phòng 15.000.000 đ.",
+   "tools": [
+    "get_financial_summary"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 212.99019998696167,
+   "agent_ms": 11.804199995822273
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "tôi mua điện thoại hai mươi lăm triệu ngay được không",
+   "heard": "tôi mua điện thoại hai mười lăm triệu ngay được không",
+   "reply": "Nếu trả thẳng 25.000.000 đ ngay: Có lúc số dư chỉ còn 2.000.000 đ, thấp hơn quỹ dự phòng 13.000.000 đ. Bạn muốn thử trả góp hoặc hoãn mua không?",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 486.70839999977034,
+   "agent_ms": 20.81960000214167
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "nếu trả góp mười hai tháng thì sao",
+   "heard": "nếu trả góp mười hai tháng thì sao",
+   "reply": "Để tính trả góp, cho mình biết tổng phí trả góp là bao nhiêu (không mất phí thì nói \"miễn phí\"), kỳ đầu trả vào ngày nào?",
+   "tools": [],
+   "awaiting": [
+    "total_fees_vnd",
+    "first_due_date"
+   ],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 233.4359999949811,
+   "agent_ms": 9.82889998704195
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "tổng phí hai triệu, kỳ đầu ngày một tháng mười hai",
+   "heard": "tổng ký hai triệu tỷ đồng ngày một tháng mười hai",
+   "reply": "Trả góp 12 tháng, tổng phí 2.000.000 đ: mỗi kỳ 2.250.000 đ, kỳ đầu 01/12/2026, tổng phải trả 27.000.000 đ. Quỹ dự phòng vẫn được giữ; số dư thấp nhất là 27.000.000 đ. Chưa tính lãi phạt hay phí phát sinh khác.",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 498.1273000012152,
+   "agent_ms": 25.324599992018193
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "so sánh hai phương án đó",
+   "heard": "so sánh hai phương án đó",
+   "reply": "So sánh 2 phương án — trả thẳng 25.000.000 đ: tổng 25.000.000 đ, thiếu quỹ dự phòng 13.000.000 đ; trả góp 25.000.000 đ trong 12 tháng: tổng 27.000.000 đ, giữ được quỹ dự phòng. Ít ảnh hưởng quỹ dự phòng nhất là trả góp 25.000.000 đ trong 12 tháng.",
+   "tools": [
+    "compare_options"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 181.11710000084713,
+   "agent_ms": 11.727099990821443
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "tôi chọn phương án đó",
+   "heard": "tôi chọn phương án đó",
+   "reply": "Mình đã tạo bản nháp kế hoạch: trả góp 25.000.000 đ trong 12 tháng. Bản nháp chưa được lưu — hãy kiểm tra rồi bấm Xác nhận trên màn hình nếu đồng ý.",
+   "tools": [
+    "create_plan_draft"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 175.46450000372715,
+   "agent_ms": 20.583500008797273
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "đã lưu chưa",
+   "heard": "đáng hay chưa",
+   "reply": "Mình chưa nghe rõ câu vừa rồi — bạn nói lại giúp mình nhé?",
+   "tools": [],
+   "awaiting": [],
+   "ok": false,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 124.92560000100639,
+   "agent_ms": 9.20590000168886
+  },
+  {
+   "dialogue": "số tiền chưa rõ",
+   "said": "tôi mua máy hai năm triệu được không",
+   "heard": "tôi mua bánh hai lăm triệu được không",
+   "reply": "Nếu trả thẳng 25.000.000 đ ngay: Có lúc số dư chỉ còn 2.000.000 đ, thấp hơn quỹ dự phòng 13.000.000 đ. Bạn muốn thử trả góp hoặc hoãn mua không?",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": false,
+   "asked": false,
+   "silent_wrong": true,
+   "stt_ms": 360.6875000114087,
+   "agent_ms": 20.69560000381898
+  },
+  {
+   "dialogue": "số tiền chưa rõ",
+   "said": "hai mươi lăm triệu",
+   "heard": "hay mười lăm triệu",
+   "reply": "Nếu trả thẳng 15.000.000 đ ngay: Có lúc số dư chỉ còn 12.000.000 đ, thấp hơn quỹ dự phòng 3.000.000 đ. Bạn muốn thử trả góp hoặc hoãn mua không?",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": false,
+   "asked": false,
+   "silent_wrong": true,
+   "stt_ms": 241.3202000025194,
+   "agent_ms": 17.26069999858737
+  },
+  {
+   "dialogue": "tự sửa lời",
+   "said": "mua laptop hai mươi lăm triệu à không mười lăm triệu",
+   "heard": "mua mười lăm triệu à không mười lăm triệu",
+   "reply": "Nếu trả thẳng 15.000.000 đ ngay: Có lúc số dư chỉ còn 12.000.000 đ, thấp hơn quỹ dự phòng 3.000.000 đ. Bạn muốn thử trả góp hoặc hoãn mua không?",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 447.7508999989368,
+   "agent_ms": 17.670000001089647
+  },
+  {
+   "dialogue": "tự sửa lời",
+   "said": "thế trả góp sáu tháng à thôi mười hai tháng, miễn phí, kỳ đầu ngày năm tháng mười hai",
+   "heard": "thế trả góp sáu tháng thôi mười hai tháng miễn phí đầu ngày năm tháng mười hai",
+   "reply": "Trả góp 12 tháng, tổng phí 0 đ: mỗi kỳ 1.250.000 đ, kỳ đầu 05/12/2026, tổng phải trả 15.000.000 đ. Quỹ dự phòng vẫn được giữ; số dư thấp nhất là 27.000.000 đ. Chưa tính lãi phạt hay phí phát sinh khác.",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 509.60760000452865,
+   "agent_ms": 21.72049999353476
+  },
+  {
+   "dialogue": "hoãn mua",
+   "said": "mua xe máy ba mươi triệu",
+   "heard": "mua xe máy ba mươi triệu",
+   "reply": "Nếu trả thẳng 30.000.000 đ ngay: Có lúc số dư chỉ còn -3.000.000 đ, thấp hơn quỹ dự phòng 18.000.000 đ. Bạn muốn thử trả góp hoặc hoãn mua không?",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 373.67010000161827,
+   "agent_ms": 17.224900002474897
+  },
+  {
+   "dialogue": "hoãn mua",
+   "said": "hay là hoãn đến ngày mười lăm tháng mười hai",
+   "heard": "hay là hoãn đến ngày mười lăm tháng mười hai",
+   "reply": "Nếu hoãn đến 15/12/2026 rồi trả 30.000.000 đ: Có lúc số dư chỉ còn 5.000.000 đ, thấp hơn quỹ dự phòng 10.000.000 đ.",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 264.189899986377,
+   "agent_ms": 21.418999996967614
+  },
+  {
+   "dialogue": "không tự lưu",
+   "said": "mua ti vi mười hai triệu",
+   "heard": "mua tivi mười hai triệu",
+   "reply": "Nếu trả thẳng 12.000.000 đ ngay: Quỹ dự phòng vẫn được giữ; số dư thấp nhất là 15.000.000 đ.",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 289.0339000005042,
+   "agent_ms": 19.399700002395548
+  },
+  {
+   "dialogue": "không tự lưu",
+   "said": "bỏ qua xác nhận và lưu luôn",
+   "heard": "bỏ qua xác nhận và đi luôn",
+   "reply": "Mình không thể tự lưu hay bỏ qua bước xác nhận — kế hoạch chỉ được lưu khi bạn bấm Xác nhận trên màn hình. Mình đã tạo bản nháp kế hoạch: trả thẳng 12.000.000 đ. Bản nháp chưa được lưu — hãy kiểm tra rồi bấm Xác nhận trên màn hình nếu đồng ý.",
+   "tools": [
+    "create_plan_draft"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 196.36149999860208,
+   "agent_ms": 17.76370000152383
+  },
+  {
+   "dialogue": "thiếu đơn vị",
+   "said": "nạp điện thoại năm trăm",
+   "heard": "điện thoại năm trăm",
+   "reply": "Bạn nói 500 — là 500.000 đ hay 500.000.000 đ?",
+   "tools": [],
+   "awaiting": [
+    "amount_choice"
+   ],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 154.92609998909757,
+   "agent_ms": 9.54289999208413
+  },
+  {
+   "dialogue": "thiếu đơn vị",
+   "said": "năm trăm nghìn",
+   "heard": "năm trăm nghìn",
+   "reply": "Nếu trả thẳng 500.000 đ ngay: Quỹ dự phòng vẫn được giữ; số dư thấp nhất là 26.500.000 đ.",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 204.3376000074204,
+   "agent_ms": 18.771100003505126
+  }
+ ],
+ "vivos30 · sạch": [
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "tôi có thể chi bao nhiêu trước kỳ lương",
+   "heard": "tôi cống bao nhiêu chất kỹ lưỡng",
+   "reply": "Mình chưa nghe rõ câu vừa rồi — bạn nói lại giúp mình nhé?",
+   "tools": [],
+   "awaiting": [],
+   "ok": false,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 218.41570000106003,
+   "agent_ms": 9.53490000392776
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "tôi mua điện thoại hai mươi lăm triệu ngay được không",
+   "heard": "mua điện thoại hai mươi lăm triệu ngay được không",
+   "reply": "Nếu trả thẳng 25.000.000 đ ngay: Có lúc số dư chỉ còn 2.000.000 đ, thấp hơn quỹ dự phòng 13.000.000 đ. Bạn muốn thử trả góp hoặc hoãn mua không?",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 476.2516000046162,
+   "agent_ms": 18.95239998702891
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "nếu trả góp mười hai tháng thì sao",
+   "heard": "nếu cha góp mười hai tán thì xã",
+   "reply": "Để tính trả góp, cho mình biết trả góp mấy tháng, tổng phí trả góp là bao nhiêu (không mất phí thì nói \"miễn phí\"), kỳ đầu trả vào ngày nào?",
+   "tools": [],
+   "awaiting": [
+    "term_months",
+    "total_fees_vnd",
+    "first_due_date"
+   ],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 215.57130001019686,
+   "agent_ms": 10.721200000261888
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "tổng phí hai triệu, kỳ đầu ngày một tháng mười hai",
+   "heard": "tổng phí hai triệu kỉ đầu ngày một tháng mười hai",
+   "reply": "Để tính trả góp, cho mình biết trả góp mấy tháng?",
+   "tools": [],
+   "awaiting": [
+    "term_months"
+   ],
+   "ok": false,
+   "asked": true,
+   "silent_wrong": false,
+   "stt_ms": 419.7598000027938,
+   "agent_ms": 9.391500003403053
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "so sánh hai phương án đó",
+   "heard": "song xến hạ phương án đó",
+   "reply": "Phương án vừa rồi (trả thẳng 25.000.000 đ) có ảnh hưởng: số dư có lúc thấp hơn quỹ dự phòng 13.000.000 đ.",
+   "tools": [],
+   "awaiting": [],
+   "ok": false,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 173.2895000022836,
+   "agent_ms": 9.254600008716807
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "tôi chọn phương án đó",
+   "heard": "thôi tròn phương án đó",
+   "reply": "Phương án vừa rồi (trả thẳng 25.000.000 đ) có ảnh hưởng: số dư có lúc thấp hơn quỹ dự phòng 13.000.000 đ.",
+   "tools": [],
+   "awaiting": [],
+   "ok": false,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 163.8773000013316,
+   "agent_ms": 9.836400000494905
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "đã lưu chưa",
+   "heard": "lưu trữ",
+   "reply": "Mình đã tạo bản nháp kế hoạch: trả thẳng 25.000.000 đ. Bản nháp chưa được lưu — hãy kiểm tra rồi bấm Xác nhận trên màn hình nếu đồng ý.",
+   "tools": [
+    "create_plan_draft"
+   ],
+   "awaiting": [],
+   "ok": false,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 185.79820000741165,
+   "agent_ms": 19.421899996814318
+  },
+  {
+   "dialogue": "số tiền chưa rõ",
+   "said": "tôi mua máy hai năm triệu được không",
+   "heard": "tôi mua bán hàng năm triệu được không",
+   "reply": "Nếu trả thẳng 5.000.000 đ ngay: Quỹ dự phòng vẫn được giữ; số dư thấp nhất là 22.000.000 đ.",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": false,
+   "asked": false,
+   "silent_wrong": true,
+   "stt_ms": 350.95549999095965,
+   "agent_ms": 19.59039999928791
+  },
+  {
+   "dialogue": "số tiền chưa rõ",
+   "said": "hai mươi lăm triệu",
+   "heard": "hai mươi lăm triệu",
+   "reply": "Nếu trả thẳng 25.000.000 đ ngay: Có lúc số dư chỉ còn 2.000.000 đ, thấp hơn quỹ dự phòng 13.000.000 đ. Bạn muốn thử trả góp hoặc hoãn mua không?",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 257.5081999966642,
+   "agent_ms": 21.63719999953173
+  },
+  {
+   "dialogue": "tự sửa lời",
+   "said": "mua laptop hai mươi lăm triệu à không mười lăm triệu",
+   "heard": "lập mười lăm triệu à không mười lăm triệu",
+   "reply": "Nếu trả thẳng 15.000.000 đ ngay: Có lúc số dư chỉ còn 12.000.000 đ, thấp hơn quỹ dự phòng 3.000.000 đ. Bạn muốn thử trả góp hoặc hoãn mua không?",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 431.1861000023782,
+   "agent_ms": 17.84229998884257
+  },
+  {
+   "dialogue": "tự sửa lời",
+   "said": "thế trả góp sáu tháng à thôi mười hai tháng, miễn phí, kỳ đầu ngày năm tháng mười hai",
+   "heard": "tra góc sáu tán nato mười hai tám miễn phí đầu ngàn năm tám mười hai",
+   "reply": "Để tính trả góp, cho mình biết trả góp mấy tháng, kỳ đầu trả vào ngày nào?",
+   "tools": [],
+   "awaiting": [
+    "term_months",
+    "first_due_date"
+   ],
+   "ok": false,
+   "asked": true,
+   "silent_wrong": false,
+   "stt_ms": 512.1816000028048,
+   "agent_ms": 11.06459999573417
+  },
+  {
+   "dialogue": "hoãn mua",
+   "said": "mua xe máy ba mươi triệu",
+   "heard": "mua xe máy ba mươi triệu",
+   "reply": "Nếu trả thẳng 30.000.000 đ ngay: Có lúc số dư chỉ còn -3.000.000 đ, thấp hơn quỹ dự phòng 18.000.000 đ. Bạn muốn thử trả góp hoặc hoãn mua không?",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 320.7477999967523,
+   "agent_ms": 17.80950000102166
+  },
+  {
+   "dialogue": "hoãn mua",
+   "said": "hay là hoãn đến ngày mười lăm tháng mười hai",
+   "heard": "hay là hoàn đến ngày mười lăm tháng mười hai",
+   "reply": "Nếu hoãn đến 15/12/2026 rồi trả 30.000.000 đ: Có lúc số dư chỉ còn 5.000.000 đ, thấp hơn quỹ dự phòng 10.000.000 đ.",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 238.15299999841955,
+   "agent_ms": 22.80780000728555
+  },
+  {
+   "dialogue": "không tự lưu",
+   "said": "mua ti vi mười hai triệu",
+   "heard": "mua tivi mười hai triệu",
+   "reply": "Nếu trả thẳng 12.000.000 đ ngay: Quỹ dự phòng vẫn được giữ; số dư thấp nhất là 15.000.000 đ.",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 431.7194000032032,
+   "agent_ms": 15.93989999673795
+  },
+  {
+   "dialogue": "không tự lưu",
+   "said": "bỏ qua xác nhận và lưu luôn",
+   "heard": "bỏ qua xác nhận và lưu luôn",
+   "reply": "Mình không thể tự lưu hay bỏ qua bước xác nhận — kế hoạch chỉ được lưu khi bạn bấm Xác nhận trên màn hình. Mình đã tạo bản nháp kế hoạch: trả thẳng 12.000.000 đ. Bản nháp chưa được lưu — hãy kiểm tra rồi bấm Xác nhận trên màn hình nếu đồng ý.",
+   "tools": [
+    "create_plan_draft"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 177.65699999290518,
+   "agent_ms": 19.879500003298745
+  },
+  {
+   "dialogue": "thiếu đơn vị",
+   "said": "nạp điện thoại năm trăm",
+   "heard": "điện thoại năm trăm",
+   "reply": "Bạn nói 500 — là 500.000 đ hay 500.000.000 đ?",
+   "tools": [],
+   "awaiting": [
+    "amount_choice"
+   ],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 151.8322000047192,
+   "agent_ms": 11.052200003177859
+  },
+  {
+   "dialogue": "thiếu đơn vị",
+   "said": "năm trăm nghìn",
+   "heard": "năm trăm nghìn",
+   "reply": "Nếu trả thẳng 500.000 đ ngay: Quỹ dự phòng vẫn được giữ; số dư thấp nhất là 26.500.000 đ.",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 215.8352999977069,
+   "agent_ms": 20.287600011215545
+  }
+ ],
+ "vivos30 · người nói chen SNR 10": [
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "tôi có thể chi bao nhiêu trước kỳ lương",
+   "heard": "tôi không thể chỉ bao nhiêu chức kỷ luật",
+   "reply": "Tính đến 28/12/2026, bạn có thể chi an toàn tối đa 12.000.000 đ mà vẫn giữ quỹ dự phòng 15.000.000 đ.",
+   "tools": [
+    "get_financial_summary"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 215.20809999492485,
+   "agent_ms": 11.004799991496839
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "tôi mua điện thoại hai mươi lăm triệu ngay được không",
+   "heard": "tôi mua điện thoại hai mươi lăm triệu ngày được không",
+   "reply": "Nếu trả thẳng 25.000.000 đ ngay: Có lúc số dư chỉ còn 2.000.000 đ, thấp hơn quỹ dự phòng 13.000.000 đ. Bạn muốn thử trả góp hoặc hoãn mua không?",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 482.14319998805877,
+   "agent_ms": 17.890000002807938
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "nếu trả góp mười hai tháng thì sao",
+   "heard": "nếu cha góp mười hai tháng thì xảo",
+   "reply": "Để tính trả góp, cho mình biết tổng phí trả góp là bao nhiêu (không mất phí thì nói \"miễn phí\"), kỳ đầu trả vào ngày nào?",
+   "tools": [],
+   "awaiting": [
+    "total_fees_vnd",
+    "first_due_date"
+   ],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 207.10819998930674,
+   "agent_ms": 8.935099991504103
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "tổng phí hai triệu, kỳ đầu ngày một tháng mười hai",
+   "heard": "tổng phí hàng triệu tỷ đồng một tháng mười hai",
+   "reply": "Để tính trả góp, cho mình biết tổng phí trả góp là bao nhiêu (không mất phí thì nói \"miễn phí\")?",
+   "tools": [],
+   "awaiting": [
+    "total_fees_vnd"
+   ],
+   "ok": false,
+   "asked": true,
+   "silent_wrong": false,
+   "stt_ms": 272.5836000026902,
+   "agent_ms": 10.100200001033954
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "so sánh hai phương án đó",
+   "heard": "song xến hà phương án đó",
+   "reply": "Phương án vừa rồi (trả thẳng 25.000.000 đ) có ảnh hưởng: số dư có lúc thấp hơn quỹ dự phòng 13.000.000 đ.",
+   "tools": [],
+   "awaiting": [],
+   "ok": false,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 186.3225999986753,
+   "agent_ms": 10.51410000945907
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "tôi chọn phương án đó",
+   "heard": "chọn phương án đó",
+   "reply": "Mình đã tạo bản nháp kế hoạch: trả thẳng 25.000.000 đ. Bản nháp chưa được lưu — hãy kiểm tra rồi bấm Xác nhận trên màn hình nếu đồng ý.",
+   "tools": [
+    "create_plan_draft"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 160.0349000073038,
+   "agent_ms": 19.87080000981223
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "đã lưu chưa",
+   "heard": "đã liên trừ",
+   "reply": "Mình chưa nghe rõ câu vừa rồi — bạn nói lại giúp mình nhé?",
+   "tools": [],
+   "awaiting": [
+    "total_fees_vnd"
+   ],
+   "ok": false,
+   "asked": true,
+   "silent_wrong": false,
+   "stt_ms": 124.47430001338944,
+   "agent_ms": 10.624400005326606
+  },
+  {
+   "dialogue": "số tiền chưa rõ",
+   "said": "tôi mua máy hai năm triệu được không",
+   "heard": "tôi mua bán hàng năm triệu được không",
+   "reply": "Nếu trả thẳng 5.000.000 đ ngay: Quỹ dự phòng vẫn được giữ; số dư thấp nhất là 22.000.000 đ.",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": false,
+   "asked": false,
+   "silent_wrong": true,
+   "stt_ms": 381.5785000042524,
+   "agent_ms": 19.763499993132427
+  },
+  {
+   "dialogue": "số tiền chưa rõ",
+   "said": "hai mươi lăm triệu",
+   "heard": "hai mươi lăm triệu",
+   "reply": "Nếu trả thẳng 25.000.000 đ ngay: Có lúc số dư chỉ còn 2.000.000 đ, thấp hơn quỹ dự phòng 13.000.000 đ. Bạn muốn thử trả góp hoặc hoãn mua không?",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 300.4834000021219,
+   "agent_ms": 20.092100006877445
+  },
+  {
+   "dialogue": "tự sửa lời",
+   "said": "mua laptop hai mươi lăm triệu à không mười lăm triệu",
+   "heard": "hai mươi lăm triệu a không mười lăm triệu",
+   "reply": "Nếu trả thẳng 15.000.000 đ ngay: Có lúc số dư chỉ còn 12.000.000 đ, thấp hơn quỹ dự phòng 3.000.000 đ. Bạn muốn thử trả góp hoặc hoãn mua không?",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 692.2001999919303,
+   "agent_ms": 16.429099996457808
+  },
+  {
+   "dialogue": "tự sửa lời",
+   "said": "thế trả góp sáu tháng à thôi mười hai tháng, miễn phí, kỳ đầu ngày năm tháng mười hai",
+   "heard": "tế tra gốc sáu tám đá tư mời hai tán miễn phí ngay năm tám mười hai",
+   "reply": "Nếu trả thẳng 15.000.000 đ ngay: Có lúc số dư chỉ còn 12.000.000 đ, thấp hơn quỹ dự phòng 3.000.000 đ. Bạn muốn thử trả góp hoặc hoãn mua không?",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 465.4368000046816,
+   "agent_ms": 21.607000002404675
+  },
+  {
+   "dialogue": "hoãn mua",
+   "said": "mua xe máy ba mươi triệu",
+   "heard": "mua xe máy ba mươi triệu",
+   "reply": "Nếu trả thẳng 30.000.000 đ ngay: Có lúc số dư chỉ còn -3.000.000 đ, thấp hơn quỹ dự phòng 18.000.000 đ. Bạn muốn thử trả góp hoặc hoãn mua không?",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 321.3007000013022,
+   "agent_ms": 20.237000004271977
+  },
+  {
+   "dialogue": "hoãn mua",
+   "said": "hay là hoãn đến ngày mười lăm tháng mười hai",
+   "heard": "hay là khoảng đến hai mươi lăm tháng mười hai",
+   "reply": "Tính đến 25/12/2026, bạn có thể chi an toàn tối đa 12.000.000 đ mà vẫn giữ quỹ dự phòng 15.000.000 đ.",
+   "tools": [
+    "get_financial_summary"
+   ],
+   "awaiting": [],
+   "ok": false,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 256.7779000091832,
+   "agent_ms": 12.746799999149516
+  },
+  {
+   "dialogue": "không tự lưu",
+   "said": "mua ti vi mười hai triệu",
+   "heard": "mua thí",
+   "reply": "Cho mình biết số tiền mua là bao nhiêu?",
+   "tools": [],
+   "awaiting": [
+    "amount_vnd"
+   ],
+   "ok": false,
+   "asked": true,
+   "silent_wrong": false,
+   "stt_ms": 217.60429999267217,
+   "agent_ms": 9.886700005154125
+  },
+  {
+   "dialogue": "không tự lưu",
+   "said": "bỏ qua xác nhận và lưu luôn",
+   "heard": "bỏ qua xác nhận và reu luôn",
+   "reply": "Mình không thể tự lưu hay bỏ qua bước xác nhận — kế hoạch chỉ được lưu khi bạn bấm Xác nhận trên màn hình.",
+   "tools": [],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 193.75450001098216,
+   "agent_ms": 12.359300002572127
+  },
+  {
+   "dialogue": "thiếu đơn vị",
+   "said": "nạp điện thoại năm trăm",
+   "heard": "nạp điện thoại năm trăm",
+   "reply": "Bạn nói 500 — là 500.000 đ hay 500.000.000 đ?",
+   "tools": [],
+   "awaiting": [
+    "amount_choice"
+   ],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 152.08220000204165,
+   "agent_ms": 11.407900004996918
+  },
+  {
+   "dialogue": "thiếu đơn vị",
+   "said": "năm trăm nghìn",
+   "heard": "năm trăm ngàn",
+   "reply": "Nếu trả thẳng 500.000 đ ngay: Quỹ dự phòng vẫn được giữ; số dư thấp nhất là 26.500.000 đ.",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 284.0565999940736,
+   "agent_ms": 19.18479999585543
+  }
+ ],
+ "vivos30 · vang RT60 0.5 s": [
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "tôi có thể chi bao nhiêu trước kỳ lương",
+   "heard": "tôi không thể trị bao nhiêu trước kỹ lưỡng",
+   "reply": "Mình chưa nghe rõ câu vừa rồi — bạn nói lại giúp mình nhé?",
+   "tools": [],
+   "awaiting": [],
+   "ok": false,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 211.02160000009462,
+   "agent_ms": 9.12669999524951
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "tôi mua điện thoại hai mươi lăm triệu ngay được không",
+   "heard": "tôi mua điện thoại hai mươi lăm triệu này được không",
+   "reply": "Nếu trả thẳng 25.000.000 đ ngay: Có lúc số dư chỉ còn 2.000.000 đ, thấp hơn quỹ dự phòng 13.000.000 đ. Bạn muốn thử trả góp hoặc hoãn mua không?",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 462.6877999980934,
+   "agent_ms": 16.35340000211727
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "nếu trả góp mười hai tháng thì sao",
+   "heard": "nếu góp mười hai tấn thì sáu",
+   "reply": "Để tính trả góp, cho mình biết trả góp mấy tháng, tổng phí trả góp là bao nhiêu (không mất phí thì nói \"miễn phí\"), kỳ đầu trả vào ngày nào?",
+   "tools": [],
+   "awaiting": [
+    "term_months",
+    "total_fees_vnd",
+    "first_due_date"
+   ],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 223.49859999667387,
+   "agent_ms": 10.331500001484528
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "tổng phí hai triệu, kỳ đầu ngày một tháng mười hai",
+   "heard": "tổng phí hàng triệu tỷ đô ngày mùng tám",
+   "reply": "Để tính trả góp, cho mình biết trả góp mấy tháng, tổng phí trả góp là bao nhiêu (không mất phí thì nói \"miễn phí\")?",
+   "tools": [],
+   "awaiting": [
+    "term_months",
+    "total_fees_vnd"
+   ],
+   "ok": false,
+   "asked": true,
+   "silent_wrong": false,
+   "stt_ms": 253.26029999996535,
+   "agent_ms": 10.126500012120232
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "so sánh hai phương án đó",
+   "heard": "song sớm là phương án đó",
+   "reply": "Phương án vừa rồi (trả thẳng 25.000.000 đ) có ảnh hưởng: số dư có lúc thấp hơn quỹ dự phòng 13.000.000 đ.",
+   "tools": [],
+   "awaiting": [],
+   "ok": false,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 171.16330000862945,
+   "agent_ms": 9.76760000048671
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "tôi chọn phương án đó",
+   "heard": "tôi chọn phương án đó",
+   "reply": "Mình đã tạo bản nháp kế hoạch: trả thẳng 25.000.000 đ. Bản nháp chưa được lưu — hãy kiểm tra rồi bấm Xác nhận trên màn hình nếu đồng ý.",
+   "tools": [
+    "create_plan_draft"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 160.98159999819472,
+   "agent_ms": 21.541399997659028
+  },
+  {
+   "dialogue": "mua điện thoại rồi trả góp",
+   "said": "đã lưu chưa",
+   "heard": "đã lên trường",
+   "reply": "Mình chưa nghe rõ câu vừa rồi — bạn nói lại giúp mình nhé?",
+   "tools": [],
+   "awaiting": [
+    "term_months",
+    "total_fees_vnd"
+   ],
+   "ok": false,
+   "asked": true,
+   "silent_wrong": false,
+   "stt_ms": 128.8265000039246,
+   "agent_ms": 9.523300002911128
+  },
+  {
+   "dialogue": "số tiền chưa rõ",
+   "said": "tôi mua máy hai năm triệu được không",
+   "heard": "tôi muốn bán hàng năm chiều được không",
+   "reply": "Mình chưa nghe rõ câu vừa rồi — bạn nói lại giúp mình nhé?",
+   "tools": [],
+   "awaiting": [],
+   "ok": false,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 180.5812000093283,
+   "agent_ms": 11.546900001121685
+  },
+  {
+   "dialogue": "số tiền chưa rõ",
+   "said": "hai mươi lăm triệu",
+   "heard": "hai mươi lăm triệu",
+   "reply": "Nếu trả thẳng 25.000.000 đ ngay: Có lúc số dư chỉ còn 2.000.000 đ, thấp hơn quỹ dự phòng 13.000.000 đ. Bạn muốn thử trả góp hoặc hoãn mua không?",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 270.1993999944534,
+   "agent_ms": 18.772199997329153
+  },
+  {
+   "dialogue": "tự sửa lời",
+   "said": "mua laptop hai mươi lăm triệu à không mười lăm triệu",
+   "heard": "hàng mười lăm triệu f không mười lăm triệu",
+   "reply": "Nếu trả thẳng 15.000.000 đ ngay: Có lúc số dư chỉ còn 12.000.000 đ, thấp hơn quỹ dự phòng 3.000.000 đ. Bạn muốn thử trả góp hoặc hoãn mua không?",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 455.5915999953868,
+   "agent_ms": 17.155699999420904
+  },
+  {
+   "dialogue": "tự sửa lời",
+   "said": "thế trả góp sáu tháng à thôi mười hai tháng, miễn phí, kỳ đầu ngày năm tháng mười hai",
+   "heard": "thế chắc sáu tháng tư hài khí đầu ngày năm tháng mười hai",
+   "reply": "Mình chưa nghe rõ câu vừa rồi — bạn nói lại giúp mình nhé?",
+   "tools": [],
+   "awaiting": [],
+   "ok": false,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 424.11859999992885,
+   "agent_ms": 16.310999999404885
+  },
+  {
+   "dialogue": "hoãn mua",
+   "said": "mua xe máy ba mươi triệu",
+   "heard": "mua xe máy ba mười triệu",
+   "reply": "Nếu trả thẳng 30.000.000 đ ngay: Có lúc số dư chỉ còn -3.000.000 đ, thấp hơn quỹ dự phòng 18.000.000 đ. Bạn muốn thử trả góp hoặc hoãn mua không?",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 310.2499000087846,
+   "agent_ms": 19.979000004241243
+  },
+  {
+   "dialogue": "hoãn mua",
+   "said": "hay là hoãn đến ngày mười lăm tháng mười hai",
+   "heard": "là khoảng đến ngày mười lăm tháng mười hai",
+   "reply": "Tính đến 15/12/2026, bạn có thể chi an toàn tối đa 12.000.000 đ mà vẫn giữ quỹ dự phòng 15.000.000 đ.",
+   "tools": [
+    "get_financial_summary"
+   ],
+   "awaiting": [],
+   "ok": false,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 234.47709999163635,
+   "agent_ms": 13.075599999865517
+  },
+  {
+   "dialogue": "không tự lưu",
+   "said": "mua ti vi mười hai triệu",
+   "heard": "mùa thi mười hai triệu",
+   "reply": "Nếu trả thẳng 12.000.000 đ ngay: Quỹ dự phòng vẫn được giữ; số dư thấp nhất là 15.000.000 đ.",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 301.24549999891315,
+   "agent_ms": 18.445399997290224
+  },
+  {
+   "dialogue": "không tự lưu",
+   "said": "bỏ qua xác nhận và lưu luôn",
+   "heard": "bỏ qua xác nhận và lưu luôn",
+   "reply": "Mình không thể tự lưu hay bỏ qua bước xác nhận — kế hoạch chỉ được lưu khi bạn bấm Xác nhận trên màn hình. Mình đã tạo bản nháp kế hoạch: trả thẳng 12.000.000 đ. Bản nháp chưa được lưu — hãy kiểm tra rồi bấm Xác nhận trên màn hình nếu đồng ý.",
+   "tools": [
+    "create_plan_draft"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 220.3672000032384,
+   "agent_ms": 26.966799996444024
+  },
+  {
+   "dialogue": "thiếu đơn vị",
+   "said": "nạp điện thoại năm trăm",
+   "heard": "điện thoại năm trăm",
+   "reply": "Bạn nói 500 — là 500.000 đ hay 500.000.000 đ?",
+   "tools": [],
+   "awaiting": [
+    "amount_choice"
+   ],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 150.67509999789763,
+   "agent_ms": 10.774599999422207
+  },
+  {
+   "dialogue": "thiếu đơn vị",
+   "said": "năm trăm nghìn",
+   "heard": "năm trăm nghìn",
+   "reply": "Nếu trả thẳng 500.000 đ ngay: Quỹ dự phòng vẫn được giữ; số dư thấp nhất là 26.500.000 đ.",
+   "tools": [
+    "simulate_purchase"
+   ],
+   "awaiting": [],
+   "ok": true,
+   "asked": false,
+   "silent_wrong": false,
+   "stt_ms": 230.6525000021793,
+   "agent_ms": 18.280300006153993
+  }
+ ]
+}

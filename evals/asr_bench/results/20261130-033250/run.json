@@ -1,0 +1,23 @@
+{
+  "started": "2026-11-30T03:32:50",
+  "machine": "AMD64 Family 23 Model 96 Stepping 1, AuthenticAMD",
+  "os": "Windows-11-10.0.26300-SP0",
+  "cpu_count": 6,
+  "threads": 1,
+  "conditions": [
+    "clean"
+  ],
+  "sets": {
+    "finance_tts": 160
+  },
+  "versions": {
+    "sherpa-onnx": "2.0.3",
+    "faster-whisper": "1.2.1",
+    "ctranslate2": "4.9.1",
+    "onnxruntime": "1.32.0",
+    "jiwer": "4.0.0"
+  },
+  "engines": {
+    "fintwin-pipeline-silero": "fintwin.voice pipeline + sherpa-onnx asr-models/sherpa-onnx-zipformer-vi-int8-2025-04-20"
+  }
+}

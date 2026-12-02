@@ -4,6 +4,8 @@ const SAMPLE_RATE = 24_000;
 const BLOCK_SAMPLES = SAMPLE_RATE / 10;
 const MAX_QUEUED_BLOCKS = 8;
 const START_LEAD_SECONDS = 0.025;
+/** Spoken replies play a little faster than the model speaks; 1 is the original speed. */
+export const PLAYBACK_RATE = 1.15;
 const REQUEST_IDLE_MS = 15_000;
 const AUDIO_UNLOCK_MS = 2_000;
 
@@ -158,6 +160,7 @@ export class StreamingSpeechPlayer {
   private schedule(playback: Playback, context: AudioContext, buffer: AudioBuffer): Promise<void> {
     const source = context.createBufferSource();
     source.buffer = buffer;
+    source.playbackRate.value = PLAYBACK_RATE;
     source.connect(context.destination);
     let finish!: () => void;
     const done = new Promise<void>((resolve) => {
@@ -172,7 +175,7 @@ export class StreamingSpeechPlayer {
     playback.sources.set(source, { finish, done });
     const start = Math.max(playback.nextStart, context.currentTime + START_LEAD_SECONDS);
     source.start(start);
-    playback.nextStart = start + buffer.duration;
+    playback.nextStart = start + buffer.duration / PLAYBACK_RATE;
     return done;
   }
 

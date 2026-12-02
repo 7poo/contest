@@ -228,9 +228,9 @@ Session realtime không cung cấp tool khai báo cho provider. Quyền ghi kế
 
 ### Adapter voice nội bộ (VO-2/3/5)
 
-- `POST /voice/transcribe` cần bearer FinTwin, `Content-Type: application/octet-stream` và PCM16LE mono 16 kHz, tối đa 30 giây (960.000 byte). Response `{transcript}` có tối đa 2.000 ký tự. Chuỗi rỗng nghĩa là chưa nghe rõ. Web chỉ gửi transcript cuối, không rỗng vào `/agent/turns`, kèm cursor và UUID của lượt.
-- `POST /voice/speech` cần bearer FinTwin và JSON `{turn_id, snapshot_id}`. Giá trị đọc lấy từ response `/agent/turns` hiện hành của phiên, trong bộ nhớ có TTL 120 giây. Server kiểm chủ phiên, snapshot, version và lượt. Response stream PCM16LE mono 24 kHz, `Content-Type: application/octet-stream` và `Cache-Control: no-store`. Endpoint không nhận text tùy ý. Mã lỗi gồm 404 khi không có lượt, 409 khi dữ liệu/lượt đã cũ, 429 khi quá tải, 503 khi voice chưa bật hoặc worker không sẵn sàng.
-- API gọi worker tại `FINTWIN_VOICE_WORKER_URL` bằng `FINTWIN_VOICE_WORKER_TOKEN` giữ ở server. Worker nhận PCM tại `/internal/voice/transcribe` và `{text}` tại `/internal/voice/speech`. Chạy worker trên loopback hoặc mạng nội bộ. Không lưu audio/transcript trong DB hay log. Cờ `VITE_FINTWIN_LOCAL_VOICE_ENABLED` và `VITE_FINTWIN_DUPLEX_VOICE_ENABLED` bật adapter web và chế độ nghe liên tục tương ứng. Ghi kế hoạch vẫn cần xác nhận UI.
+- `POST /voice/transcribe` cần bearer FinTwin, `Content-Type: application/octet-stream` và PCM16LE mono 16 kHz, tối đa 30 giây (960.000 byte). Response `{transcript}` có tối đa 2.000 ký tự. Chuỗi rỗng nghĩa là chưa nghe rõ. Web giữ audio và transcript trung gian trong bộ nhớ; transcript cuối được gửi như `input_text` tới `/conversations/{id}/turns` cùng cursor và UUID của lượt, rồi lưu như tin nhắn người dùng trong hội thoại.
+- `POST /voice/speech` cần bearer FinTwin và JSON `{turn_id, snapshot_id}`. Giá trị đọc lấy từ lượt gần nhất đã lưu thành công của phiên, dù lượt đó đến từ `/agent/turns` hay `/conversations/{id}/turns`; bản text chỉ giữ trong bộ nhớ với TTL 120 giây. Server kiểm chủ phiên, snapshot, version và lượt. Response stream PCM16LE mono 24 kHz, `Content-Type: application/octet-stream` và `Cache-Control: no-store`. Endpoint không nhận text tùy ý. Mã lỗi gồm 404 khi không có lượt, 409 khi dữ liệu/lượt đã cũ, 429 khi quá tải, 503 khi voice chưa bật hoặc worker không sẵn sàng.
+- API gọi worker tại `FINTWIN_VOICE_WORKER_URL` bằng `FINTWIN_VOICE_WORKER_TOKEN` giữ ở server. Worker nhận PCM tại `/internal/voice/transcribe` và `{text}` tại `/internal/voice/speech`. Chạy worker trên loopback hoặc mạng nội bộ. Không lưu audio hoặc transcript trung gian trong DB hay log; transcript cuối do người dùng gửi được lưu như tin nhắn hội thoại. Cờ `VITE_FINTWIN_LOCAL_VOICE_ENABLED` và `VITE_FINTWIN_DUPLEX_VOICE_ENABLED` bật adapter web và chế độ nghe liên tục tương ứng. Ghi kế hoạch vẫn cần xác nhận UI.
 
 ## v0.6 — Text gateway contract (`POST /agent/turns`)
 
@@ -454,3 +454,25 @@ Ba API sau yêu cầu bearer của phiên demo. Backend lấy `session_id` từ 
 `POST /bills/read-image` yêu cầu bearer của phiên và body nhị phân là ảnh JPEG, PNG, GIF hoặc WebP tối đa 5 MB. Server gửi ảnh tới DeepSeek `deepseek-flash` bằng `FINTWIN_DEEPSEEK_API_KEY`. Đáp ứng là `{"items":[{"name":"Phở","amount_vnd":50000}],"total_vnd":50000}`; số tiền không rõ là `null`. Đầu ra chỉ là gợi ý, không tạo bản nháp hay ghi sổ. Ảnh không được ứng dụng lưu; người dùng cần kiểm tra trước khi tạo bản chia. Tên món chỉ hiển thị khi chỉnh sửa và không được lưu vào bản chia. Phí và giảm giá có thể phải điều chỉnh thủ công. Thiếu key trả 503; ảnh sai trả 422, quá lớn 413, giới hạn lượt 429 và lỗi provider 502. Detail của 502 phân biệt lỗi ảnh, xác thực, số dư, giới hạn lượt, kết nối, không tìm thấy món và lỗi khác bằng thông báo cố định, không đưa nội dung provider ra client. Giới hạn lượt là theo process, không phải giới hạn phân tán.
 
 Mở rộng body đầu vào cho HEIC, HEIF, AVIF, BMP và TIFF: server giải mã ảnh hợp lệ, áp dụng hướng EXIF và chuyển ảnh đầu tiên sang JPEG trong bộ nhớ trước khi gửi DeepSeek. Giới hạn đầu vào 5 MB; ảnh chuyển đổi không vượt 8.192 pixel mỗi chiều hoặc 40 triệu pixel. Ảnh lỗi, sai định dạng hoặc vượt giới hạn kích thước pixel trả 422; không lưu file hoặc metadata vào ứng dụng.
+
+## H?i tho?i ?? l?u
+
+Web dùng các route dưới đây với bearer của phiên demo. Mỗi phiên hội thoại thuộc đúng một `session_id`; tạo phiên chat mới không tạo lại hồ sơ demo. `GET /conversations` trả tối đa 30 phiên mới nhất với `id`, `title`, `created_at`. Transcript giới hạn 200 tin nhắn/phiên và chỉ trả về cho chủ phiên.
+
+| Method | Route | Request và response |
+| --- | --- | --- |
+| POST | `/conversations` | Tạo chat rỗng; trả `{id, messages: []}`. |
+| GET | `/conversations` | Trả `{conversations: [{id, title, created_at}]}`. |
+| GET | `/conversations/{id}` | Trả `{id, messages: [{id, role, text}]}` theo thứ tự gửi. |
+| DELETE | `/conversations/{id}` | Xóa hội thoại và tin nhắn thuộc phiên hiện tại trong một transaction, trả 204; không tìm thấy hoặc không thuộc phiên trả 404. Không xóa hồ sơ, giao dịch hoặc kế hoạch đã lưu. |
+| POST | `/conversations/{id}/turns` | Body như `/agent/turns`; response cùng envelope `AgentTurnResponse`. Lưu cả câu hỏi và câu trả lời. |
+
+### v0.12 — Saved conversation dùng typed gateway (đã triển khai, 02/12/2026)
+
+`/conversations/{id}/turns` dùng cùng text gateway với `/agent/turns` cho câu hỏi tài chính: parser và typed server tools xác định số liệu; model không tính tiền. Khi còn thiếu dữ kiện, trợ lý hỏi từng trường cần thiết bằng một câu ngắn rồi tiếp tục khi người dùng trả lời. Số dư người dùng tự nêu không thay thế số dư đã xác nhận trong hồ sơ; trợ lý hỏi người dùng muốn tính theo hồ sơ hiện tại hay cập nhật hồ sơ qua draft/confirm. Một lượt mua đủ dữ kiện có thể trả `ui.cashflow`; câu “tạo bản nháp” có thể tạo `ui.draft` pending. Kế hoạch chỉ được lưu sau thao tác xác nhận UI qua route idempotent hiện có.
+
+Một conversation chỉ xử lý một lượt tại một thời điểm. Lượt chồng lấn trả 409 với `detail="agent turn is still processing; retry with the same request_id"`; gửi lại đúng `request_id` sẽ replay kết quả khi lượt trước hoàn tất. Tin nhắn được append theo sequence sau khi kết quả được tạo và khóa row hội thoại.
+
+Execution guard nằm trong process và có giới hạn 1.024 chat; với nhiều API worker vẫn cần lock dùng chung trước khi public. Transaction append khóa row để sequence transcript không trùng trong PostgreSQL.
+
+Câu xã giao hoặc trò chuyện thông thường không đi vào parser tài chính: backend có thể gửi tối đa sáu tin nhắn gần nhất của đúng cuộc hội thoại tới DeepSeek để tạo câu trả lời ngắn bằng JSON có kiểm tra. Nhánh social từ chối phản hồi dài, có nhiều hơn một câu hỏi, chứa số/đơn vị tiền/phần trăm hoặc lời khuyên tài chính. Model không được trả số liệu hay lời khuyên tài chính trong nhánh này; câu hỏi tài chính đi qua cùng typed gateway như `/agent/turns`. Nếu provider lỗi hoặc bị giới hạn lượt, backend dùng lời đáp ngắn, không trả menu chức năng. Frame mua sắm và tham chiếu phương án trong chat được scope theo conversation ID; mở chat mới không nhận frame của chat trước. Planning workflow vẫn thuộc session và phải tiếp tục bằng `workflow_id`/`workflow_revision` đã được trả về; chat mới không tự khôi phục con trỏ workflow.
