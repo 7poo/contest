@@ -1,22 +1,30 @@
 import Mascot from "./Mascot";
+import { SUGGESTIONS, type Suggestion } from "../state/chat";
 
 interface GreetingScreenProps {
-  onAsk: (prompt: string) => void;
+  onPick: (suggestion: Suggestion) => void;
+  busy: boolean;
 }
 
-export default function GreetingScreen({ onAsk }: GreetingScreenProps) {
+export default function GreetingScreen({ onPick, busy }: GreetingScreenProps) {
   return (
     <section className="greeting" aria-labelledby="greeting-title">
-      <div className="greeting-head">
-        <Mascot size={42} />
-        <h1 id="greeting-title">Chào bạn, mình có thể giúp gì về tài chính hôm nay?</h1>
-      </div>
-      <div className="greeting-feature">
-        <div className="greeting-feature-caption">Mọi người thường hỏi gì?</div>
-        <button type="button" className="greeting-feature-card" onClick={() => onAsk("Giúp tôi lập ngân sách chi tiêu tháng này") }>
-          <span className="greeting-feature-art" aria-hidden="true"><span>✦</span><strong>₫</strong><small>TIẾT KIỆM<br />MỖI NGÀY</small></span>
-          <span className="greeting-feature-label">💰 Lập ngân sách<br />chi tiêu tháng này</span>
-        </button>
+      <Mascot size={56} />
+      <h1 id="greeting-title">Chào bạn, mình có thể giúp gì về tài chính hôm nay?</h1>
+      <p>Chọn một gợi ý bên dưới hoặc gõ câu hỏi của riêng bạn ở thanh nhập cuối trang.</p>
+      <div className="suggestion-list" role="group" aria-label="Gợi ý câu hỏi">
+        {SUGGESTIONS.map((suggestion) => (
+          <button
+            key={suggestion.id}
+            type="button"
+            className="suggestion-chip"
+            disabled={busy}
+            aria-busy={busy}
+            onClick={() => onPick(suggestion)}
+          >
+            <span aria-hidden="true">{suggestion.icon}</span> {suggestion.label}
+          </button>
+        ))}
       </div>
     </section>
   );

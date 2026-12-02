@@ -6,7 +6,12 @@ interface TranscriptViewProps {
   messages: ChatMessage[];
 }
 
-/** Server-backed transcript; only the scrollable conversation pane moves. */
+/**
+ * Transcript is render-only, in-memory UI state (docs/release-plan-fe.md's
+ * state table: "Transcript chỉ hiển thị tạm, không lưu mặc định") — nothing
+ * here is persisted to storage or sent anywhere beyond the tool calls that
+ * already produced each assistant message.
+ */
 export default function TranscriptView({ messages }: TranscriptViewProps) {
   const endRef = useRef<HTMLDivElement | null>(null);
 

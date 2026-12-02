@@ -22,7 +22,6 @@ function makeVoice(): MicDemoController {
 
 function renderComposer() {
   const onSubmitText = vi.fn();
-  const onToggleUtility = vi.fn();
   render(
     <InputBar
       voice={makeVoice()}
@@ -32,25 +31,25 @@ function renderComposer() {
       onStartVoice={vi.fn().mockResolvedValue(false)}
       onStopVoice={vi.fn()}
       voiceFallbackNotice={null}
-      utilityOpen={false}
-      onToggleUtility={onToggleUtility}
     />,
   );
-  return { onSubmitText, onToggleUtility };
+  return { onSubmitText };
 }
 
-it("keeps voice separate and opens the utility from its grid button", async () => {
+it("keeps recording and output semantics clear and offers deterministic insert prompts", async () => {
   const user = userEvent.setup();
-  const { onToggleUtility } = renderComposer();
+  renderComposer();
 
   expect(screen.getByRole("button", { name: "Bắt đầu nói" }).getAttribute("title")).toBe("Bắt đầu nói");
   expect(screen.queryByRole("button", { name: /tắt tiếng|bật tiếng/i })).toBeNull();
 
-  const utility = screen.getByRole("button", { name: "Mở tiện ích" });
-  expect(utility.getAttribute("aria-expanded")).toBe("false");
-  await user.click(utility);
-  expect(onToggleUtility).toHaveBeenCalledOnce();
-  expect(screen.getByRole("button", { name: "Bắt đầu nói" })).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Mở menu chèn" }));
+  expect(screen.getByRole("menu", { name: "Nội dung có thể chèn" })).toBeTruthy();
+  await user.click(screen.getByRole("menuitem", { name: /Gợi ý mức chi an toàn/ }));
+
+  expect((screen.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" }) as HTMLTextAreaElement).value).toBe(
+    "Mức chi an toàn tháng này là bao nhiêu?",
+  );
 });
 
 it("uses a growing textarea and submits Enter while keeping Shift+Enter for a new line", async () => {
@@ -59,8 +58,7 @@ it("uses a growing textarea and submits Enter while keeping Shift+Enter for a ne
   const input = screen.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" });
 
   await user.type(input, "Dòng một");
-  expect(input.closest(".composer-field")?.classList.contains("composer-field--editing")).toBe(true);
-  expect((input as HTMLTextAreaElement).value).toBe("Dòng một");
+  expect(input.closest(".input-bar")?.classList.contains("input-bar--expanded")).toBe(true);
   await user.keyboard("{Shift>}{Enter}{/Shift}Dòng hai");
   expect((input as HTMLTextAreaElement).value).toContain("\n");
   expect(onSubmitText).not.toHaveBeenCalled();
@@ -68,5 +66,4 @@ it("uses a growing textarea and submits Enter while keeping Shift+Enter for a ne
   await user.keyboard("{Enter}");
   expect(onSubmitText).toHaveBeenCalledWith("Dòng một\nDòng hai");
   expect((input as HTMLTextAreaElement).value).toBe("");
-  expect(input.closest(".composer-field")?.classList.contains("composer-field--editing")).toBe(false);
 });

@@ -20,7 +20,7 @@ function isApiResponse(response, method, suffix) {
 }
 
 function isAgentTurn(response) {
-  return response.request().method() === "POST" && /\/conversations\/[^/]+\/turns$/.test(new URL(response.url()).pathname);
+  return isApiResponse(response, "POST", "/agent/turns");
 }
 
 function isPlansList(response) {
@@ -139,7 +139,7 @@ async function checkNaturalPlanning(page, pageErrors) {
   const draftText = "Lấy phương án ưu tiên du lịch, tạo nháp giúp mình.";
   const attempts = [];
   let firstDraftResponse;
-  await page.route("**/conversations/*/turns", async (route) => {
+  await page.route("**/agent/turns", async (route) => {
     const request = route.request().postDataJSON();
     if (request.input_text !== draftText) return route.continue();
     attempts.push(request);
@@ -149,7 +149,7 @@ async function checkNaturalPlanning(page, pageErrors) {
     await route.abort("connectionreset");
   });
   const drafted = await submitText(page, draftText);
-  await page.unroute("**/conversations/*/turns");
+  await page.unroute("**/agent/turns");
   assert.equal(attempts.length, 2);
   assert.deepEqual(attempts[1], attempts[0], "retry must preserve the original turn UUID");
   assert.deepEqual(drafted.body, firstDraftResponse, "server must replay the first draft result");
@@ -271,7 +271,7 @@ try {
   // Send an old workflow cursor through the real UI and let FastAPI return
   // its actual 409. The reducer clears the old comparison immediately, and
   // no stale draft preview can render from the rejected response.
-  await page.route("**/conversations/*/turns", async (route) => {
+  await page.route("**/agent/turns", async (route) => {
     const body = route.request().postDataJSON();
     await route.continue({
       postData: JSON.stringify({
@@ -288,7 +288,7 @@ try {
   await page.getByRole("alert").filter({ hasText: "Hồ sơ đã thay đổi" }).waitFor();
   assert.equal(await page.locator(".workspace-comparison").count(), 0, "old comparison remained after stale workflow 409");
   assert.equal(await page.locator(".plan-draft-card").count(), 0, "rejected stale turn rendered a plan preview");
-  await page.unroute("**/conversations/*/turns");
+  await page.unroute("**/agent/turns");
 
   // A previous option is also rejected by the real POST /plans/drafts route;
   // this read-only test probe uses the authenticated browser bearer and the
