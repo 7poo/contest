@@ -314,6 +314,8 @@ MVP dùng LP hai pha hiện có để phân bổ tiền cho goal hạn cứng r�
 
 **Execution Control.** Draft có owner, snapshot/version, preview và thời hạn. Người dùng xác nhận tường minh trên UI rồi server commit trong một transaction, dùng idempotency key và trả receipt. Draft cũ bị từ chối. Hội thoại và lời nói có thể yêu cầu tạo draft. Quyền xác nhận thuộc thao tác UI.
 
+**Hiện trạng tư vấn mục tiêu (03/12/2026).** `advice.py` (`goal_advice_v1`) ghép hồ sơ (L5), ledger (L2/L3) và dự báo (L4) thành một nhận định có kết luận cho câu hỏi "mua X thì dòng tiền thế nào"; đây là đường hội thoại đầu tiên dùng cả ba nguồn. Kiểm thử ở `tests/test_goal_advice.py` dùng số tính tay, rồi so từng câu trả lời với `/profile/context`, `/tools/forecast-ledger` và `/tools/semantic-query`, kể cả khi sửa bối cảnh qua bản nháp. Chưa có: đường DeepSeek riêng, sự kiện UI, lưu mục tiêu vào hồ sơ, và chạy stress dự báo × kế hoạch (vẫn chỉ ở workflow hoạch định).
+
 ### L7 — Realtime Agent & Workflow Orchestration
 
 **Mục đích:** cho người dùng trò chuyện tự nhiên và nhìn thấy tác vụ được thực hiện ngay trong hội thoại.

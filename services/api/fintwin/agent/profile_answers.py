@@ -87,6 +87,18 @@ def _months(value: float | None) -> str:
     return "chưa xác định" if value is None else f"{value:g} tháng".replace(".", ",")
 
 
+def _verdict_sentence(assessment: dict[str, Any]) -> str:
+    """One-line reading of the highest rule severity; the rules themselves are server-side."""
+    severities = {item["severity"] for item in assessment["risks"]}
+    if "high" in severities:
+        return "Kết luận: hồ sơ của bạn chưa thật sự an toàn, có điểm rủi ro nghiêm trọng cần xử lý trước."
+    if "medium" in severities:
+        return "Kết luận: hồ sơ tạm ổn nhưng còn vài điểm rủi ro cần theo dõi."
+    if severities:
+        return "Kết luận: hồ sơ khá vững, chỉ có điểm rủi ro nhẹ."
+    return "Kết luận: theo các quy tắc tham khảo, hồ sơ của bạn khá an toàn."
+
+
 def _risk_sentence(assessment: dict[str, Any]) -> str:
     risks = assessment["risks"]
     if not risks:
@@ -245,18 +257,17 @@ def profile_overview_text(context: dict[str, Any], focus: ProfileFocus | None) -
         body = _household_sentence(context)
     elif focus == "upcoming":
         body = _upcoming_sentence(context, as_of)
-    elif focus == "risk":
-        body = f"{_risk_sentence(assessment)} {_cashflow_sentence(assessment)}"
-    else:
-        body = " ".join(
+    else:  # "risk" and the general overview share one review, verdict first
+        body = "\n".join(
             (
+                _verdict_sentence(assessment),
                 (
                     f"Tài sản ròng khoảng {_vnd(assessment['net_worth_vnd'])}, tổng dư nợ "
-                    f"{_vnd(assessment['total_debt_vnd'])}."
+                    f"{_vnd(assessment['total_debt_vnd'])}. {_cashflow_sentence(assessment)}"
                 ),
-                _cashflow_sentence(assessment),
                 _reserve_sentence(context),
                 _risk_sentence(assessment),
             )
         )
+        return f"{body}{_gap_sentence(assessment)}\n{BASIS_NOTE}"
     return f"{body}{_gap_sentence(assessment)} {BASIS_NOTE}"

@@ -1,5 +1,13 @@
 # Handoff log
 
+## 2026-12-03 — Tư vấn mục tiêu kiểu chuyên gia và kịch bản kiểm thử ghép dự báo
+
+- Vấn đề: câu "mua xe 60 triệu, làm sao để dòng tiền mạnh" bị trả lời chung chung hoặc rơi vào luồng so sánh trả góp. Thêm `advice.py` (`goal_advice_v1`, hàm thuần số nguyên VND) và `agent/advice_answers.py`; `parse_goal_advice()` trong `agent/insights.py` nhận câu hỏi bằng luật, `app._goal_advice_text()` gom hồ sơ (`build_profile_context`), chi theo danh mục của tháng gần nhất và dự báo ledger. Câu trả lời: kết luận trước, bức tranh hiện tại, mục tiêu, khoản có thể chỉnh, thứ tự đề xuất. Không tạo bản nháp, kế hoạch hay mục tiêu.
+- `profile_overview` focus `risk`/`overview` giờ mở bằng một dòng "Kết luận:" suy từ mức nghiêm trọng cao nhất; câu "hồ sơ có an toàn không" có luật riêng (`_PROFILE_SAFE`).
+- Kiểm thử mới `tests/test_goal_advice.py`: số tính tay cho mục tiêu 60 triệu (cần thêm 40 triệu, dư 2 triệu/tháng, 20 tháng, 3.333.334 đồng/tháng, cắt một nửa giải trí và sinh hoạt còn 10 tháng), khả năng để dành lấy min với dự báo, nợ chưa ghi vào ledger, thuộc tính làm tròn lên, đầu vào sai, mỗi persona so với `/profile/context` + `/tools/forecast-ledger` + `/tools/semantic-query`, sửa bối cảnh qua bản nháp (thêm nợ lãi cao 2 triệu thì câu trả lời đổi), và cuộc hội thoại ba câu nhất quán (khoản thiếu quỹ dự phòng giống nhau ở hai câu, không ghi gì vào bảng bản nháp/kế hoạch/kịch bản).
+- Lệnh đã chạy: `uv run --frozen --extra dev ruff check .` → All checks passed; `uv run --frozen --extra dev python -m pytest -q` → 815 passed, 16 skipped trong 171 s (test Postgres bị skip khi không có container). Stack 8040/5180/8041 đã khởi động lại; kiểm trực tiếp trên 8040 với câu gốc cho hai persona `standard` và `tight_budget`.
+- Chưa làm / giới hạn: chỉ nhận dạng bằng luật (DeepSeek chưa có ý định `goal_advice`, nên cách nói lạ có thể rơi vào luồng khác); không có sự kiện UI; mục tiêu không được lưu vào hồ sơ; quy tắc là tham khảo (thời hạn mặc định 12 tháng, cắt một nửa giải trí và sinh hoạt); stress dự báo × kế hoạch vẫn chỉ ở workflow hoạch định; `evals/` chưa có bộ đánh giá chất lượng câu trả lời tư vấn.
+
 ## 2026-12-02 — Nối bối cảnh hồ sơ vào agent, bên nhận trong semantic graph, sửa qua bản nháp (pha 2)
 
 - Semantic graph: chiều `counterparty` (`semantic/graph.py`), phép đọc `top_counterparties` ("chuyển nhiều nhất cho ai", cả chiều thu) trong `semantic/query.py` và `semantic/counterparty.py`, `list.order_by` (`date_desc`, `amount_desc`). Kết quả có `attributed_vnd`/`unattributed_vnd`, loại chuyển nội bộ khỏi tổng, không trả ID. Prompt của semantic planner đã nêu `order_by` và `top_counterparties`.

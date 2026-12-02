@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from ..semantic.query import SemanticQuery
+from .amount_support import supported_purchase_amount
 from .planning import fold_text
 from .text_router import (
     CounterpartyArguments,
@@ -189,6 +190,10 @@ _PROFILE_FOCUS: tuple[tuple[ProfileFocus, re.Pattern[str]], ...] = (
         ),
     ),
 )
+# "Is my financial profile safe?" asks for the risk review; "how much can I safely spend" is the
+# summary intent, which has its own cue and a horizon.
+_PROFILE_SAFE = re.compile(r"(?:ho so|tai chinh|suc khoe tai chinh)\b.*\ban toan\b")
+_SAFE_TO_SPEND = re.compile(r"(?:chi|tieu|xai|mua|dung)\s+(?:bao nhieu\s+)?an toan|muc (?:chi|tieu) an toan|an toan de")
 _UI_ONLY: tuple[tuple[re.Pattern[str], UiAction], ...] = (
     (re.compile(r"chia (?:hoa don|bill|tien|tien an|tien nha)"), "bill_split"),
     (re.compile(r"doi soat|khop giao dich|sua giao dich|them giao dich"), "reconciliation"),
@@ -304,6 +309,14 @@ def parse_insight_intent(text: str, *, as_of: date) -> TextIntent | None:
         for pattern, action in _UI_ONLY:
             if pattern.search(folded) and not _QUESTION.search(folded):
                 return TextIntent(kind="ui_only", ui_action=action)
+    if (
+        _PROFILE_SAFE.search(folded)
+        and not _SAFE_TO_SPEND.search(folded)
+        and not _MONEY.search(folded)
+        and not re.search(r"\d", folded)
+        and not _PROFILE_EDIT.search(folded)
+    ):
+        return TextIntent(kind="profile_overview", focus="risk")
     if _MONEY.search(folded) or _SUMMARY_CUE.search(folded):
         return None
     if re.search(r"(?<![a-z])mua(?! sam)(?![a-z])", folded):
@@ -679,3 +692,40 @@ def counterparty_answer_text(result: dict[str, object], *, label: str, note: str
         + ". Số tiền là tổng gộp theo giao dịch (chưa trừ hoàn tiền), không tính chuyển giữa các "
         "tài khoản của bạn; tên bên nhận là bí danh mô phỏng."
     )
+
+
+# ---------------------------------------------------------------------------
+# Goal advice ("làm sao để dòng tiền đủ mạnh để mua X giá Y")
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class GoalAdviceArguments:
+    amount_vnd: int
+    target_months: int | None = None
+
+
+_ADVICE_CUE = re.compile(
+    r"lam sao|lam the nao|lam cach nao|nen lam gi|can lam gi|co chiu noi|co kham noi|co du suc|"
+    r"co du tien|can chuan bi|(?:can|phai) (?:de danh|tiet kiem|gom|danh dum) bao nhieu|moi thang can|"
+    r"de (?:dong tien |tai chinh )?(?:manh|vung|on dinh|khoe|an toan)|thuc su (?:manh|vung|on)"
+)
+_GOAL_SUBJECT = re.compile(r"(?<![a-z])(?:mua|muc tieu|tiet kiem|danh dum|gom)(?![a-z])")
+_TARGET_MONTHS = re.compile(r"(?:trong|sau|trong vong)\s+(\d{1,3})\s+thang(?! truoc| qua| gan)")
+# Payment wording means a concrete purchase: the purchase and compare flows own those.
+_PAYMENT_WORDING = re.compile(r"tra gop|tra thang|tra dut|so sanh|mot lan|hoan (?:mua|lai)|loi hon")
+
+
+def parse_goal_advice(text: str) -> GoalAdviceArguments | None:
+    """A question about funding one amount with the person's cashflow, not a purchase to simulate."""
+    folded = fold_text(text)
+    if not _ADVICE_CUE.search(folded) or not _GOAL_SUBJECT.search(folded):
+        return None
+    if _PAYMENT_WORDING.search(folded) or _PROFILE_EDIT.search(folded):
+        return None
+    amount = supported_purchase_amount(text)
+    if amount is None:
+        return None
+    months = _TARGET_MONTHS.search(folded)
+    target = int(months.group(1)) if months and 1 <= int(months.group(1)) <= 120 else None
+    return GoalAdviceArguments(amount_vnd=amount, target_months=target)

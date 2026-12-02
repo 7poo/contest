@@ -42,6 +42,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from sqlalchemy import Engine, and_, create_engine, func, select
 from sqlalchemy.engine import Connection, Row
 
+from .advice import GoalAdviceInput, goal_funding_brief
+from .agent.advice_answers import goal_advice_text
 from .agent.amount_support import supported_purchase_amount
 from .agent.composer import compose
 from .agent.conversation_frame import (
@@ -60,6 +62,7 @@ from .agent.insights import (
     CATEGORY_LABELS,
     PAYMENT_LABELS,
     CompareInputs,
+    GoalAdviceArguments,
     asks_transaction_count,
     can_plan_transaction_count,
     compare_inputs_text,
@@ -69,6 +72,7 @@ from .agent.insights import (
     counterparty_answer_text,
     metric_answer_text,
     month_bounds,
+    parse_goal_advice,
     parse_insight_intent,
     parse_transaction_count,
     period_label,
@@ -4276,6 +4280,80 @@ def create_app(
             f"{forecast.predicted_expense_vnd:,} VND, còn dư khoảng {forecast.predicted_net_vnd:,} VND."
         )
 
+    def _goal_advice_text(arguments: GoalAdviceArguments, session: Row, profile: dict[str, Any]) -> str:
+        """Review funding one goal from the profile context, latest-month spending and the forecast."""
+        with db() as connection:
+            context = build_profile_context(connection, session.id, profile)
+        if context is None:
+            return "Phiên này chưa có đủ thông tin hộ gia đình và dòng tiền để mình đánh giá mục tiêu."
+        assessment = context["assessment"]
+        latest = _latest_covered_month(session)
+        category_spend: dict[str, int] | None = None
+        if latest is not None:
+            try:
+                spend = _read_registry_metric(
+                    session,
+                    profile,
+                    {
+                        "metric": "actual_expense",
+                        "source": "ledger",
+                        "period": f"{latest[0].isoformat()}:{latest[1].isoformat()}",
+                        "metric_version": "v1",
+                        "group_by": "category",
+                    },
+                )
+                category_spend = {group.key: int(group.value) for group in spend.groups or ()}
+            except StaleReadSnapshot as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            except (LedgerDatasetNotFound, LedgerPeriodNotCovered, SemanticLayerError):
+                category_spend = None
+        forecast_net: int | None = None
+        forecast_month: str | None = None
+        try:
+            with db() as connection:
+                read_context = bind_authenticated_read_context(
+                    connection,
+                    authenticated_session_id=session.id,
+                    expected_snapshot_id=profile["snapshot_id"],
+                )
+                forecast = ReadToolRegistry(read_context).execute(ReadToolRegistry.MONTHLY_FORECAST, {})
+            assert isinstance(forecast, MonthlyForecastReadResult)
+            forecast_net, forecast_month = forecast.predicted_net_vnd, forecast.forecast_month
+        except StaleReadSnapshot as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except (
+            LedgerDatasetNotFoundError,
+            LedgerDatasetNotFound,
+            InsufficientLedgerHistoryError,
+            LedgerForecastError,
+        ):
+            pass
+        brief = goal_funding_brief(
+            GoalAdviceInput(
+                goal_vnd=arguments.amount_vnd,
+                target_months=arguments.target_months,
+                balance_vnd=profile["balance_vnd"],
+                reserve_vnd=profile["reserve_vnd"],
+                income_basis_vnd=assessment["monthly_income_basis_vnd"],
+                expense_basis_vnd=assessment["monthly_expense_basis_vnd"],
+                unrecorded_debt_payment_vnd=sum(
+                    item["monthly_payment_vnd"]
+                    for item in context["debts"]
+                    if item["recorded_in_ledger_category"] is None
+                ),
+                reserve_gap_vnd=assessment["reserve_gap_vnd"],
+                forecast_net_vnd=forecast_net,
+                category_spend_vnd=category_spend,
+            )
+        )
+        return goal_advice_text(
+            brief,
+            context,
+            latest_month=latest,
+            category_spend=category_spend,
+            forecast_month=forecast_month,
+        )
+
     def _profile_overview_turn_text(intent: TextIntent, session: Row, profile: dict[str, Any]) -> str:
         """Answer from the server-derived profile context; the model computes nothing."""
         with db() as connection:
@@ -4683,6 +4761,19 @@ def create_app(
     ) -> dict[str, Any]:
         turn_id = _next_turn_id(session.id)
         context_key = memory_key or session.id
+        goal_advice = parse_goal_advice(body.input_text) if body.workflow_id is None else None
+        if goal_advice is not None:
+            return {
+                "schema_version": 1,
+                "session_id": session.id,
+                "turn_id": turn_id,
+                "snapshot_id": profile["snapshot_id"],
+                "assistant_text": _goal_advice_text(goal_advice, session, profile),
+                "events": [],
+                "workflow_id": None,
+                "workflow_revision": None,
+                "workflow": None,
+            }
         folded_text = _fold(body.input_text)
         stated_amounts = [value for value, _ in _amounts(body.input_text) if value is not None]
         explicit_balance_claim = any(
