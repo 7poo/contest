@@ -9,7 +9,7 @@ export default function Header({ title = "FinTwin Live" }: HeaderProps) {
     <header className="header">
       <div className="brand">
         <Mascot size={28} />
-        <span className="brand-copy"><strong>{title}</strong><small>Trợ lý tài chính</small></span>
+        <span>{title}</span>
       </div>
       <span className="demo-badge">Dữ liệu demo</span>
     </header>

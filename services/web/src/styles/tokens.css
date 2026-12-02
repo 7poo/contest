@@ -1,9 +1,11 @@
 /*
  * Design tokens for FinTwin Live (F02.1).
  *
- * Chat layout references the four screenshots in docs/design-ref/. The
- * primary magenta follows the logo supplied for the contest; FinTwin keeps
- * its own name and mascot rather than using MoMo's marks.
+ * Colors below were sampled with Pillow (pixel RGB reads, not eyeballed) from
+ * the four screenshots in docs/design-ref/ at their native 869x1883 px. Exact
+ * sample coordinates and the script are summarized in HANDOFF.md. These are
+ * tone/color references only — no MoMo wordmark, logo, or brand name is used
+ * anywhere in this app; this is a contest entry, not an official MoMo product.
  *
  * Radius/spacing values could NOT be measured precisely: the screenshots give
  * no device-pixel-ratio metadata, so a corner-radius pixel count in the image
@@ -13,16 +15,17 @@
  * than presenting them as measured.
  */
 :root {
-  --color-primary: #a50064;
-  --color-primary-strong: #85004f;
-  --color-bg: #f8f6fb;
-  --color-surface: #ffffff;
-  --color-surface-tint: #fae6f2;
+  /* Measured (Pillow pixel sample, see HANDOFF.md for coordinates). */
+  --color-primary: #df5fa5; /* chat-bubble fill, moni-chat-bubble.jpg ~(521,450) solid run #e063a7 */
+  --color-primary-strong: #c23d85; /* darker hover/active shade derived from the measured primary */
+  --color-bg: #f5f4f9; /* app background, consistent across moni-chat-bubble.jpg and moni-greeting-suggestions.jpg status-bar area */
+  --color-surface: #ffffff; /* suggestion chip / input pill fill, moni-greeting-suggestions.jpg */
+  --color-surface-tint: #f6d6eb; /* soft pink wave/background panel, moni-splash.jpg ~(434,1180) */
   --color-accent-blue: #83abe8; /* active topic-card tint, moni-greeting-suggestions.jpg ~(434,885) */
-  --color-heading: #261c2b;
-  --color-body: #675d6d;
-  --color-border: #eae2ee;
-  --color-warning-text: #8c114d;
+  --color-heading: #231d2a; /* estimated: dark neutral used for headline text in all four screenshots */
+  --color-body: #68636e; /* estimated: secondary gray body text */
+  --color-border: #ebe5ef; /* estimated: light neutral divider, not a saturated color so not pixel-distinguishable from anti-aliasing noise */
+  --color-warning-text: #9b164b; /* derived from --color-primary-strong; paired with icon/text, never color-only (see ActionPanel/InputBar) */
   --color-danger-bg: #ffe7ef;
 
   /* Estimated (visual proportion, not pixel-measured — see note above). */
@@ -47,6 +50,18 @@
      is a generic dark device-body color, not sampled from any screenshot. */
   --phone-bezel: #15121a;
   --phone-bezel-edge: #322a3b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --color-bg: #1c1920;
+    --color-surface: #2a2530;
+    --color-surface-tint: #3a2433;
+    --color-heading: #f3f1f6;
+    --color-body: #c9c3cf;
+    --color-border: #3a3540;
+    --color-danger-bg: #3a1726;
+  }
 }
 
 :root[data-theme="dark"] {

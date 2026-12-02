@@ -449,21 +449,3 @@ Ba API sau yêu cầu bearer của phiên demo. Backend lấy `session_id` từ 
 | `forecast` | `forecast_month`, tổng thu dự báo, chi tiêu cá nhân, tiền ra, dòng tiền ròng và provenance gồm cutoff, kỳ, seed/model version. |
 
 `/agent/turns` nhận dạng `Tra cứu:` để mở luồng hỏi semantic. Phản hồi chat dùng câu chữ và số do backend dựng. Router hiện hành tiếp tục xử lý các câu hỏi tổng chi, lập kế hoạch và mô phỏng. Snapshot cũ trả 409. API tra cứu trả 422 cho kỳ thiếu dữ liệu hay yêu cầu không hỗ trợ, 404 khi phiên không có ledger và 503 khi provider không khả dụng.
-
-## Phiên hội thoại lưu trên server
-
-Web dùng các route dưới đây với bearer của phiên demo. Mỗi phiên hội thoại thuộc đúng một `session_id`; tạo phiên chat mới không tạo lại hồ sơ demo. `GET /conversations` trả tối đa 30 phiên mới nhất với `id`, `title`, `created_at`. Transcript giới hạn 200 tin nhắn/phiên và chỉ trả về cho chủ phiên.
-
-| Method | Route | Request và response |
-| --- | --- | --- |
-| POST | `/conversations` | Tạo chat rỗng; trả `{id, messages: []}`. |
-| GET | `/conversations` | Trả `{conversations: [{id, title, created_at}]}`. |
-| GET | `/conversations/{id}` | Trả `{id, messages: [{id, role, text}]}` theo thứ tự gửi. |
-| DELETE | `/conversations/{id}` | Xóa hội thoại và tin nhắn thuộc phiên hiện tại trong một transaction, trả 204; không tìm thấy hoặc không thuộc phiên trả 404. Không xóa hồ sơ, giao dịch hoặc kế hoạch đã lưu. |
-| POST | `/conversations/{id}/turns` | Body như `/agent/turns`; response cùng envelope `AgentTurnResponse`. Lưu cả câu hỏi và câu trả lời. |
-
-Trong chat, “tôi có 5 triệu” là số dư tạm thời của cuộc trò chuyện, không phải giá mua và không sửa profile. Phản hồi nói rõ số dư hồ sơ demo nếu khác. Khi có chủ đề mua và giá máy, backend so sánh trả thẳng hôm nay với hoãn một tháng bằng cùng lịch thu chi và sàn dự phòng. Các kỳ hạn trả góp chỉ là gợi ý; không tính khoản phải trả khi chưa có kỳ hạn, phí/lãi và ngày đến hạn đầu tiên thực tế. Khi đã có đủ ba điều khoản, `finance.simulate_purchase` tính lịch trả và rủi ro sàn dự phòng theo số dư tạm. Lượt tư vấn không tạo scenario hay draft. Chat mới có ngữ cảnh tạm mới nhưng cùng profile.
-
-Nếu người dùng nêu số dư hiện có cùng yêu cầu lập kế hoạch cho sinh hoạt, tiết kiệm hoặc đầu tư, chat dùng `safe_to_spend` trên số dư tạm và lịch thu chi đến một tháng tới. Phản hồi ưu tiên chi sinh hoạt và sàn dự phòng, đưa ra phân bổ sơ bộ phần còn an toàn theo giả định thận trọng, nói rõ đây chưa phải quyết định đầu tư hay bản kế hoạch đã lưu. Nếu dòng tiền thiếu so với sàn, phản hồi ưu tiên bù thiếu và không phân tiền đầu tư. Không hỏi lại “bắt đầu từ đâu” khi yêu cầu đã rõ.
-
-Câu xã giao hoặc trò chuyện thông thường không đi vào parser tài chính: khi `FINTWIN_LLM_ENABLED=1`, backend gửi tối đa sáu tin nhắn gần nhất tới DeepSeek để tạo câu trả lời ngắn bằng JSON có kiểm tra. Model không được trả số liệu hay lời khuyên tài chính trong nhánh này; câu hỏi tài chính tiếp tục qua các công cụ server. Nếu provider lỗi hoặc bị giới hạn lượt, backend dùng lời đáp ngắn, không trả menu chức năng. Điều này chỉ áp dụng cho endpoint hội thoại; `/agent/turns` cũ giữ hợp đồng riêng.

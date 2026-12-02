@@ -740,34 +740,9 @@ plans = Table(
     CheckConstraint("version >= 1", name="ck_plans_version"),
 )
 
-# Session-owned conversation transcript and short-term context.
-conversations = Table(
-    "conversations", metadata,
-    Column("id", String(36), primary_key=True),
-    Column("session_id", String(36), ForeignKey("sessions.id"), nullable=False),
-    Column("state_json", json_type, nullable=False),
-    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
-    UniqueConstraint("session_id", "id", name="uq_conversations_owner_id"),
-)
-
-conversation_messages = Table(
-    "conversation_messages", metadata,
-    Column("id", String(36), primary_key=True),
-    Column("session_id", String(36), nullable=False),
-    Column("conversation_id", String(36), nullable=False),
-    Column("sequence", Integer, nullable=False),
-    Column("role", String(12), nullable=False),
-    Column("text", String(4000), nullable=False),
-    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
-    ForeignKeyConstraint(
-        ["session_id", "conversation_id"], ["conversations.session_id", "conversations.id"],
-        name="fk_conversation_messages_owner",
-    ),
-    CheckConstraint("role IN ('user', 'assistant')", name="ck_conversation_messages_role"),
-    UniqueConstraint("conversation_id", "sequence", name="uq_conversation_message_sequence"),
-)
-
-# Server-owned planning workflow state. Raw transcripts are kept separate.
+# Server-owned, session-scoped planning workflow state. Only normalized task
+# fields and current scenario references are stored here; raw user text and
+# transcripts must never be copied into this table.
 agent_workflows = Table(
     "agent_workflows",
     metadata,
