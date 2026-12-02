@@ -68,7 +68,6 @@ it("shows bill splitting in a classic session and opens the image flow after cre
   await user.click(screen.getByRole("button", { name: "Tạo phiên demo chia hóa đơn" }));
   const imageInput = await screen.findByLabelText(/Ảnh hóa đơn/);
   expect((imageInput as HTMLInputElement).disabled).toBe(false);
-  expect(screen.getByText(/Bạn có thể đọc ảnh trước/)).toBeTruthy();
 });
 
 it("offers a retry when the profile request fails, then shows the greeting", async () => {

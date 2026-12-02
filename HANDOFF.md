@@ -1,5 +1,25 @@
 # Handoff log
 
+## 2026-12-03 — Rút gọn nút mic
+
+- Bỏ chữ “Nói” cạnh biểu tượng mic; giữ nhãn hỗ trợ truy cập và trạng thái khi đang nghe hoặc gọi.
+- Trong `services/web`: `npm.cmd test -- src/components/InputBar.test.tsx` → 4 passed.
+
+## 2026-12-03 — Rút gọn hướng dẫn xu hướng
+
+- Bỏ câu mô tả nguồn dữ liệu trong giao diện thu chi theo yêu cầu; không thay đổi cách tính.
+- Trong `services/web`: `npm.cmd test -- src/components/workspace/MonthlyMetricPanel.test.tsx` → 1 passed.
+
+## 2026-12-03 — Rút gọn giao diện đối soát
+
+- Bỏ tiêu đề và đoạn mô tả đầu biểu mẫu đối soát; biểu mẫu hiện trực tiếp khi chọn tiện ích. Cập nhật test theo giao diện mới.
+- Trong `services/web`: `npm.cmd test -- src/components/ReconciliationFlow.test.tsx` → 2 passed; `npm.cmd run typecheck` → pass.
+
+## 2026-12-03 — Rút gọn hướng dẫn chia hóa đơn
+
+- Bỏ ba đoạn giới thiệu nhóm demo và hướng dẫn đọc ảnh theo yêu cầu; giữ giới hạn định dạng và kích thước ảnh. Cập nhật hai test không còn phụ thuộc các đoạn chữ đã xóa.
+- Trong `services/web`: `npm.cmd test -- src/App.test.tsx src/components/BillSplitFlow.test.tsx` → 20 passed.
+
 ## 2026-12-03 — Hợp nhất nhánh UI và voice
 
 - Hợp nhất `feat/ui-voice-month-fix` vào `feat/deepseek-planner`; giữ giao diện hiện tại, chia hóa đơn bằng ảnh và quy tắc bỏ qua `.agents`. Tích hợp API hội thoại có lưu, social và bảng/migration tương ứng; giữ xử lý ngân sách mua sắm hiện tại và hỏi rõ khi người dùng nêu số dư ngoài ngữ cảnh mua.

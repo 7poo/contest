@@ -69,7 +69,6 @@ it("shows a signed refund-day preview without inventing planned values and repla
   const user = userEvent.setup();
   const refetch = vi.fn();
   const view = render(<ReconciliationFlow token={SESSION.token} session={SESSION} profile={PROFILE} refetch={refetch} />);
-  await user.click(screen.getByText("Đối soát giao dịch trong dữ liệu demo"));
   await user.type(screen.getByRole("textbox", { name: "Số tiền dòng 1" }), "50");
   await user.click(screen.getByRole("button", { name: "Xem trước đối soát" }));
 
@@ -118,7 +117,6 @@ it("preserves an entry UUID through cancel and re-preview, and reports stale pre
   const user = userEvent.setup();
   const refetch = vi.fn();
   render(<ReconciliationFlow token={SESSION.token} session={SESSION} profile={PROFILE} refetch={refetch} />);
-  await user.click(screen.getByText("Đối soát giao dịch trong dữ liệu demo"));
   await user.type(screen.getByRole("textbox", { name: "Số tiền dòng 1" }), "500");
   await user.click(screen.getByRole("button", { name: "Xem trước đối soát" }));
   await screen.findByRole("heading", { name: "Xem trước đối soát · 2026-11-27" });

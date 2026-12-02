@@ -127,7 +127,6 @@ export default function MonthlyMetricPanel({ session, profile, token, refetch, i
           <p>Phiên này chưa có khoảng lịch sử để xem xu hướng.</p>
         ) : (
           <>
-            <p>Chỉ số được tính từ lịch sử giao dịch tổng hợp, không phải giao dịch ngân hàng.</p>
             <button type="button" disabled={loading || !token || !profile} onClick={() => void loadMetrics()}>
               {loading ? "Đang tính xu hướng…" : results ? "Tải lại xu hướng" : "Xem thu chi 12 tháng"}
             </button>

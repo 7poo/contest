@@ -187,7 +187,9 @@ export default function InputBar({
             voice.voiceState === "processing" || (voice.voiceState === "speaking" && !onStopSpeech) || busy}
           onClick={handleMicPress}
         >
-          <span>{callActive && voice.voiceState !== "speaking" ? "Đang gọi" : voice.voiceState === "speaking" || voice.voiceState === "listening" ? "Dừng" : "Nói"}</span>
+          {(callActive || voice.voiceState === "speaking" || voice.voiceState === "listening") && (
+            <span>{callActive && voice.voiceState !== "speaking" ? "Đang gọi" : "Dừng"}</span>
+          )}
           {(!callActive || voice.voiceState === "speaking") && (voice.voiceState === "speaking" || voice.voiceState === "listening" ? <StopIcon /> : <MicIcon />)}
         </button>
         </div>

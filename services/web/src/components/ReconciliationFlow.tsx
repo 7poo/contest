@@ -176,7 +176,6 @@ function newEntry(): FormEntry {
 }
 
 interface ReconciliationFlowProps {
-  initiallyOpen?: boolean;
   token: string | null;
   session: Session | null;
   profile: Profile | null;
@@ -184,7 +183,7 @@ interface ReconciliationFlowProps {
 }
 
 /** Reconcile a bounded historical day using structured rows, a server preview, and explicit confirmation. */
-export default function ReconciliationFlow({ token, session, profile, refetch, initiallyOpen = false }: ReconciliationFlowProps) {
+export default function ReconciliationFlow({ token, session, profile, refetch }: ReconciliationFlowProps) {
   const [date, setDate] = useState(session?.history_end ?? "");
   const [entries, setEntries] = useState<FormEntry[]>([newEntry()]);
   const [pending, setPending] = useState<PendingReconciliationDraft | null>(() => readPending(session?.session_id ?? null));
@@ -374,9 +373,7 @@ export default function ReconciliationFlow({ token, session, profile, refetch, i
 
   return (
     <section className="panel workspace-card reconciliation-flow" aria-label="Đối soát giao dịch">
-      <details open={initiallyOpen}>
-        <summary>Đối soát giao dịch trong dữ liệu demo</summary>
-        <p>Thêm các dòng thu chi cho một ngày lịch sử, xem tác động dự kiến rồi xác nhận để lưu vào sổ giao dịch.</p>
+      <div>
         {!pendingIsCurrent ? (
           <>
             {!hasHistoryRange ? (
@@ -478,7 +475,7 @@ export default function ReconciliationFlow({ token, session, profile, refetch, i
             <p>{receipt.transaction_count} giao dịch đã được thêm. Dữ liệu hồ sơ đang được tải lại.</p>
           </div>
         )}
-      </details>
+      </div>
     </section>
   );
 }

@@ -59,7 +59,7 @@ export default function WorkspaceArea({ mode, events, sessionId, session, profil
           </section>
         )}
       </div>
-      <div data-tool-output="reconcile" hidden={selectedTool !== "reconcile"}><ReconciliationFlow token={token} session={session} profile={profile} refetch={refetch} initiallyOpen /></div>
+      <div data-tool-output="reconcile" hidden={selectedTool !== "reconcile"}><ReconciliationFlow token={token} session={session} profile={profile} refetch={refetch} /></div>
       <div data-tool-output="trends" hidden={selectedTool !== "trends"}><MonthlyMetricPanel token={token} session={session} profile={profile} refetch={refetch} initiallyOpen /></div></>}
     </section>
   );

@@ -11,7 +11,6 @@ import type {
 } from "../api";
 import {
   DEMO_PEOPLE,
-  DEMO_RELATIONSHIP_GROUP,
   initialParticipants,
   personForProfile,
   personName,
@@ -548,7 +547,6 @@ export default function BillSplitFlow({ token, session, profile, refetch }: Bill
         <h3>Chia một khoản chi</h3>
       </div>
       <p>Đọc ảnh hoặc nhập món, chọn người tham gia rồi xem lại trước khi xác nhận.</p>
-      <p className="bill-help">{DEMO_RELATIONSHIP_GROUP.label}: An, Bình, Chi và Dũng.</p>
 
       {!pendingIsCurrent ? (
         <>
@@ -583,8 +581,7 @@ export default function BillSplitFlow({ token, session, profile, refetch }: Bill
                   <label className={"bill-upload-button" + (readingImage || creating ? " bill-upload-button--disabled" : "")} htmlFor="bill-image">Chọn ảnh</label>
                   <span className="bill-upload-name">{imageFile?.name ?? "Chưa chọn ảnh"}</span>
                 </div>
-                <p className="bill-help">JPG, PNG, HEIC/HEIF, AVIF, WebP, GIF, BMP hoặc TIFF · tối đa 5 MB. Ảnh được gửi tới DeepSeek để đọc; hãy kiểm tra kết quả.</p>
-                {!source && <p className="bill-help">Bạn có thể đọc ảnh trước; chọn khoản chi trước khi xác nhận.</p>}
+                <p className="bill-help">JPG, PNG, HEIC/HEIF, AVIF, WebP, GIF, BMP hoặc TIFF · tối đa 5 MB.</p>
                 <button type="button" className="button-secondary bill-read-button" disabled={!imageFile || readingImage || creating} onClick={() => void readImage()}>{readingImage ? "Đang đọc ảnh…" : "Đọc ảnh hóa đơn"}</button>
                 {imageNotice && <p role="status">{imageNotice}</p>}
               </div>

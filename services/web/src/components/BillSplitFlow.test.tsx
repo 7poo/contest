@@ -218,7 +218,6 @@ it("uses the selected demo persona as payer and limits the friend group to its f
     />,
   );
 
-  expect(await screen.findByText(/Nhóm bạn Demo/)).toBeTruthy();
   await user.selectOptions(await screen.findByRole("combobox", { name: "Khoản chi" }), SOURCE_ID);
   const payer = screen.getByRole("combobox", { name: "Người thanh toán" }) as HTMLSelectElement;
   expect(payer.value).toBe("person_chi");
