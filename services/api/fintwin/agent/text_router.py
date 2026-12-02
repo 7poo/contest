@@ -19,7 +19,7 @@ MAX_AMOUNT_VND = 100_000_000_000
 
 _NUMBER = r"\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?"
 _AMOUNT_RE = re.compile(
-    rf"(?<![\w-])(?P<number>{_NUMBER})\s*(?P<unit>triệu|trieu|tr|million|vnd|đồng|dong|đ)(?!\w)",
+    rf"(?<![\d_.-])(?P<number>{_NUMBER})\s*(?P<unit>triệu|trieu|tr|million|vnd|đồng|dong|đ)(?!\w)",
     re.IGNORECASE,
 )
 _DATE_RE = re.compile(r"(?<!\d)(?P<date>20\d{2}-\d{1,2}(?:-\d{1,2})?)(?!\d)")

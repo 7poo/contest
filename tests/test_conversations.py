@@ -4,6 +4,7 @@ import json
 from datetime import date
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 from fintwin.agent.llm_client import LlmUnavailable
 from fintwin.app import create_app
@@ -197,3 +198,33 @@ def test_conversation_is_owned_by_session(tmp_path):
         f"/conversations/{chat_id}/turns", headers=second_headers,
         json={"input_text": "Xin chào", "snapshot_id": profile["snapshot_id"]},
     ).status_code == 404
+
+
+@pytest.mark.parametrize("question", [
+    "Lập một kế hoạch tài chính trả góp xe máy vision35 tr",
+    "Lập kế hoạch tài chính trả góp xe máy vision35 tr",
+])
+def test_bike_purchase_plan_understands_price_and_preserves_context(tmp_path, question):
+    api = TestClient(create_app(f"sqlite+pysqlite:///{tmp_path / 'bike.db'}", intent_interpreter=None))
+    session = api.post("/demo/session").json()
+    headers = {"Authorization": f"Bearer {session['token']}"}
+    profile = api.get("/profile", headers=headers).json()
+    chat_id = api.post("/conversations", headers=headers).json()["id"]
+
+    def turn(text):
+        response = api.post(f"/conversations/{chat_id}/turns", headers=headers, json={
+            "input_text": text, "snapshot_id": profile["snapshot_id"], "request_id": str(uuid4()),
+        })
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    first = turn(question)
+    assert first["workflow"] is None
+    assert "35.000.000" in first["assistant_text"]
+    assert "trả góp" in first["assistant_text"].casefold()
+    assert "tháng" in first["assistant_text"].casefold()
+    assert first["events"] == []
+    second = turn("12 tháng")
+    assert "phí" in second["assistant_text"].casefold()
+    assert second["events"] == []
+    assert api.get("/profile", headers=headers).json() == profile

@@ -306,7 +306,7 @@ Bearer sai/hết hạn → 401; stale `snapshot_id` → 409; request body sai sh
 
 ### v0.9 — LLM fallback cho câu tự nhiên (DeepSeek, đã triển khai)
 
-Request và response của `POST /agent/turns` không đổi. Parser deterministic (v0.6/v0.7) luôn chạy trước. Server chỉ gọi model khi parser không ra intent dùng được (`unknown`, purchase còn thiếu trường, tháng lịch sử không hợp lệ, horizon summary không hợp lệ), khi purchase đủ trường nhưng câu không đơn giản (trả góp, nhiều hoặc ghép số tiền như “18tr5”, hay có từ tự sửa như “à không”, “nhầm”), hoặc khi một lượt planning không có mục tiêu khớp tên.
+Request và response của `POST /agent/turns` không đổi. Khi bật LLM, server phân loại lượt mới trước khi mở workflow planning, kể cả khi parser đã nhận diện được câu. Lời chào, tra cứu, lượt tiếp nối purchase đã nhận diện và workflow đang mở có cách xử lý riêng. Nếu model không khả dụng hoặc trả `unknown`, parser deterministic vẫn là phương án dự phòng. LLM có thể chọn planning hoặc phân biệt yêu cầu mua hàng với câu chứa từ khóa planning; các route khác tiếp tục dùng quy tắc kết hợp hiện có.
 
 - Model nhận `today` (ngày hồ sơ), `calendar` (tháng này/trước/sau, năm nay/sau tính sẵn từ `today`), `planning_in_progress`, `goal_names` và `user_text`. Model không thấy session/workflow/snapshot/goal ID, bearer, số dư hay ledger.
 - Model trả một JSON object trong schema đóng: `intent` thuộc `summary`, `historical_expense`, `purchase`, `planning`, `unknown` (và các loại v0.10 bên dưới), cùng các trường đã trích xuất. Server validate strict: VND là số nguyên trong `[1, 100.000.000.000]`, ngày ISO trong khoảng `as_of − 400 ngày` đến `as_of + 3660 ngày`, field lạ thì bỏ cả câu trả lời. Ngày ngoài khoảng bị bỏ và hệ thống hỏi lại.

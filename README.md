@@ -89,7 +89,7 @@ Khi triển khai qua HTTPS, API kết nối worker trên mạng nội bộ. Vớ
 uv run --frozen --env-file .env uvicorn fintwin.app:app --host 127.0.0.1 --port 8000
 ```
 
-Parser có sẵn vẫn chạy trước. DeepSeek chỉ được hỏi khi parser không hiểu câu, ví dụ “Mình định mua con iPhone 25 củ trả thẳng hôm nay, tính tới cuối tháng sau xem sao”. Server đọc lại dữ kiện đã hiểu rồi mới đưa kết quả tính. Mất mạng hoặc lỗi model thì trợ lý hỏi lại như khi tắt LLM. Docker Compose truyền các biến `FINTWIN_LLM_*` từ `.env` vào container API lúc chạy. [Hợp đồng v0.9](docs/api-contract.md#v09--llm-fallback-cho-câu-tự-nhiên-deepseek-đã-triển-khai)
+Khi bật LLM, DeepSeek phân loại lượt mới trước khi mở workflow hoạch định; parser vẫn là phương án dự phòng nếu model không khả dụng hoặc không hiểu. Lời chào, tra cứu, một số lượt tiếp nối và workflow đang mở có cách xử lý riêng. Server kiểm tra dữ kiện rồi dùng tool tài chính để tính. Docker Compose truyền các biến `FINTWIN_LLM_*` từ `.env` vào container API lúc chạy. [Hợp đồng v0.9](docs/api-contract.md#v09--llm-fallback-cho-câu-tự-nhiên-deepseek-đã-triển-khai)
 
 ## Kiểm tra
 

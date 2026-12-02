@@ -1,5 +1,23 @@
 # Handoff log
 
+## 2026-12-02 — Phân loại ý định planning bằng LLM
+
+- Khi bật LLM, phân loại lượt mới trước khi mở workflow planning; model phân biệt mục tiêu với mô phỏng mua hàng theo ngữ cảnh. Parser cũ vẫn dự phòng khi model không khả dụng hoặc trả unknown; mục tiêu được đối chiếu với hồ sơ và tính toán vẫn qua tool typed.
+- Với `UV_CACHE_DIR`, `TEMP`, `TMP` trỏ vào workspace: `uv run --frozen --extra dev python -m pytest -q -p no:cacheprovider` → 522 passed, 15 skipped; `uv run --frozen --extra dev ruff check .` → passed.
+- Chưa đánh giá với provider thật; nhiều lượt gọi model hơn làm tăng độ trễ và chi phí, giới hạn gọi hiện tại vẫn áp dụng.
+
+## 2026-12-02 — Giữ dữ kiện khi hoạch định mục tiêu
+
+- Nêu các mục tiêu trong hồ sơ khi hỏi và nhắc mục tiêu đã chọn khi chỉ còn thiếu ngày. Khi câu vừa chọn mục tiêu hợp lệ vừa nêu ngày sai, lưu mục tiêu, hỏi lại ngày và vô hiệu hóa phương án cũ theo revision.
+- `uv run --frozen --extra dev python -m pytest -q` → 519 passed, 15 skipped; kiểm thử bổ sung phương án cũ sau đổi mục tiêu → 1 passed; `uv run --frozen --extra dev ruff check .` → passed.
+- Tiền trả trước chưa được triển khai; các luồng khác vẫn cần thêm ca hội thoại thực tế và bộ nhớ mua vẫn theo session.
+
+## 2026-12-02 — Nhận diện kế hoạch mua trả góp
+
+- Ưu tiên luồng mua khi yêu cầu planning nêu món mua và hình thức trả; đọc giá viết liền tên món như `vision35 tr`. Lượt bổ sung kỳ hạn khớp frame mua đi qua agent thay vì xã giao.
+- `uv run --frozen --extra dev python -m pytest -q` → 517 passed, 15 skipped (bản trước khi thêm biến thể parametrized); `uv run --frozen --extra dev python -m pytest -q tests/test_conversations.py::test_bike_purchase_plan_understands_price_and_preserves_context` → 2 passed; `uv run --frozen --extra dev ruff check .` → passed.
+- Chưa hỗ trợ tiền trả trước theo yêu cầu tạm dừng. Frame mua hiện vẫn theo session và trong process; chưa có ngữ cảnh thống nhất cho mọi chủ đề, cần đánh giá thêm trước khi mở rộng.
+
 ## 2026-12-02 — Mở rộng vùng nhập câu hỏi
 
 - `InputBar.tsx`, `app.css`: khi có nội dung, textarea dùng toàn chiều rộng ở hàng trên; nút gửi và nói ở hàng dưới. Khi trống trở về thanh gọn. Giữ tự tăng chiều cao, Shift+Enter, trạng thái voice và giới hạn chiều cao.

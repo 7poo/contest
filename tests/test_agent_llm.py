@@ -94,12 +94,34 @@ def _purchase_answer(as_of: date, **overrides):
     return {"intent": "purchase", "purchase": purchase}
 
 
-def test_rule_understood_text_never_calls_the_model(tmp_path):
+def test_rule_understood_text_falls_back_when_model_is_unsure(tmp_path):
     api, model, _, _, headers, profile = _app(tmp_path, {"intent": "unknown"})
     response = _turn(api, headers, profile, "Tôi còn bao nhiêu tiền có thể chi an toàn?")
     assert response.status_code == 200
     assert response.json()["events"][0]["type"] == "ui.cashflow"
-    assert model.calls == []
+    assert len(model.calls) == 1
+
+
+def test_model_classifies_goal_planning_even_when_rules_see_a_purchase(tmp_path):
+    api, model, url, created, headers, profile = _app(
+        tmp_path, {"intent": "planning", "goal_name": "Emergency fund"},
+        profile_id="steady_salary",
+    )
+    response = _turn(api, headers, profile, "Lập kế hoạch tài chính mua xe trả góp")
+    assert response.status_code == 200
+    assert response.json()["workflow"]["status"] == "collecting"
+    assert _count(url, agent_workflows, created["session_id"]) == 1
+    assert _count(url, plans, created["session_id"]) == 0
+    assert len(model.calls) == 1
+
+
+def test_model_purchase_overrides_planning_keywords(tmp_path):
+    api, model, url, created, headers, profile = _app(tmp_path, None)
+    model.answer = _purchase_answer(date.fromisoformat(profile["as_of"]))
+    response = _turn(api, headers, profile, "Lập kế hoạch tài chính mua điện thoại 25 triệu")
+    assert response.status_code == 200
+    assert response.json()["workflow"] is None
+    assert _count(url, agent_workflows, created["session_id"]) == 0
 
 
 def test_free_text_purchase_uses_simulation_numbers_and_echoes_inputs(tmp_path):
@@ -196,7 +218,7 @@ def test_out_of_range_model_dates_are_dropped_and_asked_for(tmp_path):
     assert _count(url, scenarios, created["session_id"]) == 0
 
 
-def test_simple_complete_rule_purchase_never_calls_the_model(tmp_path):
+def test_simple_complete_rule_purchase_when_model_is_unsure(tmp_path):
     api, model, _, _, headers, profile = _app(tmp_path, {"intent": "unknown"})
     response = _turn(
         api,
@@ -206,7 +228,7 @@ def test_simple_complete_rule_purchase_never_calls_the_model(tmp_path):
     )
     assert response.status_code == 200
     assert response.json()["events"][0]["payload"]["scenario"]["amount_vnd"] == 20_000_000
-    assert model.calls == []
+    assert len(model.calls) == 1
 
 
 @pytest.mark.parametrize(
@@ -561,6 +583,7 @@ def test_model_amount_must_match_a_digit_mention(tmp_path):
 def test_planning_follow_up_with_date_but_goal_in_other_words(tmp_path):
     api, model, _, _, headers, profile = _app(tmp_path, None, profile_id="steady_salary")
     started = _turn(api, headers, profile, "Lập kế hoạch tài chính của tôi").json()
+    model.calls.clear()
     model.answer = {"intent": "planning", "goal_name": "Emergency fund", "horizon_date": "2099-01-01"}
 
     body = _turn(api, headers, profile, "dành tiền phòng lúc mất thu nhập ạ, tính đến 2027-10-01", workflow=started).json()
@@ -718,7 +741,8 @@ def test_model_goal_name_outside_profile_is_not_selected(tmp_path):
 def test_model_fills_planning_follow_up_the_rules_could_not_read(tmp_path):
     api, model, url, created, headers, profile = _app(tmp_path, None, profile_id="steady_salary")
     started = _turn(api, headers, profile, "Lập kế hoạch tài chính của tôi").json()
-    assert model.calls == []
+    assert len(model.calls) == 1
+    model.calls.clear()
     horizon = _planning_horizon(profile)
     model.answer = {"intent": "planning", "goal_name": "Annual travel", "horizon_date": horizon}
 
@@ -737,6 +761,7 @@ def test_model_fills_planning_follow_up_the_rules_could_not_read(tmp_path):
 def test_rule_planning_follow_up_does_not_call_the_model(tmp_path):
     api, model, _, _, headers, profile = _app(tmp_path, {"intent": "unknown"}, profile_id="steady_salary")
     started = _turn(api, headers, profile, "Lập kế hoạch tài chính của tôi").json()
+    model.calls.clear()
     _turn(api, headers, profile, "Ưu tiên mục tiêu Emergency fund", workflow=started)
     assert model.calls == []
 

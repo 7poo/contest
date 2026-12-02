@@ -714,21 +714,6 @@ def _planning_command_lacks_goal(command: PlanningCommand) -> bool:
     )
 
 
-def _llm_starts_planning(intent: TextIntent, interpretation: Interpretation | None) -> bool:
-    """The model may open planning only where the rules found nothing concrete.
-
-    A rule "purchase" without an amount is usually the draft marker "lập kế
-    hoạch" matching a goal-planning sentence, so it may yield as well.
-    """
-    if interpretation is None or interpretation.planning is None:
-        return False
-    if intent.kind == "unknown":
-        return True
-    return intent.kind == "purchase" and (
-        intent.purchase is None or intent.purchase.amount_vnd is None
-    )
-
-
 _PAYMENT_LABELS = {"cash": "trả thẳng", "installment": "trả góp", "defer": "trì hoãn"}
 
 
@@ -2955,12 +2940,22 @@ def create_app(
                 "bắt đầu lập kế hoạch lại."
             )
         missing = _planning_workflow_payload(record)["missing_fields"]
+        goals = state["available_goals"]
+        examples = ", ".join(str(goal["name"]) for goal in goals[:3])
         if "goal" in missing and "horizon_date" in missing:
-            return "Bạn muốn ưu tiên mục tiêu nào trong hồ sơ, và tính đến ngày nào? Hãy dùng ngày YYYY-MM-DD."
+            return (
+                f"Trong hồ sơ có mục tiêu như {examples}. Bạn muốn ưu tiên mục tiêu nào "
+                "và tính đến ngày nào? Hãy dùng ngày YYYY-MM-DD."
+            )
         if "goal" in missing:
-            return "Hãy chọn đúng tên một mục tiêu trong hồ sơ để ưu tiên."
+            return f"Trong hồ sơ có mục tiêu như {examples}. Bạn muốn ưu tiên mục tiêu nào?"
         if "horizon_date" in missing:
-            return "Hãy cho biết ngày tính đến theo dạng YYYY-MM-DD."
+            selected = next(
+                (goal["name"] for goal in goals if goal["goal_id"] == state.get("selected_goal_id")),
+                None,
+            )
+            prefix = f"Mình đã ghi nhận mục tiêu {selected}. " if selected else ""
+            return prefix + "Bạn muốn tính đến ngày nào? Hãy cho biết ngày tính đến theo dạng YYYY-MM-DD."
         return "Hãy chọn phương án cần tạo bản nháp hoặc nêu mục tiêu/ngày mới để tính lại."
 
     def _persist_planning_step(
@@ -3819,6 +3814,24 @@ def create_app(
                     horizon_date=command.horizon_date or hinted.horizon_date,
                     draft_option=hinted.draft_option,
                 )
+        def preserve_goal_on_bad_date() -> WorkflowRecord:
+            if command.goal_id is None or command.goal_id == current.state.get("selected_goal_id"):
+                return current
+            saved_state = dict(current.state)
+            saved_state.update(
+                selected_goal_id=command.goal_id,
+                horizon_date=None,
+                forecast=None,
+                metric_period=None,
+                scenario_ids=[],
+                draft_id=None,
+                last_comparison=None,
+            )
+            saved_state.pop("horizon_recommended", None)
+            return _persist_planning_step(
+                current=current, state=saved_state, status="collecting", expected_revision=expected_revision
+            )
+
         if command.ambiguous_goal:
             return _planning_response(
                 record=current,
@@ -3828,7 +3841,7 @@ def create_app(
             )
         if command.invalid_date:
             return _planning_response(
-                record=current,
+                record=preserve_goal_on_bad_date(),
                 session_id=session.id,
                 turn_id=turn_id,
                 assistant_text="Hãy nêu đúng một ngày hợp lệ theo dạng YYYY-MM-DD.",
@@ -3842,7 +3855,7 @@ def create_app(
             horizon_issue = _planning_horizon_issue(command.horizon_date, typed_profile)
             if horizon_issue is not None:
                 return _planning_response(
-                    record=current,
+                    record=preserve_goal_on_bad_date(),
                     session_id=session.id,
                     turn_id=turn_id,
                     assistant_text=horizon_issue,
@@ -4442,7 +4455,7 @@ def create_app(
                 "summary", "metric", "historical_expense", "profile",
                 "balance_forecast", "spending_forecast", "greeting",
             )
-            if not side_read or is_planning_start(body.input_text):
+            if body.workflow_id is not None and (not side_read or is_planning_start(body.input_text)):
                 planning_response = _agent_planning_turn(body, session, profile, turn_id)
                 if planning_response is not None:
                     purchase_frames.tick(session.id)
@@ -4475,21 +4488,33 @@ def create_app(
             or rule_is_confident(intent, body.input_text)
         )
         echo_purchase_inputs = not confident or followup is not None
-        if not confident:
+        interpretation = None
+        if (
+            not semantic_request and body.workflow_id is None
+            and intent.kind != "greeting" and followup is None
+        ):
             interpretation = _llm_interpret(
                 body.input_text,
                 as_of=as_of,
                 goal_names=tuple(goal["name"] for goal in profile["goals"]),
                 planning_in_progress=False,
             )
-            if _llm_starts_planning(intent, interpretation):
-                assert interpretation is not None and interpretation.planning is not None
+            if interpretation is not None and interpretation.planning is not None:
                 purchase_frames.tick(session.id)
                 return _agent_planning_turn(
                     body, session, profile, turn_id, start_hints=interpretation.planning
                 )
             if interpretation is not None and interpretation.intent is not None:
-                intent = merge_with_rules(intent, interpretation.intent, body.input_text)
+                if is_planning_start(body.input_text):
+                    intent = interpretation.intent
+                    echo_purchase_inputs = True
+                elif not confident:
+                    intent = merge_with_rules(intent, interpretation.intent, body.input_text)
+        if not semantic_request and body.workflow_id is None and interpretation is None:
+            planning_response = _agent_planning_turn(body, session, profile, turn_id)
+            if planning_response is not None:
+                purchase_frames.tick(session.id)
+                return planning_response
         intent = without_unsupported_rule_amount(intent, body.input_text)
         if followup is None and frame is not None:
             followup = merge_followup_with_sources(frame, intent, body.input_text, as_of)
@@ -5124,9 +5149,20 @@ def create_app(
                 "Mình chỉ thay số dư đầu kỳ để tính thử trong phiên này; hồ sơ gốc chưa đổi. "
                 "Bạn muốn xem một khoản mua cụ thể hay mục tiêu tiết kiệm?"
             )
-        elif body.workflow_id is None and is_social_turn(body.input_text) and parse_text_intent(
-            body.input_text, as_of=as_of
-        ).kind in {"unknown", "greeting"} and parse_insight_intent(body.input_text, as_of=as_of) is None:
+        elif (
+            body.workflow_id is None
+            and is_social_turn(body.input_text)
+            and parse_text_intent(body.input_text, as_of=as_of).kind in {"unknown", "greeting"}
+            and parse_insight_intent(body.input_text, as_of=as_of) is None
+            and not (
+                (active_frame := purchase_frames.get(
+                    session.id, snapshot_id=profile["snapshot_id"], base_version=profile["version"]
+                )) is not None
+                and merge_followup_with_sources(
+                    active_frame, parse_text_intent(body.input_text, as_of=as_of), body.input_text, as_of
+                ) is not None
+            )
+        ):
             with db() as connection:
                 recent = connection.execute(
                     select(conversation_messages.c.role, conversation_messages.c.text)

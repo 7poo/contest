@@ -56,6 +56,12 @@ def fold_text(value: str) -> str:
 
 def is_planning_start(text: str) -> bool:
     folded = fold_text(text)
+    # A purchase with a stated payment method belongs to purchase simulation,
+    # even if the user calls it a financial plan.
+    if re.search(r"\b(?:mua|xe may|xe hoi|dien thoai|laptop)\b", folded) and re.search(
+        r"\b(?:tra gop|tra thang|tra dut)\b", folded
+    ):
+        return False
     if any(marker in folded for marker in _START_MARKERS):
         return True
     return "lap ke hoach" in folded and any(
