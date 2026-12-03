@@ -1,0 +1,6 @@
+# Railway service "web" -> Variables -> Raw Editor. No secrets here.
+RAILWAY_DOCKERFILE_PATH=deploy/railway/Dockerfile.web
+PORT=8080
+# Private host:port of the API service. The default inside the image is
+# api.railway.internal:8000, so this line is only needed if the service is not named "api".
+API_UPSTREAM=${{api.RAILWAY_PRIVATE_DOMAIN}}:8000

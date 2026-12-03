@@ -1,0 +1,18 @@
+# Railway service "api" -> Variables -> Raw Editor. Replace every <...>.
+# Seal the two secrets (key, worker token) after saving. Never commit real values.
+RAILWAY_DOCKERFILE_PATH=Dockerfile.api
+PORT=8000
+FINTWIN_POSTGRES_URL=postgresql+psycopg://${{Postgres.PGUSER}}:${{Postgres.PGPASSWORD}}@${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}
+FINTWIN_LLM_ENABLED=1
+FINTWIN_LLM_PROVIDER=deepseek
+FINTWIN_LLM_BASE_URL=https://api.deepseek.com
+FINTWIN_LLM_MODEL=deepseek-chat
+FINTWIN_LLM_TIMEOUT_S=7
+FINTWIN_LLM_GLOBAL_RATE_LIMIT=60
+FINTWIN_AGENT_TURN_RATE_LIMIT=30
+FINTWIN_DEMO_SESSION_RATE_LIMIT=30
+# nginx forwards Railway's X-Real-IP, so session limits apply per visitor instead of to everyone at once.
+FINTWIN_TRUST_PROXY_HEADERS=1
+FINTWIN_DEEPSEEK_API_KEY=<DeepSeek key>
+FINTWIN_VOICE_WORKER_URL=<https://xxxx.trycloudflare.com printed by deploy/laptop/voice-tunnel.sh, no trailing slash>
+FINTWIN_VOICE_WORKER_TOKEN=<contents of ~/.fintwin/worker-token on the laptop>
