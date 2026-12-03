@@ -40,11 +40,14 @@ from ..ledger_forecast import (
     LEDGER_FORECAST_RECONCILIATION_SOURCE_TABLE,
     LEDGER_FORECAST_SOURCE_TABLE,
 )
+from .counterparty import DEFAULT_LIMIT as _COUNTERPARTY_DEFAULT_LIMIT
+from .counterparty import rank_counterparties
 from .registry import _LEDGER_CATEGORIES, LedgerDatasetNotFound
 
 _METRIC_GROUPS = {
     "actual_expense": frozenset({"date", "category", "month"}),
     "total_income": frozenset({"month"}),
+    "net_cashflow": frozenset({"month"}),
 }
 
 
@@ -59,7 +62,7 @@ class SemanticQuery(BaseModel):
 
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
 
-    operation: Literal["count", "list", "metric", "forecast"]
+    operation: Literal["count", "list", "metric", "forecast", "top_counterparties"]
     start_date: str | None = None
     end_date: str | None = None
     category: str | None = Field(default=None, min_length=1, max_length=32)
@@ -71,6 +74,7 @@ class SemanticQuery(BaseModel):
         | None
     ) = None
     limit: int | None = Field(default=None, ge=1, le=20)
+    order_by: Literal["date_desc", "amount_desc"] | None = None
 
     @field_validator("start_date", "end_date")
     @classmethod
@@ -98,16 +102,35 @@ class SemanticQuery(BaseModel):
         has_end = self.end_date is not None
         if has_start != has_end:
             raise ValueError("start_date and end_date must be supplied together")
-        if self.operation in {"count", "list", "metric"} and not has_start:
+        if self.operation in {"count", "list", "metric", "top_counterparties"} and not has_start:
             raise ValueError("start_date and end_date are required for this operation")
         if has_start and date.fromisoformat(self.end_date) < date.fromisoformat(self.start_date):
             raise ValueError("end_date must be on or after start_date")
 
-        if self.operation == "metric":
+        ranked_metric = (
+            self.operation == "metric"
+            and self.group_by is not None
+            and self.order_by in (None, "amount_desc")
+        )
+        if self.order_by is not None and self.operation != "list" and not ranked_metric:
+            raise ValueError(
+                "order_by is supported only for operation='list' or a grouped metric ordered by amount_desc"
+            )
+        if self.operation == "top_counterparties":
+            if any(
+                value is not None
+                for value in (self.metric, self.transaction_type, self.group_by)
+            ):
+                raise ValueError(
+                    "top_counterparties accepts only dates, direction, category, and limit"
+                )
+            if self.category is not None and self.category not in _LEDGER_CATEGORIES:
+                raise ValueError("category is not in the ledger category catalog")
+        elif self.operation == "metric":
             if self.metric is None:
                 raise ValueError("metric is required for operation='metric'")
-            if self.limit is not None:
-                raise ValueError("limit is supported only for operation='list'")
+            if self.limit is not None and self.group_by is None:
+                raise ValueError("limit is supported for a metric only together with group_by")
             if self.direction is not None:
                 raise ValueError("direction is supported only for count/list operations")
             if self.transaction_type is not None:
@@ -137,6 +160,7 @@ class SemanticQuery(BaseModel):
                     self.transaction_type,
                     self.group_by,
                     self.limit,
+                    self.order_by,
                 )
             ):
                 raise ValueError(
@@ -374,6 +398,11 @@ def execute_semantic_query(
         if parsed.group_by is not None:
             arguments["group_by"] = parsed.group_by
         result = registry.execute(ReadToolRegistry.METRIC, arguments)
+        groups = result.groups
+        if groups is not None and parsed.order_by == "amount_desc":
+            groups = tuple(sorted(groups, key=lambda group: (-group.value, group.key)))
+        if groups is not None and parsed.limit is not None:
+            groups = tuple(groups)[: parsed.limit]
         provenance = _source_provenance(
             snapshot_id=snapshot_id,
             dataset=dataset,
@@ -400,8 +429,39 @@ def execute_semantic_query(
             "seed_version": result.seed_version,
             "history_scope": result.history_scope,
             "group_by": result.group_by,
-            "groups": _json_ready(result.groups),
+            "groups": _json_ready(groups),
             "provenance": provenance,
+        }
+
+    if parsed.operation == "top_counterparties":
+        ranked = rank_counterparties(
+            connection,
+            session_id,
+            period_start,
+            period_end,
+            direction=parsed.direction or "expense",
+            category=parsed.category,
+            limit=parsed.limit or _COUNTERPARTY_DEFAULT_LIMIT,
+        )
+        provenance = _source_provenance(
+            snapshot_id=snapshot_id, dataset=dataset, includes_reconciliation=False
+        )
+        provenance["counterparty_scope"] = (
+            "seed ledger rows only; gross amounts of one direction without refunds or bill "
+            "splits, and without own-account transfers; aliases are fictional"
+        )
+        bind_authenticated_read_context(
+            connection,
+            authenticated_session_id=session_id,
+            expected_snapshot_id=snapshot_id,
+        )
+        return {
+            "operation": "top_counterparties",
+            "period": {"start_date": parsed.start_date, "end_date": parsed.end_date},
+            "category": parsed.category,
+            "limit": parsed.limit or _COUNTERPARTY_DEFAULT_LIMIT,
+            **ranked,
+            "source": provenance,
         }
 
     rows = _movement_rows(context, dataset.id)
@@ -483,6 +543,17 @@ def execute_semantic_query(
         return response
 
     limit = parsed.limit or 20
+    order_clauses = [rows.c.date.desc()]
+    if parsed.order_by == "amount_desc":
+        order_clauses = [rows.c.amount_vnd.desc(), rows.c.date.desc()]
+    order_clauses += [
+        rows.c.category,
+        rows.c.type,
+        rows.c.direction,
+        rows.c.amount_vnd,
+        rows.c._source_order,
+        rows.c._stable_id,
+    ]
     transaction_rows = connection.execute(
         select(
             rows.c.date,
@@ -496,15 +567,7 @@ def execute_semantic_query(
             .label("_reconciliation_count"),
         )
         .where(*predicates)
-        .order_by(
-            rows.c.date.desc(),
-            rows.c.category,
-            rows.c.type,
-            rows.c.direction,
-            rows.c.amount_vnd,
-            rows.c._source_order,
-            rows.c._stable_id,
-        )
+        .order_by(*order_clauses)
         .limit(limit)
     ).all()
     total_count = int(transaction_rows[0]._mapping["_total_count"]) if transaction_rows else 0
@@ -538,6 +601,7 @@ def execute_semantic_query(
         "returned": len(transactions),
         "limit": limit,
         "has_more": total_count > len(transactions),
+        "order_by": parsed.order_by or "date_desc",
         "period": period,
         "source": provenance,
     }

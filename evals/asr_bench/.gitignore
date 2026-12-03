@@ -1,0 +1,6 @@
+# Audio (may contain voices / personal finance phrases), model weights and raw run output.
+data/
+models/
+results/*/*.jsonl
+results/*/*.meta.json
+run-*.log

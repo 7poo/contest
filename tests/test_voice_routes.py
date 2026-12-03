@@ -83,3 +83,27 @@ def test_speech_reads_only_latest_authenticated_agent_result(connected_worker):
     assert client.post("/agent/turns", json=question, headers=headers).status_code == 200
     assert client.post("/voice/speech", json=initial, headers=headers).status_code == 409
     assert len(requests) == 1
+
+
+def test_speech_sends_vnd_amounts_the_worker_can_read_without_changing_the_chat_text(connected_worker):
+    import json
+    import re
+
+    client, requests = connected_worker
+    headers, snapshot = _session(client)
+    turn = client.post(
+        "/agent/turns",
+        json={"input_text": "Tháng 10/2026 tôi chi bao nhiêu?", "snapshot_id": snapshot},
+        headers=headers,
+    ).json()
+    shown = turn["assistant_text"]
+    assert re.search(r"[0-9],[0-9]{3},[0-9]{3} VND", shown)  # the chat keeps its own format
+
+    response = client.post(
+        "/voice/speech", json={"turn_id": turn["turn_id"], "snapshot_id": snapshot}, headers=headers
+    )
+
+    assert response.status_code == 200
+    spoken = json.loads(requests[0][1])["text"]
+    assert not re.search(r"[0-9],[0-9]{3}", spoken)
+    assert re.search(r"[0-9]\.[0-9]{3}\.[0-9]{3} VND", spoken)

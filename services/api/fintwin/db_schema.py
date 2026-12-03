@@ -740,6 +740,33 @@ plans = Table(
     CheckConstraint("version >= 1", name="ck_plans_version"),
 )
 
+# Session-owned conversation transcript and short-term context.
+conversations = Table(
+    "conversations", metadata,
+    Column("id", String(36), primary_key=True),
+    Column("session_id", String(36), ForeignKey("sessions.id"), nullable=False),
+    Column("state_json", json_type, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    UniqueConstraint("session_id", "id", name="uq_conversations_owner_id"),
+)
+
+conversation_messages = Table(
+    "conversation_messages", metadata,
+    Column("id", String(36), primary_key=True),
+    Column("session_id", String(36), nullable=False),
+    Column("conversation_id", String(36), nullable=False),
+    Column("sequence", Integer, nullable=False),
+    Column("role", String(12), nullable=False),
+    Column("text", String(4000), nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    ForeignKeyConstraint(
+        ["session_id", "conversation_id"], ["conversations.session_id", "conversations.id"],
+        name="fk_conversation_messages_owner",
+    ),
+    CheckConstraint("role IN ('user', 'assistant')", name="ck_conversation_messages_role"),
+    UniqueConstraint("conversation_id", "sequence", name="uq_conversation_message_sequence"),
+)
+
 # Server-owned, session-scoped planning workflow state. Only normalized task
 # fields and current scenario references are stored here; raw user text and
 # transcripts must never be copied into this table.
@@ -809,3 +836,211 @@ Index("ix_scenarios_session_snapshot", scenarios.c.session_id, scenarios.c.snaps
 Index("ix_drafts_session_status", drafts.c.session_id, drafts.c.status)
 Index("ix_plans_session_created", plans.c.session_id, plans.c.created_at)
 Index("ix_audit_events_session_time", audit_events.c.session_id, audit_events.c.occurred_at)
+
+
+# --- Profile context (hồ sơ v2): household, obligations, assets, protection, plans ----------
+# Keyed by session, not snapshot: editing the cash/balance snapshot creates a new snapshot
+# version but must not lose this context. Amounts are integer VND; rates are basis points.
+PROFILE_LIVING = ("alone", "with_partner", "with_family")
+PROFILE_INCOME_TYPES = ("salary", "freelance", "mixed", "allowance")
+PROFILE_INCOME_STABILITY = ("stable", "variable", "irregular")
+PROFILE_RISK_PREFERENCES = ("conservative", "balanced", "growth")
+PROFILE_DEBT_KINDS = ("mortgage", "personal_loan", "credit_card", "installment", "student_loan")
+PROFILE_ASSET_KINDS = ("savings_deposit", "gold", "securities", "real_estate", "other")
+PROFILE_LIQUIDITY = ("immediate", "days", "locked")
+PROFILE_INSURANCE_KINDS = ("health", "life", "accident", "vehicle", "home")
+PROFILE_LIFE_EVENT_KINDS = ("home_purchase", "marriage", "child", "education", "job_change", "other")
+COUNTERPARTY_KINDS = ("person", "merchant", "utility", "bank", "employer", "client", "institution")
+
+
+def _in_list(column: str, values: tuple[str, ...]) -> str:
+    return f"{column} IN (" + ", ".join(f"'{value}'" for value in values) + ")"
+
+
+profile_context = Table(
+    "profile_context",
+    metadata,
+    Column("session_id", String(36), ForeignKey("sessions.id"), primary_key=True),
+    Column("basis", String(16), nullable=False, server_default="synthetic"),
+    Column("adults_with_income", Integer, nullable=False),
+    Column("dependent_children", Integer, nullable=False),
+    Column("dependent_parents", Integer, nullable=False),
+    Column("living_arrangement", String(16), nullable=False),
+    Column("income_type", String(16), nullable=False),
+    Column("income_stability", String(16), nullable=False),
+    Column("income_sources", Integer, nullable=False),
+    Column("risk_preference", String(16), nullable=False),
+    CheckConstraint("adults_with_income BETWEEN 0 AND 6", name="ck_profile_context_adults"),
+    CheckConstraint("dependent_children BETWEEN 0 AND 10", name="ck_profile_context_children"),
+    CheckConstraint("dependent_parents BETWEEN 0 AND 6", name="ck_profile_context_parents"),
+    CheckConstraint("income_sources BETWEEN 0 AND 10", name="ck_profile_context_sources"),
+    CheckConstraint(_in_list("living_arrangement", PROFILE_LIVING), name="ck_profile_context_living"),
+    CheckConstraint(_in_list("income_type", PROFILE_INCOME_TYPES), name="ck_profile_context_income_type"),
+    CheckConstraint(
+        _in_list("income_stability", PROFILE_INCOME_STABILITY), name="ck_profile_context_stability"
+    ),
+    CheckConstraint(_in_list("risk_preference", PROFILE_RISK_PREFERENCES), name="ck_profile_context_risk"),
+)
+
+profile_debts = Table(
+    "profile_debts",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("session_id", String(36), ForeignKey("sessions.id"), nullable=False),
+    Column("kind", String(16), nullable=False),
+    Column("label", String(60), nullable=False),
+    Column("balance_vnd", BigInteger, nullable=False),
+    Column("monthly_payment_vnd", BigInteger, nullable=False),
+    Column("annual_rate_bp", Integer, nullable=False),
+    Column("remaining_months", Integer),
+    Column("next_due_date", Date),
+    # Ledger category that already records this payment, so the actual outflow is not counted twice.
+    Column("ledger_category", String(32)),
+    CheckConstraint(_in_list("kind", PROFILE_DEBT_KINDS), name="ck_profile_debts_kind"),
+    CheckConstraint("balance_vnd >= 0", name="ck_profile_debts_balance"),
+    CheckConstraint("monthly_payment_vnd >= 0", name="ck_profile_debts_payment"),
+    CheckConstraint("annual_rate_bp BETWEEN 0 AND 10000", name="ck_profile_debts_rate"),
+    CheckConstraint("remaining_months IS NULL OR remaining_months > 0", name="ck_profile_debts_months"),
+    Index("ix_profile_debts_session", "session_id"),
+)
+
+profile_assets = Table(
+    "profile_assets",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("session_id", String(36), ForeignKey("sessions.id"), nullable=False),
+    Column("kind", String(16), nullable=False),
+    Column("label", String(60), nullable=False),
+    # Assets held in addition to the snapshot's balance_vnd (the payment-account balance).
+    Column("value_vnd", BigInteger, nullable=False),
+    Column("liquidity", String(12), nullable=False),
+    Column("maturity_date", Date),
+    CheckConstraint(_in_list("kind", PROFILE_ASSET_KINDS), name="ck_profile_assets_kind"),
+    CheckConstraint(_in_list("liquidity", PROFILE_LIQUIDITY), name="ck_profile_assets_liquidity"),
+    CheckConstraint("value_vnd >= 0", name="ck_profile_assets_value"),
+    Index("ix_profile_assets_session", "session_id"),
+)
+
+profile_insurance = Table(
+    "profile_insurance",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("session_id", String(36), ForeignKey("sessions.id"), nullable=False),
+    Column("kind", String(16), nullable=False),
+    Column("label", String(60), nullable=False),
+    Column("annual_premium_vnd", BigInteger, nullable=False),
+    CheckConstraint(_in_list("kind", PROFILE_INSURANCE_KINDS), name="ck_profile_insurance_kind"),
+    CheckConstraint("annual_premium_vnd >= 0", name="ck_profile_insurance_premium"),
+    Index("ix_profile_insurance_session", "session_id"),
+)
+
+profile_annual_obligations = Table(
+    "profile_annual_obligations",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("session_id", String(36), ForeignKey("sessions.id"), nullable=False),
+    Column("label", String(60), nullable=False),
+    Column("amount_vnd", BigInteger, nullable=False),
+    Column("due_month", Integer, nullable=False),
+    Column("essential", Boolean, nullable=False),
+    CheckConstraint("amount_vnd > 0", name="ck_profile_annual_obligations_amount"),
+    CheckConstraint("due_month BETWEEN 1 AND 12", name="ck_profile_annual_obligations_month"),
+    Index("ix_profile_annual_obligations_session", "session_id"),
+)
+
+profile_life_events = Table(
+    "profile_life_events",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("session_id", String(36), ForeignKey("sessions.id"), nullable=False),
+    Column("kind", String(16), nullable=False),
+    Column("label", String(60), nullable=False),
+    Column("target_date", Date, nullable=False),
+    Column("estimated_cost_vnd", BigInteger),
+    CheckConstraint(_in_list("kind", PROFILE_LIFE_EVENT_KINDS), name="ck_profile_life_events_kind"),
+    CheckConstraint(
+        "estimated_cost_vnd IS NULL OR estimated_cost_vnd > 0", name="ck_profile_life_events_cost"
+    ),
+    Index("ix_profile_life_events_session", "session_id"),
+)
+
+# Counterparties are pseudonymous aliases ("Chu nha", "Quan com A"): never a legal name,
+# account number or phone. Linked to ledger rows through a sidecar so the fact table keeps
+# its grain and old data keeps working with no counterparty.
+ledger_counterparties = Table(
+    "ledger_counterparties",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("session_id", String(36), ForeignKey("sessions.id"), nullable=False),
+    Column("dataset_id", String(36), nullable=False),
+    Column("alias", String(60), nullable=False),
+    Column("kind", String(16), nullable=False),
+    UniqueConstraint("dataset_id", "alias", name="uq_ledger_counterparties_dataset_alias"),
+    ForeignKeyConstraint(
+        ["session_id", "dataset_id"],
+        ["demo_datasets.session_id", "demo_datasets.id"],
+        name="fk_ledger_counterparties_dataset_owner",
+    ),
+    CheckConstraint(_in_list("kind", COUNTERPARTY_KINDS), name="ck_ledger_counterparties_kind"),
+)
+
+ledger_transaction_counterparties = Table(
+    "ledger_transaction_counterparties",
+    metadata,
+    Column(
+        "transaction_id",
+        String(36),
+        ForeignKey("ledger_transactions.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column(
+        "counterparty_id",
+        String(36),
+        ForeignKey("ledger_counterparties.id", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    Index("ix_ledger_transaction_counterparties_counterparty", "counterparty_id"),
+)
+
+# A context edit is a draft that replaces whole sections (household, debts, assets, ...) of the
+# session's profile context. The preview JSON holds the exact rows that confirmation will write.
+# It pins the session's snapshot and version, so any later confirmed change makes it stale.
+profile_context_drafts = Table(
+    "profile_context_drafts",
+    metadata,
+    Column("id", String(36), primary_key=True),
+    Column("session_id", String(36), nullable=False),
+    Column("base_snapshot_id", String(36), nullable=False),
+    Column("base_version", Integer, nullable=False),
+    Column("result_json", json_type, nullable=False),
+    Column("status", String(16), nullable=False, server_default="pending"),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+    UniqueConstraint("session_id", "id", name="uq_profile_context_drafts_owner_id"),
+    ForeignKeyConstraint(
+        ["session_id", "base_snapshot_id"],
+        ["financial_snapshots.session_id", "financial_snapshots.id"],
+        name="fk_profile_context_drafts_snapshot_owner",
+    ),
+    CheckConstraint("base_version >= 1", name="ck_profile_context_drafts_base_version"),
+    CheckConstraint(
+        "status IN ('pending', 'committed', 'expired')", name="ck_profile_context_drafts_status"
+    ),
+)
+
+profile_context_idempotency = Table(
+    "profile_context_idempotency",
+    metadata,
+    Column("session_id", String(36), nullable=False),
+    Column("request_key", String(128), nullable=False),
+    Column("draft_id", String(36), nullable=False),
+    Column("receipt_json", json_type, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    PrimaryKeyConstraint("session_id", "request_key", name="pk_profile_context_idempotency"),
+    ForeignKeyConstraint(
+        ["session_id", "draft_id"],
+        ["profile_context_drafts.session_id", "profile_context_drafts.id"],
+        name="fk_profile_context_idempotency_draft_owner",
+    ),
+)
+

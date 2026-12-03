@@ -134,16 +134,28 @@ def test_metric_outside_ledger_coverage_gives_no_number(tmp_path):
     assert "VND" not in turn["assistant_text"]
 
 
-def test_model_metric_for_a_future_month_is_asked_about(tmp_path):
+def test_model_metric_without_a_period_uses_the_newest_ledger_month_and_says_so(tmp_path):
     answer = _answer(intent="metric", metric="expense", month="2026-12")
     api, model, url, session_id, headers, profile = _setup(tmp_path, answer)
 
     turn = _turn(api, headers, profile, "tháng 12 năm nay mình đã chi hết bao nhiêu")
 
+    # The mock ledger ends before the profile date, so a period past it reads the newest month.
     assert model.calls == 1
-    assert "nêu rõ một tháng" in turn["assistant_text"]
-    assert "VND" not in turn["assistant_text"]
+    assert "gần nhất" in turn["assistant_text"]
+    assert "tháng 10/2026" in turn["assistant_text"]
+    assert "VND" in turn["assistant_text"]
     assert _no_writes(url, session_id)
+
+
+def test_this_month_question_reads_the_newest_ledger_month_and_discloses_it(tmp_path):
+    api, _, _, _, headers, profile = _setup(tmp_path)
+
+    turn = _turn(api, headers, profile, "Tháng này tôi chi bao nhiêu?")
+
+    assert "31/10/2026" in turn["assistant_text"]
+    assert "tháng 10/2026" in turn["assistant_text"]
+    assert "ngoài phạm vi" not in turn["assistant_text"]
 
 
 def test_safe_to_spend_this_month_is_not_read_as_a_spending_metric(tmp_path):

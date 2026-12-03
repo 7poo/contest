@@ -24,6 +24,14 @@ from .vi_format import Channel, format_date, format_ratio, format_vnd
 
 FactKind = Literal["money_vnd", "date", "ratio", "count", "enum", "text"]
 FactValue = int | date | float | Decimal | str
+# What a figure MEANS, so the output guard can reject a draft that calls an expense a surplus or
+# a spending share a saving share. Signed roles (net_cashflow, surplus_change) keep their sign.
+FactRole = Literal[
+    "income", "expense", "net_cashflow", "balance", "debt", "net_worth", "asset", "reserve",
+    "goal_amount", "payment", "fee", "expense_share", "saving_share", "change", "months",
+    "verdict", "label", "other",
+]
+FactSource = Literal["ledger", "profile_declared", "forecast", "simulation", "compute", "catalog"]
 
 _FACT_ID = re.compile(r"^f\d+$")
 _KINDS: frozenset[str] = frozenset({"money_vnd", "date", "ratio", "count", "enum", "text"})
@@ -31,12 +39,24 @@ _KINDS: frozenset[str] = frozenset({"money_vnd", "date", "ratio", "count", "enum
 
 @dataclass(frozen=True)
 class Fact:
-    """One server-computed value with a human label (vi-VN)."""
+    """One server-computed value with a human label (vi-VN).
+
+    ``role``/``metric``/``period``/``scope``/``source`` are optional meaning metadata
+    (api-contract v0.16, "Fact có ngữ nghĩa"): ``metric`` is a semantic metric code
+    (``actual_expense``), ``period`` an ISO month, ``YYYY-MM..YYYY-MM`` range or ISO date,
+    ``scope`` a category code or ``all``. Money values keep their sign; the label never
+    flips a sign to make a value read positive.
+    """
 
     id: str
     label: str
     kind: FactKind
     value: FactValue
+    role: FactRole | None = None
+    metric: str | None = None
+    period: str | None = None
+    scope: str | None = None
+    source: FactSource | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.id, str) or not _FACT_ID.fullmatch(self.id):

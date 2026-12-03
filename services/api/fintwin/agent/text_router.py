@@ -19,7 +19,7 @@ MAX_AMOUNT_VND = 100_000_000_000
 
 _NUMBER = r"\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?"
 _AMOUNT_RE = re.compile(
-    rf"(?<![\w-])(?P<number>{_NUMBER})\s*(?P<unit>triệu|trieu|tr|million|vnd|đồng|dong|đ)(?!\w)",
+    rf"(?<![\d_.-])(?P<number>{_NUMBER})\s*(?P<unit>triệu|trieu|tr|million|vnd|đồng|dong|đ)(?!\w)",
     re.IGNORECASE,
 )
 _DATE_RE = re.compile(r"(?<!\d)(?P<date>20\d{2}-\d{1,2}(?:-\d{1,2})?)(?!\d)")
@@ -45,8 +45,6 @@ _SUMMARY_MARKERS = (
     "so du thap nhat",
     "con bao nhieu tien",
     "con bao nhieu",
-    "tom tat tai chinh",
-    "tinh hinh tai chinh",
     "tong quan an toan",
     "so du hien tai",
     "toi con bao nhieu",
@@ -119,9 +117,15 @@ IntentKind = Literal[
     "balance_forecast",
     "spending_forecast",
     "profile",
+    "profile_overview",
+    "counterparty_rank",
+    "goal_advice",
     "compare_payment",
     "ui_only",
     "unknown",
+]
+ProfileFocus = Literal[
+    "overview", "risk", "debt", "assets", "insurance", "reserve", "household", "upcoming", "cashflow", "funds"
 ]
 
 
@@ -135,6 +139,28 @@ class MetricArguments:
     category: str | None = None
     compare_previous: bool = False
     breakdown: bool = False
+    group_by: Literal["month", "category"] | None = None
+    ranking: Literal["max", "min"] | None = None
+
+
+@dataclass(frozen=True)
+class CounterpartyArguments:
+    """Who received (expense) or paid (income) the most; the period is whole months or unset."""
+
+    direction: Literal["expense", "income"] = "expense"
+    period_start: date | None = None
+    period_end: date | None = None
+    category: str | None = None
+
+
+@dataclass(frozen=True)
+class GoalAdviceArguments:
+    """What the person asked to fund. ``amount_vnd`` may be unknown (the answer then asks for it);
+    a stated term outside 1-120 months is kept as ``rejected_target_months``, never defaulted."""
+
+    amount_vnd: int | None
+    target_months: int | None = None
+    rejected_target_months: int | None = None
 
 
 @dataclass(frozen=True)
@@ -152,6 +178,10 @@ class TextIntent:
     defer_date: date | None = None
     ui_action: UiAction | None = None
     before_payday: bool = False
+    # profile_overview: which part of the profile context the person asked about.
+    focus: ProfileFocus | None = None
+    counterparty: CounterpartyArguments | None = None
+    advice: GoalAdviceArguments | None = None
 
 
 def _fold(value: str) -> str:

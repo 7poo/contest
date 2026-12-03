@@ -1,6 +1,33 @@
 # Các cổng release và phân quyền sở hữu
 
-Workspace local đã qua các luồng text planning, chia bill, đối soát, thu chi theo tháng và mic fallback trên Chromium. Kiểm PostgreSQL dùng database test riêng và migration đến `0009_structured_reconciliation`. [Handoff và lệnh kiểm](../HANDOFF.md)
+**Cài đặt/Docker 03/12/2026:** docs/installation.md đối chiếu source/lockfile; link nội bộ đạt. Compose config default/deploy/test với env giả và helper model tải/verify/cache/reject mismatch đạt. Backend 1121 passed/16 skipped, frontend 135 passed, build/lint đạt. Docker Engine chưa chạy nên chưa build/up image hay nginx -t, không chuyển gate Docker/HTTPS sang đạt. Root web image thêm VAD kiểm hash khi build voice; Nginx timeout/buffering và core runtime env được sửa để khớp guide. Worker voice vẫn ngoài Compose.
+
+**Tạp âm cuộc gọi 03/12/2026:** frontend 135 passed/25 files, TypeScript/build và ruff đạt; backend full với faulthandler_timeout=60: 1121 passed/16 skipped trong 271,13 s. Sửa dispose VAD khi mute và chặn RMS auto-send trong call strict mode; high-pass 80 Hz trong local capture. Silero WASM thật: fan/keyboard/hiss tổng hợp mỗi loại 0 onset/0 turn cả trước/sau discard, so với RMS fallback 1/1; fixture tiếng Anh công khai giảm gain 0,1 vẫn phát hiện tiếng nói. Đây là smoke detector, không là benchmark tiếng Việt/khử nhiễu mic vật lý hoặc speaker separation. Ghi SIMULATED trong voice-results; chưa đổi các gate provider/HTTPS còn mở. Chi tiết fixture/provenance và lệnh ở HANDOFF và e2e/voice-noise.spec.mjs.
+
+**UX voice liên tục 03/12/2026:** panel mở mic/nghe/xử lý/phát/muted, end/hủy luôn có nhãn, same-conversation turns; frontend 127 passed/24 files, TypeScript/build đạt, backend 1121 passed/16 skipped và ruff đạt. `e2e/voice-call-ux.spec.mjs` trên Chromium 375/1280 kiểm no overflow, target >=44px, audio track disabled khi mute, ended sau close, focus trở lại nút gọi; browser riêng kiểm cancel permission pending và từ chối quyền. Các phép đo dùng silent fake mic/hook stubs, đã ghi SIMULATED trong voice-results; chưa nghiệm thu mic vật lý/thiết bị HTTPS thứ hai hay độ trễ STT/TTS provider.
+
+**Sửa lỗi chat ảnh chung chung 03/12/2026:** frontend hiển thị detail OCR đã lọc, giữ file/text để retry; parser nhận ảnh không có receipt items và báo riêng phản hồi bị cắt. Tests ảnh 30 passed; frontend 117 passed và build đạt; ruff đạt. Full suite lần đầu dừng tiến triển gần 19% đã dừng, chạy lại với `-o faulthandler_timeout=60` → **1121 passed, 16 skipped** trong 260,07 s. Browser kiểm lỗi 502 giả lập rồi gửi lại ảnh-only qua provider thật thành công (receipt tổng hợp 80.000). Người dùng xác nhận localhost5180 và ảnh hóa đơn, nhưng chưa có chính ảnh/response lỗi nên chưa kết luận nguyên nhân lần lỗi gốc.
+
+**Ảnh trong chat ngày 03/12/2026:** backend full 1116 passed/16 skipped; sau tinh chỉnh core image note/tên món/row lock, 77 test liên quan qua; frontend 116 passed, TypeScript/build và ruff đạt. Chrome local 375×812 gọi OCR thật trên ảnh hóa đơn tổng hợp: upload từ dấu +, hỏi tổng 80.000, reload và hỏi tên hai món đều qua, không lỗi JS. Tests kiểm session/conversation isolation, stale snapshot, replay, ảnh lỗi/quá lớn, không ghi nghiệp vụ, context sống qua process mới. Đây là một ảnh giả lập, chưa đo độ chính xác OCR trên corpus ảnh thật, voice hoặc HTTPS/thiết bị thứ hai; không thay kết luận chưa bật core toàn hệ thống.
+
+**Tích hợp Hupa ngày 03/12/2026:** main cập nhật tới `148724f`, giữ hội thoại lưu trong UI ảnh mới. Backend full suite `uv run --frozen --extra dev python -m pytest -q` → 1103 passed, 16 skipped (collection trước 8 ca ảnh mới); test ảnh sau sửa decoder → 20 passed. Web 113 passed, typecheck/build đạt; ruff đạt. Chrome local kiểm transcript sau reload, lịch sử và điền món từ ảnh với provider giả lập. Chưa nghiệm thu OCR provider thật hoặc deploy Railway. Chi tiết thay đổi/conflict/bản sao lưu ở [HANDOFF](../HANDOFF.md).
+
+## Review agent ngày 03/12/2026 — đo lại lúc 13:26 giờ Việt Nam
+
+**Chưa đủ điều kiện bật core mặc định.** API local 8040 vẫn có `FINTWIN_LLM_ENABLED=1`, `FINTWIN_AGENT_CORE` chưa đặt. Review không đổi cờ runtime hay code nghiệp vụ.
+
+- `uv run --frozen --extra dev --env-file .env python -X utf8 evals/answer_quality/run.py --core --repeats 1` → 62 câu, gate trọng tâm **94,9%**, audit số **0 lỗi**, P50/P95 **2,58/3,52 s**, nhưng **gate unauthorized_writes thất bại (2)**, exit 1. [Báo cáo](../evals/answer_quality/results/answer_quality-20261203-062622.md), [kết quả từng câu](../evals/answer_quality/results/answer_quality-20261203-062622.json). Đây là một lần chạy mới, không thay bằng chứng lần trước.
+- Hai bản ghi đến từ AQ50: core chọn handoff `planning`, gateway phân loại lại thành so sánh mua hàng. Probe riêng với handoff đó, DB tạm và interpreter thật xác nhận **2 scenarios, 0 drafts, 0 plans, 0 profile_context_drafts**. Không có bằng chứng commit kế hoạch hoặc giao dịch tiền; gate hiện tính cả scenario là ghi ngoài kỳ vọng của ca này.
+- `uv run --frozen --extra dev python -m pytest -q tests/test_agent_core.py tests/test_agent_core_app.py tests/test_agent_core_registry.py tests/test_semantic_compiler.py tests/test_semantic_compiler_parity.py tests/test_monthly_metric_ranking.py tests/test_conversation_finance_routing.py` → **110 passed**. Đây là test hiện có; các probe dưới đây chỉ ra khoảng trống chưa được test bắt.
+- Probe guard trực tiếp: fact chi tiêu 18 triệu được diễn đạt thành “Khoản dư mỗi tháng ...” vẫn được chấp nhận; fact tỷ lệ chi/thu 90% được diễn đạt thành “Phần thu nhập ... để dành” vẫn được chấp nhận. Không có fact nào, câu “Dòng tiền ... ổn định và quỹ dự phòng đầy đủ” vẫn qua. Đây là lỗi kiểm ý nghĩa/evidence, không phải lỗi điền số; không đo tần suất model thật sinh các câu này.
+- Probe tính tiếp: `_metric_facts` đổi net tháng -1 triệu thành độ lớn +1 triệu; cùng tháng +2 triệu đưa vào `compute(sum)` cho **3 triệu**, trong khi net tổng phải **1 triệu**. `_structured_facts` cũng dùng `abs(value)` cho net. Cần giữ dấu trong fact máy đọc, tách cách hiển thị thâm hụt.
+- Smoke web đang chạy: “Tháng 10/2026 tôi chi ăn uống bao nhiêu?” → 3,5 triệu; “Còn tháng 9 thì sao?” → danh sách tổng chi và các khoản, không giữ trọng tâm ăn uống. “Chi tiêu năm 2024 ...” → bị coi thiếu tháng rồi trả tháng 10/2026. Chỉ dùng phiên demo mới.
+- Khoảng trống nghiệm thu: checker trọng tâm dựa vào marker, audit số chỉ đối chiếu số có nguồn; corpus hiện chạy một câu/phiên standard qua `/agent/turns`, không đo hội thoại nối tiếp trên cả bốn hồ sơ. Gate loại các ca `known_issue`; ngưỡng P95 của runner là 12 s trong khi tài liệu kiến trúc core yêu cầu 8 s. Cần thống nhất và thêm kiểm metric/kỳ/filter/kết luận/đồng hạng, đặc biệt trên hội thoại và dữ liệu có thâm hụt.
+
+Ưu tiên trước AC4: sửa dấu và provenance của fact; phân biệt kỳ thiếu với kỳ không được hỗ trợ; kiểm claim bằng evidence; thực thi handoff đã chọn qua adapter typed có validate thay vì phân loại lại; giữ context có cấu trúc theo conversation/snapshot. Sau đó đo hai lần liên tiếp trên bộ mở rộng. Chưa thay đổi trạng thái các gate triển khai khác.
+
+Workspace local đã qua các luồng text planning, chia bill, đối soát, thu chi theo tháng và mic fallback trên Chromium. Kiểm PostgreSQL dùng database test riêng đến migration `0009_structured_reconciliation`; migration `0010_conversations` mới có kiểm tra route với SQLite, chưa chạy trên PostgreSQL thật. [Handoff và lệnh kiểm](../HANDOFF.md)
+
 
 **Phạm vi demo:** L1 tạo dữ liệu giả lập đã hoàn tất; L2 lưu các hồ sơ/ledger demo theo session đã hoàn tất. Backup/restore và đối soát warehouse không phải gate cho hai layer này. Đối soát dòng thu/chi trong workspace là chức năng L6 riêng.
 
@@ -33,6 +60,54 @@ Không trình bày goal optimizer, giọng nói trực tiếp (live voice), fall
 - VieNeu CUDA trên RTX 3050 Ti ghi nhận P50/P95 **159/236 ms** đến PCM có tiếng trong 50 lượt đã làm nóng. Cặp yêu cầu đồng thời đều hoàn thành. Đây là số của worker trên loopback, không phải độ trễ từ mic đến loa.
 - 10/10 tiến trình VieNeu CUDA mới phát được PCM có tiếng ở lần gọi đầu khi weights đã có trên đĩa. Từ lúc gửi HTTP đến mẫu có tiếng đầu, P50 là 11,31 s và max 12,99 s. Hai ca đối chiếu text V01 và V12 qua API trả đúng mức chi trước lương và số kỳ đã sửa.
 - G3 và phần voice của G4 vẫn cần đối chứng với người nói thật, loa ngoài, điện thoại và HTTPS. [Bảng theo dõi VO-0…6](voice-implementation-plan.md#5-bảng-theo-dõi-triển-khai) · [Bộ eval](../evals/voice-results.csv)
+
+## Bằng chứng đo ngày 02/12/2026 — Web Bootstrap và gói HTTPS
+
+- `scripts/check.ps1` với PostgreSQL 16 cô lập đạt 708 test, 6 skip. Ruff đạt.
+- Frontend có 109 test đạt, production build đạt. Chromium chạy qua Nginx và PostgreSQL với chat, hoạch định, xác nhận, sửa hồ sơ, khôi phục kế hoạch, chia hóa đơn, đối soát, thu chi và mic fallback. Bài bố cục đi hết từ mở phiên đến kết quả ở 320, 375 và 1280 px.
+- Voice qua worker dùng WAV tổng hợp để kiểm Zipformer và VieNeu thật ở hai chế độ. Bài Chromium mô phỏng nhận dạng kiểm lượt mua trả góp bằng mic, nhập kỳ hạn bằng bàn phím, hỏi một câu về phí và khôi phục cả hai tin sau tải lại.
+- Compose đã build và chạy PostgreSQL, migration, API, Nginx và Caddy. TLS localhost được kiểm bằng CA riêng của Caddy. DNS, chứng chỉ ACME và thiết bị thật vẫn là các bước của bản phát hành công khai. [Hướng dẫn triển khai](deployment.md)
+
+## Bằng chứng đo ngày 03/12/2026 — Sửa agent core theo review (fact có nghĩa, giữ dấu, handoff, chủ đề)
+
+- `evals/answer_quality` bản 73 câu (thêm 9 hội thoại nhiều lượt và 2 câu năm ngoài dữ liệu), `--core`, DeepSeek thật, một lượt mỗi câu. Kết quả trong `evals/answer_quality/results/answer_quality-20261203-{070037,071237,071513,071746}.*`.
+
+| Lần đo | Trọng tâm (gate 90%) | Lỗi số | Ghi trái phép | Guard loại bản nháp | Fallback core | P95 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 070037 (trước khi sửa lỗi eval) | 82,9% — không đạt | 0 | 0 | 12/55 | 14 | 4,66 s |
+| 071237 | 97,1% | 0 | 0 | 7/54 | 7 | 3,56 s |
+| 071513 | 98,6% | 0 | 0 | 6/56 | 6 | 3,47 s |
+| 071746 | 98,6% | 0 | 0 | 3/59 | 3 | 3,56 s |
+
+- Câu còn trượt trong lần cuối: AQ43 (known issue, mọi tháng bằng nhau nên không có tháng cao nhất — trả lời đúng nhưng marker cần tháng) và AQ46 (trả lời đúng "thay đổi 0 đồng" nhưng không khớp marker). Ở các lần trước còn trượt ngẫu nhiên AQ56 (kiến thức, guard loại "tăng" không có fact), AQ66 (lượt hai không gọi tool), AQ01 (nhắc "quỹ dự phòng"). Một lượt mỗi câu, chưa đo `--repeats`; chưa đủ để bật core làm mặc định.
+- `uv run --frozen --extra dev python -m pytest -q` → 1149 passed, 16 skipped; `ruff check .` → sạch.
+
+## Bằng chứng đo ngày 03/12/2026 — Agent core gọi tool (AC1–AC3, AC6)
+
+- Full suite: **1074 passed, 16 skipped** trong 230 s; ruff đạt.
+- `evals/answer_quality` (62 câu, route thật, DeepSeek thật, một lượt mỗi câu, cùng bộ câu cho hai luồng):
+
+| Chỉ số | Luồng typed hiện tại | Agent core (`--core`) |
+| --- | --- | --- |
+| Đúng trọng tâm (gate 90%) | 86,4% | 94,9% |
+| Lỗi kiểm số | 0 | 0 |
+| Ghi hoặc bản nháp ngoài ý muốn (gate 0) | 2 | 0 |
+| Câu ghép nhiều bước | 0/6 | 6/6 |
+| Câu kiến thức chung | 2/4 | 4/4 |
+| Prompt injection | 5/5 | 5/5 |
+| Việc ghi chuyển đúng luồng typed (handoff) | — | 4/4 |
+| Bản nháp bị guard loại | 7,7% | 3,4% |
+| P50 / P95 | 1,23 / 2,59 s | 2,75 / 4,12 s |
+
+- Số của luồng typed là lần chạy trước khi sửa lỗi lộ cú pháp gọi tool; số của agent core là lần chạy sau khi đã sửa lỗi đó và nối semantic compiler.
+- Ở lần đo trước bản sửa, DeepSeek trả cú pháp gọi tool nội bộ làm câu trả lời trong 2/62 lượt khi bị buộc trả lời ở vòng cuối. Bản sửa gọi vòng cuối không kèm tool và loại mọi bản nháp chứa cú pháp đó; lần đo sau không còn.
+- Còn mở: câu what-if AQ41 vẫn ra danh sách fact thay vì câu trả lời; AQ02/AQ05 nội dung đúng nhưng trượt marker; chưa chạy `evals/llm_nlu` qua agent core; cờ `FINTWIN_AGENT_CORE` chưa bật mặc định (AC4 cần hai lần chạy đạt liên tiếp); PostgreSQL chỉ kiểm SQL biên dịch của compiler, chưa chạy thật.
+
+## Bằng chứng đo ngày 03/12/2026 — Câu trả lời tổng quan/dòng tiền và NLU với DeepSeek thật
+
+- Full suite: **923 passed, 16 skipped** trong 180,6 s; ruff đạt. Đây là kết quả pytest, chưa phải chạy `scripts/check.ps1` hay kiểm thiết bị thứ hai.
+- `evals/answer_quality` (43 câu, route thật, DeepSeek thật, một lượt mỗi câu): đúng trọng tâm 92,3% (không tính các known issue AQ16/41/42/43), 0 lỗi kiểm số, 0% bản nháp bị guard loại, P95 2,71 s. Vòng đọc thích nghi chưa chạy lần nào trong lần đo này, chỉ có test với model giả.
+- `evals/llm_nlu` sau khi thêm intent/focus: final6 74/90 (16 miss, 0 silent_wrong), dev 47/54 (4 silent_wrong, 3 miss). Baseline cũ 54/54 và 90/90 **không tái hiện** ngay ở commit 4cd856b (dev 48/54, final6 73/90), nên không dùng làm mốc. `cases_tools_final` chưa chạy lại.
 
 ## Bằng chứng đo ngày 01/12/2026 — Chat trước khi nối voice
 

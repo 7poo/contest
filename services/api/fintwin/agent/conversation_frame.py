@@ -84,7 +84,7 @@ class _Entry:
 
 
 class FrameStore:
-    """One active purchase frame per session, bounded in time and size."""
+    """One active purchase frame per memory key, bounded in time and size."""
 
     def __init__(self, *, ttl_seconds: float = _TTL_SECONDS, capacity: int = _CAPACITY) -> None:
         self._ttl = ttl_seconds
@@ -555,12 +555,12 @@ def assumptions_text(purchase: PurchaseArguments, assumed: tuple[str, ...]) -> s
 
 
 _QUESTIONS = {
-    "amount_vnd": "Món này giá bao nhiêu? Bạn nói giúp mình số tiền mua bằng VND, ví dụ 25 triệu.",
+    "amount_vnd": "Món này giá bao nhiêu? Ví dụ 25 triệu.",
     "payment_type": "Bạn định trả thẳng, trả góp hay hoãn mua?",
-    "purchase_date": "Bạn định mua vào ngày nào? Cho mình ngày mua, ví dụ 2026-12-15.",
-    "horizon_date": "Bạn muốn mình tính dòng tiền đến ngày nào? Cho mình ngày tính đến, ví dụ 2027-05-31.",
-    "term_months": "Bạn trả góp mấy tháng? Mình cần số tháng trả góp.",
-    "total_fees_vnd": "Phí trả góp bao nhiêu, hay miễn phí? Mình cần tổng phí trả góp, tính bằng đồng.",
+    "purchase_date": "Bạn định mua ngày nào? Ví dụ 2026-12-15.",
+    "horizon_date": "Mình tính dòng tiền đến ngày nào? Ví dụ 2027-05-31.",
+    "term_months": "Bạn muốn trả góp trong mấy tháng?",
+    "total_fees_vnd": "Tổng phí trả góp bao nhiêu, hay miễn phí?",
     "first_due_date": "Kỳ trả góp đầu tiên đến hạn ngày nào?",
 }
 _INVALID = {

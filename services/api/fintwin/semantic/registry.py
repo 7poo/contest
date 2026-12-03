@@ -288,6 +288,7 @@ def _validate_request(
         allowed_groupings = {
             "actual_expense": {"date", "category", "month"},
             "total_income": {"month"},
+            "net_cashflow": {"month"},
         }
         if group_by not in allowed_groupings.get(metric, set()):
             allowed = sorted(allowed_groupings.get(metric, set()))
@@ -691,6 +692,17 @@ def _group_monthly_ledger_metric(
                 row.amount_vnd,
                 bill_receivable_vnd=getattr(row, "bill_receivable_vnd", None),
             )
+    elif definition.name == "net_cashflow":
+        # Same predicate as the scalar `net_cashflow`: income minus expense by plain direction,
+        # internal-transfer legs excluded; a month can be negative.
+        for row in rows:
+            if row.transaction_type == "internal_transfer":
+                continue
+            if not period_start <= row.transaction_date <= period_end:
+                continue
+            key = row.transaction_date.isoformat()[:7]
+            amount = int(row.amount_vnd)
+            totals[key] += amount if row.direction == "income" else -amount
     else:  # pragma: no cover - request validation is the public guard.
         raise InvalidGroupingError(f"monthly grouping is unsupported for {definition.name!r}")
     return tuple(MetricGroup(key=key, value=value) for key, value in totals.items())

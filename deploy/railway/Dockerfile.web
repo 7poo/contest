@@ -1,0 +1,48 @@
+# syntax=docker/dockerfile:1
+# Web image for Railway: SPA build + Silero VAD model + nginx proxy to the API
+# over Railway's private network. Standalone: it does not replace Dockerfile.web
+# or services/web/nginx.conf (those stay the Docker Compose path).
+#
+# Build context is the repository root:
+#   docker build -f deploy/railway/Dockerfile.web -t fintwin-web-railway .
+
+FROM node:24-alpine AS build
+WORKDIR /app
+COPY services/web/package*.json ./
+RUN npm ci
+COPY services/web/ ./
+# Public, non-secret build flags. Railway passes service variables with the
+# same names as build args because they are declared here.
+ARG VITE_API_BASE_URL=/api
+ARG VITE_FINTWIN_REALTIME_ENABLED=0
+ARG VITE_FINTWIN_LOCAL_VOICE_ENABLED=1
+ARG VITE_FINTWIN_DUPLEX_VOICE_ENABLED=1
+ENV VITE_API_BASE_URL=${VITE_API_BASE_URL} \
+    VITE_FINTWIN_REALTIME_ENABLED=${VITE_FINTWIN_REALTIME_ENABLED} \
+    VITE_FINTWIN_LOCAL_VOICE_ENABLED=${VITE_FINTWIN_LOCAL_VOICE_ENABLED} \
+    VITE_FINTWIN_DUPLEX_VOICE_ENABLED=${VITE_FINTWIN_DUPLEX_VOICE_ENABLED}
+RUN npm run build
+# The browser checks the VAD model against the hash pinned in its own source;
+# read that hash instead of duplicating it, so a source change cannot drift.
+RUN grep -oE 'MODEL_SHA256 = "[0-9a-f]{64}"' src/voice/sileroVad.ts | grep -oE '[0-9a-f]{64}' > /app/silero.sha256 \
+ && test -s /app/silero.sha256
+
+FROM alpine:3.20 AS vad
+ARG SILERO_URL=https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx
+COPY --from=build /app/silero.sha256 /silero.sha256
+RUN apk add --no-cache curl \
+ && curl -fsSL --retry 3 -o /silero_vad.onnx "$SILERO_URL" \
+ && echo "$(cat /silero.sha256)  /silero_vad.onnx" | sha256sum -c -
+
+FROM nginxinc/nginx-unprivileged:stable-alpine
+# PORT: Railway injects it and health-checks on it. API_UPSTREAM: the API's
+# private host:port; the default matches a Railway service named "api".
+# NGINX_ENTRYPOINT_LOCAL_RESOLVERS fills ${NGINX_LOCAL_RESOLVERS} from
+# /etc/resolv.conf so *.railway.internal is re-resolved after API redeploys.
+ENV PORT=8080 \
+    API_UPSTREAM=api.railway.internal:8000 \
+    NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
+COPY deploy/railway/nginx.conf.template /etc/nginx/templates/default.conf.template
+COPY --from=build /app/dist /usr/share/nginx/html
+COPY --from=vad /silero_vad.onnx /usr/share/nginx/html/voice-models/silero_vad.onnx
+EXPOSE 8080

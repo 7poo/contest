@@ -32,6 +32,7 @@ function isMonthlyResult(value: unknown, expectedMetric: "total_income" | "actua
 }
 
 interface MonthlyMetricPanelProps {
+  initiallyOpen?: boolean;
   session: Session | null;
   profile: Profile | null;
   token: string | null;
@@ -39,7 +40,7 @@ interface MonthlyMetricPanelProps {
 }
 
 /** Optional L3 read path showing server-grouped monthly metrics from the synthetic ledger. */
-export default function MonthlyMetricPanel({ session, profile, token, refetch }: MonthlyMetricPanelProps) {
+export default function MonthlyMetricPanel({ session, profile, token, refetch, initiallyOpen = false }: MonthlyMetricPanelProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [results, setResults] = useState<{ income: QueryMetricResult; expense: QueryMetricResult } | null>(null);
@@ -120,13 +121,12 @@ export default function MonthlyMetricPanel({ session, profile, token, refetch }:
 
   return (
     <section className="panel workspace-card monthly-metric-panel" aria-label="Xu hướng thu chi">
-      <details>
+      <details open={initiallyOpen}>
         <summary>Xu hướng thu chi theo tháng</summary>
         {!session?.history_start || !session.history_end ? (
           <p>Phiên này chưa có khoảng lịch sử để xem xu hướng.</p>
         ) : (
           <>
-            <p>Chỉ số được tính từ lịch sử giao dịch tổng hợp, không phải giao dịch ngân hàng.</p>
             <button type="button" disabled={loading || !token || !profile} onClick={() => void loadMetrics()}>
               {loading ? "Đang tính xu hướng…" : results ? "Tải lại xu hướng" : "Xem thu chi 12 tháng"}
             </button>
@@ -134,7 +134,7 @@ export default function MonthlyMetricPanel({ session, profile, token, refetch }:
             {results && (
               <>
                 <p className="metric-provenance" role="note" aria-label="Nguồn chỉ số">
-                  {results.income.period_start} – {results.income.period_end} · Dữ liệu tổng hợp ({results.income.seed_version}) · {historyScopeLabel(results.income.history_scope)}
+                  {results.income.period_start} – {results.income.period_end} · Dữ liệu giả lập · {historyScopeLabel(results.income.history_scope)}
                 </p>
                 <div className="metric-month-list" role="table" aria-label="Thu và chi theo tháng">
                   <div className="metric-month-row metric-month-row--head" role="row">
@@ -145,8 +145,8 @@ export default function MonthlyMetricPanel({ session, profile, token, refetch }:
                   {rows.map((row) => (
                     <div className="metric-month-row" role="row" key={row.month}>
                       <span role="cell">{row.month}</span>
-                      <strong role="cell">{vnd(row.income)}</strong>
-                      <strong role="cell">{vnd(row.expense)}</strong>
+                      <span role="cell"><small aria-hidden="true">Thu nhập</small><strong>{vnd(row.income)}</strong></span>
+                      <span role="cell"><small aria-hidden="true">Chi cá nhân</small><strong>{vnd(row.expense)}</strong></span>
                     </div>
                   ))}
                 </div>
@@ -162,5 +162,5 @@ export default function MonthlyMetricPanel({ session, profile, token, refetch }:
 function historyScopeLabel(scope: QueryMetricResult["history_scope"]): string {
   return scope === "seed_plus_confirmed_reconciliation"
     ? "có dòng đối soát đã xác nhận"
-    : "chỉ từ seed tổng hợp";
+    : "từ lịch sử giao dịch mẫu";
 }

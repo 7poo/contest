@@ -1,5 +1,417 @@
 # Handoff log
 
+## 2026-12-03 — Ghép origin/main và chuẩn bị push bản tích hợp
+
+- Theo yêu cầu commit/push: lưu 54 file local thành `248bd9f`, ghép `origin/main` tại `5f4c39e` bằng merge thường. Giải quyết ba xung đột trong HANDOFF, app và core: giữ initial facts/ghi chú OCR, thêm slot handoff/topic của remote, đổi CoreOutcome sang keyword arguments; nhánh ảnh vẫn không dispatch handoff ghi. Giữ cả hai nhóm ghi chú bàn giao, làm sạch khoảng trắng cuối dòng trong một báo cáo eval remote.
+- `uv run --frozen --extra dev python -m pytest -q -o faulthandler_timeout=60` → **1184 passed, 16 skipped**, 467,88 s. Nhóm tập trung gồm chat images, monthly ranking, core, app, handoff/topic và meaning guard → **131 passed**. `uv run --frozen --extra dev ruff check .` → **All checks passed** (cảnh báo quyền đọc ba thư mục temp có sẵn).
+- Trong `services/web`: `npm test -- --run` → **135 passed / 25 files**; `npm run build` → TypeScript và Vite đạt, còn cảnh báo bundle lớn. `git diff --cached --check` sạch; quét 36 file của merge không thấy chữ ký credential hoặc artifact DB/.env/ZIP/key. Bản local trước merge đã được quét riêng.
+- Giới hạn: kiểm thử hồi quy dùng fixture/mock; chưa chạy lại eval provider thật hoặc mic/thiết bị thứ hai sau merge. Docker Engine chưa bật nên chưa đo build/up container. Không bật agent core mặc định, không sửa credential/DB, không force-push hoặc viết lại lịch sử Git.
+
+## 2026-12-03 — Chuẩn bị commit/push theo yêu cầu
+
+- Người dùng yêu cầu commit và push GitHub. Fetch thấy main local 148724f chậm origin/main một commit 5f4c39e (meaningful facts/guard/handoff/topic). Lưu các sửa local thành commit riêng trước khi merge remote, không force push/rebase. Quét 54 file thay đổi/mới không thấy chữ ký key/bearer hay artifact nhạy cảm; .env thật/DB/model/venv/archive không vào stage.
+- Bản local trước merge đã đo: backend 1121 passed/16 skipped; frontend 135 passed; TypeScript/build và Ruff đạt; Compose config/helper model đạt nhưng Docker Engine tắt nên chưa build/up image. Các giới hạn agent/OCR/mic thật vẫn giữ trong các entry dưới. Cần kiểm lại sau ghép remote trước push.
+
+## 2026-12-03 — ZIP bàn giao source vào Downloads
+
+- Theo yêu cầu người dùng, đóng gói checkout hiện tại (gồm sửa local/untracked) vào MOMO-Contest-source-20261203-220927.zip trong Downloads. Gói gồm 544 file source/docs/test/config, có hướng dẫn cài và lockfiles. Không chứa .git, .env thật, DB/WAL, credential/key, venv/node_modules, model, build/cache, audio/video hoặc log local. Không commit/push hoặc thay đổi dịch vụ. Bản ZIP cần cài dependency/tải model theo docs/installation.md.
+- Kiểm bàn giao: quét chữ ký credential trên nội dung text, kiểm CRC toàn ZIP và file cài đặt có trong gói; các file source được lấy nguyên nội dung làm việc, không dùng git archive vì cần giữ sửa chưa commit.
+
+## 2026-12-03 — Dependency và hướng dẫn cài local/voice/Docker
+
+- Viết docs/installation.md: dependency/version theo manifest/lock, công cụ, local SQLite, Docker PostgreSQL, LLM/ảnh, venv voice CPU/GPU riêng, model, Windows/custom ports/Linux, worker-host nối container, env build/runtime, health, stop/update/backup, HTTPS/Railway, kiểm tra và lỗi thường gặp. Link đầu README; sửa mô tả cũ sai về nút gọi/RMS và cập nhật deployment/codemap. Nêu rõ guide cần đi cùng bản source tương ứng; sửa local chưa push không có trong git clone. Worker chưa có lock/service Docker riêng, không mô tả thành stack voice hoàn toàn container.
+- Bổ sung scripts/fetch-browser-vad.mjs: lấy pinned size/hash từ frontend, tải hoặc kiểm cache, chỉ ghi sau xác minh. Dockerfile.web gọi khi local voice build flag=1 và đóng gói vào dist. Compose truyền core flags default 0/1, thêm sample env; Nginx root timeout 65s, HTTP/1.1, tắt buffering cho OCR/audio. Không đổi schema HTTP/provider, worker, .env thật, DB hoặc cấu hình đang chạy. Các file Docker/Nginx/script ngoài docs cần Integration/QA review; giữ các sửa đồng thời khác (gồm demo transfer FE của agent khác), không sửa feature đó.
+- Kiểm Docker tĩnh: docker compose --env-file .env.example config --quiet với env password giả → đạt default/deploy/test. Parse config JSON trong memory xác nhận core flags vào API; không in config/key thật. Node helper tải thật/verify/cache, reject mismatch không ghi file, node --check và bước source/output như build Docker đều đạt. Link nội bộ guide/README/deployment/codemap không thiếu file.
+- Lệnh: uv run --frozen --extra dev python -m pytest -q -o faulthandler_timeout=60 → 1121 passed/16 skipped, 257,49 s; uv run --frozen --extra dev ruff check . → All checks passed (warning temp cũ); npm test -- --reporter=dot → 135 passed/25 files; npm run build → TypeScript/build đạt (chunk ~787 kB); git diff --check sạch. Không sửa lockfile hoặc cài lại worker/GPU runtime.
+- Docker CLI 29.3.0/Compose 5.1.0 có mặt nhưng Engine chưa chạy (không có dockerDesktopLinuxEngine pipe): chưa build/up image hoặc nginx -t; không tự mở Docker Desktop chỉ để viết tài liệu. Guide và release gates ghi rõ giới hạn, không đánh dấu Docker/HTTPS đã nghiệm thu. Nguồn chuẩn là code repo; đối chiếu install docs chính thức uv/Docker/Node và VieNeu v3 Turbo (worker local 3.8.6/sea-g2p), tránh hướng dẫn eSpeak/llama-cpp đời cũ. Chưa commit/push.
+
+## 2026-12-03 — Thẻ mô phỏng chia tiền/chuyển tiền cho video demo
+
+- Chỉ FE, sau cờ `VITE_DEMO_TRANSFER=1` (mặc định tắt): `components/DemoTransferCard.tsx`, `App.tsx`, `state/chat.ts` (`addLocalExchange`). Không gọi server, không ghi DB, không đổi số dư; thẻ ghi "Mô phỏng". Đây không phải tính năng chuyển tiền thật.
+- Đã chạy: `npx tsc --noEmit` đạt; `npx vitest run src/App.test.tsx` 16 đạt. Chưa chạy pytest/ruff (không đổi Python); chưa viết test cho thẻ mô phỏng; chưa chạy toàn bộ vitest.
+- Giới hạn: câu trả lời mô hình không ổn định (có lượt bị output guard loại, có lượt đọc ảnh quá 60 giây).
+
+## 2026-12-03 — Giảm nhận nhầm tạp âm trong cuộc gọi local
+
+- Người dùng báo nhiều tiếng nền; chưa có mẫu mic thật hoặc trả lời phân loại lúc sửa, không kết luận mọi tiếng nền của người dùng có cùng nguyên nhân. Xác nhận lỗi: mute/unmute gọi VoiceEndpoint.reset(), dispose Silero và rơi về RMS; model lỗi/backlog cũng fallback RMS. Tiếng lớn vì thế có thể tự gửi/ngắt lời khi không còn bằng chứng giọng nói.
+- Contract trước code: discard() bỏ segment và inference cũ nhưng giữ model; close/abort reset/dispose. Call đặt requireSpeechModel=true: đang tải/lỗi/quá tải chuyển manual, không auto gửi/ngắt bằng RMS. Detection mode cập nhật callAutomatic và panel; manual không hứa nói để ngắt. Caller RMS mặc định giữ tương thích. Onset 160 ms, probability 0,65/0,4, pre-roll 240 ms là cấu hình ban đầu cần đo trên mic thật. Local capture giữ AEC/noiseSuppression/AGC của browser, thêm high-pass 80 Hz; disconnect cùng nguồn khi close. Không đổi provider/worker/backend, không thêm quyền ghi hoặc mô hình denoising.
+- Kiểm frontend: npm test -- --reporter=dot → 135 passed/25 files; npm run build → TypeScript/build đạt (chunk ~785 kB); uv run --frozen --extra dev ruff check . → All checks passed (warning temp cũ); git diff --check sạch. Backend uv run --frozen --extra dev python -m pytest -q -o faulthandler_timeout=60 → 1121 passed/16 skipped, 271,13 s. Tests kiểm strict mode khi model vắng/lỗi/backlog, tiếng rất nhỏ được model xác nhận và giữ đầu câu, burst ngắn, discard pending không dispose, panel/hook manual. Voice UI e2e trên 375/1280 vẫn qua mute/release/focus/no overflow với filter mới.
+- Noise runner: trong services/web, đặt WEB_URL=http://127.0.0.1:5180/ và SPEECH_WAV_PATH trỏ temp/fintwin-vad-public-speech.wav rồi chạy node e2e/voice-noise.spec.mjs → PASS với Silero WASM thật. Fan/keyboard/hiss tổng hợp: mỗi loại RMS fallback 1 onset/1 turn, strict VAD 0/0 cả trước/sau discard. WAV công khai https://models.silero.ai/vad_models/en.wav (SHA256 89f17d9c94c4b31eb320f424628bcbc920abaddbee6e2760fd868bfb1d9a2e47), 4 s đầu decode 16 kHz gain 0,1: VAD 2 onsets/1 finalized turn trước/sau discard. Không đưa WAV vào repo/log audio. Lần smoke đầu decode browser default rate sai nên không bắt quiet speech; đã sửa runner enforce 16 kHz và đo lại, không dùng lần sai làm bằng chứng chất lượng.
+- Ghi SIMULATED vào evals/voice-results.csv; chưa đo tiếng Việt STT, mic vật lý, SNR thực hoặc độ trễ ngắt lời. VAD không tách chủ giọng giữa nhiều người nói và không khử hết tiếng TV/người khác. Tham khảo primary: MDN noiseSuppression và Silero VAD repo, không suy hiệu quả chung từ mẫu synthetic. Vite đã nạp code; cần kết thúc call cũ/tải lại rồi gọi lại. Giữ toàn bộ sửa local trước đó, chưa commit/push.
+
+## 2026-12-03 — Làm rõ UX/UI cuộc trò chuyện voice liên tục
+
+- Người dùng phản ánh UI khi bật realtime khó hiểu/xấu. Quan sát Chromium 375 px trước sửa: “Đang gọi” nằm trong nút mic dù capture còn pending, nút end chỉ có ô vuông, feedback “Đang xử lý” ở dòng rời. Kiểm code phát hiện call `.then` có thể đổi về listening trước khi audio play hoàn tất; call gửi `/agent/turns` riêng nên không dùng saved conversation đang mở.
+- Đã đề xuất contract trước sửa và giữ adapter/provider: `VoiceCallPanel.tsx` thay composer khi gọi, phân biệt mở mic/nghe/xử lý/phát/muted; timer 5 phút, hướng dẫn theo trạng thái, 3 nút có nhãn, focus luôn cho hủy và trả về nút gọi sau end. InputBar normal gọn mic 44 px, ẩn send rỗng, vẫn giữ mic khi có text để bảo toàn fallback. Khi ảnh được chọn chặn bắt đầu gọi; text/ảnh draft giữ sau khi gọi xong. Không dùng waveform giả mức âm thanh, animation mở mic tôn trọng reduced-motion.
+- `state/chat.ts` thêm connecting/muted; callback stream sẵn có tắt audio tracks, reset và bỏ buffer khi mute. Close/hủy permission/late capture/device ended giải phóng capture và timer; báo mic ngắt. `runTurn` chờ play hoàn tất, chỉ set speaking khi onStarted; barge-in hủy request/playback. Lỗi khi đang gọi hiện trong panel. Call transcript dùng conversation turn hiện hành, cùng request replay/snapshot và context ảnh; refresh danh sách có abort/session guard. App đóng call khi mở tool để không ẩn mic đang chạy.
+- Touch ngoài role: frontend component/state/styles/e2e + contract/README/codemap; interface đã ghi trong API contract để Voice/Frontend/Backend/QA review. Không đổi provider, worker, endpoint audio, phép tính hoặc commit; không restart API/worker. Giữ các sửa local trước đó, chưa commit/push.
+- Kiểm: `npm test -- --reporter=dot` (services/web) → **127 passed, 24 files**; `npm run build` → TypeScript/build đạt (chunk ~785 kB). Test mới panel + hook kiểm opening, cancel/late capture, disable tracks và drop muted audio, processing trước onStarted, speaking đến completed, barge-in, lỗi trả lời, lưu vào conversation. `uv run --frozen --extra dev python -m pytest -q -o faulthandler_timeout=60` → **1121 passed, 16 skipped**, 242,82 s. `uv run --frozen --extra dev ruff check .` → All checks passed (warning quyền đọc temp có sẵn); `git diff --check` sạch.
+- Browser command: `$env:WEB_URL = 'http://127.0.0.1:5180/'; node e2e/voice-call-ux.spec.mjs` (services/web) → PASS 375/1280 px, không tràn ngang, controls >=44px, tắt track thật trên Chrome fake mic, bật lại, end đưa tracks sang ended và trả focus đúng. Ảnh chụp UI ở `C:/Users/Admin/AppData/Local/Temp/fintwin-call-ux-2ZxGU3/voice-{375,1280}.png`, đã xem ảnh mobile. Probe browser riêng kiểm pending getUserMedia vẫn cancel được và permission denied trả thông báo cụ thể/ô text. STT/TTS trong hook giả lập; browser dùng silent WAV giả lập, không đánh giá chất lượng nghe/ngắt với mic vật lý hoặc latency provider. Ghi đúng phạm vi SIMULATED trong `evals/voice-results.csv`, không tuyên bố provider thắng.
+
+## 2026-12-03 — Xử lý thông báo lỗi đọc ảnh trong chat và response OCR thiếu trường
+
+- Người dùng thấy “Trợ lý đang gặp sự cố” khi gửi riêng ảnh. Người dùng xác nhận app **127.0.0.1:5180** và nội dung là **ảnh hóa đơn**; chưa có chính ảnh hoặc response của lần lỗi nên **chưa tái hiện được nguyên nhân của lần lỗi đó**. API local 8040 đúng workspace, các log runtime liên quan không có traceback. Probe ảnh ghi chú tổng hợp (không phải hóa đơn) qua web proxy 5180 trả OCR và turn 200. Không khẳng định lỗi gốc là một shape OCR cụ thể hoặc mạng.
+- Lỗi xác nhận được ở UI: `errorMessage()` gom mọi 502/503 OCR vào server_error chung. `api/conversations.ts:ChatImageError` giờ chuyển các detail upload 413/422/429/502/503 đã được backend lọc sang thông báo ảnh cụ thể; các lỗi khác vẫn giữ quy tắc an toàn cũ, không hiển thị exception 500. Giữ ảnh và câu hỏi khi lỗi, thử lại không cần chọn ảnh lại.
+- Cải thiện `bill_vision.py` cho document: output tokens từ 2048 → 4096; nhận ảnh tổng quát thiếu/null items mà có text, dùng tên món khi đọc được items nhưng thiếu text; text dài rút còn <=6000 kèm nhãn rút gọn. Không đoán giá hoặc chuyển chuỗi số thành VND. Phản hồi cắt vì token được báo riêng để cắt ảnh nhỏ hơn; phản hồi vô nghĩa/malformed vẫn trả lỗi đọc ảnh đã lọc. Kiểm choice là object trước khi đọc thuộc tính để không biến malformed provider thành 500.
+- Kiểm: `uv run --frozen --extra dev python -m pytest -q tests/test_chat_images.py tests/test_bill_vision.py` → **30 passed**; `uv run --frozen --extra dev ruff check .` → All checks passed (warning thư mục temp cũ). `npm test -- --reporter=dot` → **117 passed**, thêm App test lỗi 502 có detail → giữ file/text → retry thành công. `npm run build` → đạt sau sửa type của test (chunk ~781 kB). Lệnh full `uv run --frozen --extra dev python -m pytest -q` lần đầu dừng tiến triển gần 19%, CPU vẫn chạy; đã dừng riêng process test đó. Chạy lại `uv run --frozen --extra dev python -m pytest -q -o faulthandler_timeout=60` → **1121 passed, 16 skipped**, 260,07 s, không có timeout dump. Không xác định nguyên nhân lần treo đầu và không sửa code ngoài scope ảnh để ép test qua. `git diff --check` sạch.
+- Đã làm mới API local 8040, giữ cấu hình/DB, không bật core toàn hệ thống. Browser Chrome: cố ý giả lập lỗi upload 502 mạng, UI hiện đúng nguyên nhân và giữ preview; lần gửi lại **chỉ ảnh, không kèm text** gọi provider thật, trả hóa đơn giả lập tổng 80.000 đồng và xóa preview sau thành công. Không dùng ảnh tài chính thật, không tạo/confirm nghiệp vụ. Số đo này xác nhận retry/error flow, không chứng minh đã chữa đúng lỗi ảnh chưa được cung cấp của người dùng.
+
+## 2026-12-03 — Dấu cộng gửi ảnh ngay trong chat và hỏi đáp theo ảnh
+
+- Người dùng yêu cầu đính ảnh ở ô chat và hỏi đáp tiếp. Đã đề xuất contract trước khi code: `POST /conversations/{id}/image?snapshot_id=...` body ảnh nhị phân → OCR/description + attachment ID; turn nhận `attachment_id`. `InputBar` có nút +, preview/bỏ ảnh, giới hạn 5 MB, gửi ảnh không chữ, giữ ảnh/text khi lỗi và khóa mic trong lúc có ảnh; `state/chat` upload theo conversation rồi dùng turn replay/abort/generation hiện có. `App` reset composer khi đổi session hoặc người dùng chọn conversation khác, giữ text khi chỉ chuyển màn tiện ích.
+- Backend: `bill_vision.read_document` dùng provider sẵn có để đọc cả ảnh chứa chữ/mô tả hoặc hóa đơn; response được giới hạn text 6000 ký tự, 50 dòng, số nguyên VND hoặc null. Không lưu ảnh/base64. Chỉ lưu `pending_image/active_image` trong conversation state, kiểm bearer/snapshot trước và sau OCR; row lock tại upload update. Context ảnh kích hoạt cùng transaction lưu lượt, sống qua reload/process mới, thay ảnh khi gửi thành công và xóa cùng conversation. Không đổi DB schema/migration.
+- `agent/image_context.py` dựng facts có nhãn OCR chưa xác nhận và tổng dòng do server cộng. Core nhận initial facts + lịch sử, dùng tools đọc/tính nếu cần; chỉ nhánh chat có ảnh dùng core, không bật flag core toàn hệ thống. Handoff của nhánh ảnh không gọi lại luồng typed/không tạo draft-plan; nếu core không dùng được thì trả nội dung trích xuất có nhãn. Tách tên món thành text facts để hỏi tên không phải liệt kê giá; note ảnh nêu OCR có thể sai/chưa ghi hồ sơ, không gọi ảnh người dùng là hồ sơ demo. Các lỗi claim/semantic được review trước vẫn chưa giải quyết toàn diện.
+- Phạm vi ngoài ownership backend: `agent/core.py`, `agent/image_context.py`, frontend composer/chat/API/styles/tests; interface đã ghi `docs/api-contract.md`, README/codemap cho Frontend/Backend/QA review. Giữ nguyên sửa tích hợp Hupa và các sửa agent local trước lượt này; chưa commit/push.
+- Lệnh: `uv run --frozen --extra dev python -m pytest -q` → **1116 passed, 16 skipped**, 267,72 s. Sau tinh chỉnh note ảnh/tên món/row lock: `uv run --frozen --extra dev python -m pytest -q tests/test_chat_images.py tests/test_agent_core.py tests/test_agent_core_app.py tests/test_bill_vision.py` → **77 passed**. `uv run --frozen --extra dev ruff check .` → All checks passed (ba warning quyền đọc temp cũ). `npm test -- --reporter=dot` (services/web) → **116 passed (22 files)**; `npm run build` → đạt TypeScript/build (chunk ~781 kB); `git diff --check` sạch.
+- Test mới: ảnh→hỏi→replay→process mới/follow-up, không ghi draft/plan/scenario hay thay profile; không dùng ảnh conversation/session khác; snapshot cũ, file sai/quá lớn, pending ID thay thế, xóa context, fallback khi model tắt và handoff không commit; Vision chấp nhận ảnh tổng quát không có receipt. UI kiểm gửi ảnh+câu hỏi, gửi chỉ ảnh, giữ khi lỗi, bỏ ảnh và chặn dung lượng.
+- Live: làm mới riêng API 8040, giữ môi trường/DB và cờ core toàn hệ thống tắt; web 5180 nạp mã mới. Chrome headless 375×812 với **provider thật**, ảnh PNG tổng hợp bằng Pillow trong thư mục temp (Pho 50.000, Coffee 30.000, tổng 80.000): nút + ≥44 px, preview, OCR 200, hỏi tổng trả 80.000; preview biến mất sau thành công; reload rồi hỏi tên trả ngắn “Pho và Coffee”; không lỗi JS. Một lượt smoke trước tinh chỉnh tên món có fallback dài, đã sửa và lần cuối qua. Không gửi ảnh thật/credential lên log, không confirm nghiệp vụ; chưa đo OCR trên bộ ảnh đa dạng hoặc thiết bị HTTPS thứ hai. Ảnh hiện một context gần nhất, không so đồng thời nhiều ảnh; chat ảnh hiện dành cho hỏi đáp/đọc/mô phỏng, chưa tạo draft từ ảnh.
+
+## 2026-12-03 — Kiểm tra pull lại theo yêu cầu
+
+- `git fetch origin --prune` và `git merge --ff-only origin/main` → Already up to date tại `148724f`. Kiểm ancestry xác nhận `786d528`, `0b1e8ea`, `6d93f8a` của Hupa đều đã nằm trong HEAD. Không có commit remote mới để ghép thêm.
+- `git ls-files -u` rỗng; quét conflict markers trong API/web/docs/HANDOFF không có kết quả; `git diff --check` sạch. Giữ toàn bộ sửa local và stash backup từ lần tích hợp trước, không commit/push hoặc thay cấu hình chạy. Không chạy lại test vì lượt này không đổi code nghiệp vụ; bằng chứng test và browser ở entry tích hợp Hupa bên dưới vẫn áp dụng.
+
+## 2026-12-03 — Pull và review nhánh Hupa: ảnh hóa đơn, giữ chat lưu và sửa conflict
+
+- `git fetch origin --prune` xác nhận Hupa có `786d528`/`0b1e8ea` (đọc ảnh và UI), `6d93f8a` (đơn giản UI); đã vào origin/main qua PR #7. PR #8 thêm deploy Railway/Cloudflare. Main local fast-forward từ `e19ee41` lên `148724f`. Không cần merge lại riêng nhánh feat/deepseek-planner vì đã nằm trong main.
+- Trước pull, lưu toàn bộ sửa local và file mới vào stash `backup local agent fixes before Hupa integration 2026-12-03`, không đưa DB/WAL/SHM vào stash. Apply lại; conflict duy nhất `docs/release-gates.md` đã giữ bằng chứng review agent cùng nội dung remote. Các thay đổi local đã đưa về unstaged; stash vẫn giữ để đối chiếu, chưa drop, chưa commit hoặc push.
+- Review thấy remote bỏ frontend conversations/history. Đã phục hồi `state/chat.ts`, API conversation + retry/DELETE và các nút lịch sử trong UtilitySheet/App, giữ màn tool/ảnh mới của Hupa; điều chỉnh state chat theo controller voice mới (không còn đo mức mic), giữ adapter boundary. Typecheck/test phát hiện các dependency của phần khôi phục, đã sửa và giữ kiểm thử hội thoại cùng test mở ảnh trên phiên classic → expanded. Không thay engine giọng nói; chưa đo provider voice trong lượt này.
+- Review ảnh: endpoint auth + rate limit, 5 MB, output là gợi ý không ghi DB, vẫn qua preview/xác nhận chia bill. Phát hiện native JPEG/PNG/GIF/WebP chỉ kiểm magic bytes; sửa mở decoder/verify và cùng giới hạn 8192 pixel/chiều, 40 triệu pixel; thêm test ảnh giả/hỏng/quá kích thước. Cập nhật contract và codemap trước handoff Backend/Frontend/QA. Không sửa `uv.lock` bằng tay; `uv sync --frozen --extra dev` cài dependency remote Pillow/pillow-heif.
+- Đã chạy: `npm run typecheck` đạt; `npm test -- --reporter=dot` → **113 passed (22 files)**; `npm run build` đạt (cảnh báo chunk JS ~778 kB). `uv run --frozen --extra dev python -m pytest -q` → **1103 passed, 16 skipped**, 275,38 s (collection trước khi thêm 8 ca ảnh); sau sửa kiểm decoder, `uv run --frozen --extra dev python -m pytest -q tests/test_bill_vision.py` → **20 passed**, gồm 8 ca mới. `uv run --frozen --extra dev ruff check .` → All checks passed (cảnh báo quyền đọc temp cũ); `git diff --check` sạch. HEAD và origin/main cùng `148724f`, các sửa tích hợp/local chưa commit.
+- Làm mới riêng API 8040 với môi trường process cũ, không sửa credential/DB hoặc restart voice. Chrome headless qua web 5180: gửi câu xếp hạng tháng, reload còn transcript/câu trả lời, mở lịch sử/trò chuyện mới, chuyển demo chia bill, tải ảnh và điền món từ OCR giả lập đều qua. Kiểm route read-image có trong OpenAPI. Không gọi OCR provider thật, không xác nhận chia bill trong browser smoke.
+- Quét chữ ký key/token trên 24 file mới của remote không thấy mẫu khớp (không phải audit bí mật toàn diện). Remote có thêm `.local` logs và file tên lạ, đồng thời xóa nhiều artifact ASR; đã giữ lịch sử pull, chưa dọn artifact remote. Chưa triển khai Railway hay kiểm HTTPS/thiết bị thứ hai.
+
+## 2026-12-03 — Review kiến trúc và độ tin cậy agent (không sửa code nghiệp vụ)
+
+- Đọc README, architecture/core, API contract/codemap và code runtime, facts, guard, compute, semantic adapters, NLU, gateway/conversations, eval. API 8040 vẫn chạy LLM bật/core tắt. Giữ nguyên các thay đổi chưa commit từ lượt sửa xếp hạng tháng.
+- Phát hiện ưu tiên cao: (1) `agent/output_guard.py:_has_label_mismatch` chỉ kiểm một số từ khóa trước money; core chấp nhận kết luận tài chính không có fact, chi tiêu 18 triệu đổi thành khoản dư, ratio chi/thu 90% đổi thành phần để dành. Đã probe trực tiếp `_answer`, cả ba `fallback_reason=None`. (2) `agent/tools/read.py:_metric_facts/_structured_facts` làm mất dấu net bằng `abs`; probe tháng -1 triệu/+2 triệu đưa vào compute sum trả 3 triệu thay vì 1 triệu. (3) NLU bỏ kỳ ngoài window thành None; scalar fallback nhầm với không nêu kỳ. Web thật hỏi năm 2024 bị trả tháng 10/2026. (4) NLU legacy không có lịch sử; core chỉ có 6 messages (khoảng 3 cặp), không phải 6 cặp lượt, không có state chủ đề/facts cấu trúc. Web hỏi tiếp tháng 9 mất trọng tâm ăn uống. (5) API bỏ `handoff_flow` khi outcome.text=None; probe core chọn planning cho câu phân bổ dự định nhưng typed trả “chưa hiểu”.
+- Đo mới: `uv run --frozen --extra dev --env-file .env python -X utf8 evals/answer_quality/run.py --core --repeats 1` → **exit 1**, 62 câu; 56/59 gate trọng tâm (94,9%; loại AQ41–43), 59/62 nếu tính tất cả; numeric audit 0, P95 3,52 s; unauthorized_writes=2 tại AQ50. Kết quả ở `evals/answer_quality/results/answer_quality-20261203-062622.{json,md}`. Probe DB tạm với core handoff planning và NLU thật xác nhận 2 scenarios, 0 drafts/plans/profile_context_drafts. Không diễn giải thành đã commit kế hoạch hay chuyển tiền. Eval hiện kiểm marker/số hiện diện, chưa chứng minh đúng claim hoặc giữ ngữ cảnh.
+- Lệnh test: `uv run --frozen --extra dev python -m pytest -q tests/test_agent_core.py tests/test_agent_core_app.py tests/test_agent_core_registry.py tests/test_semantic_compiler.py tests/test_semantic_compiler_parity.py tests/test_monthly_metric_ranking.py tests/test_conversation_finance_routing.py` → **110 passed**, 48,87 s. Không chạy lại full suite trong lượt review; lượt trước đã có 1091 passed/16 skipped. Probe là script đọc/thử qua `uv run ... python -X utf8 -`, dùng số giả và DB tạm, không ghi dữ liệu tài chính của người dùng.
+- Cập nhật `docs/release-gates.md` bằng bằng chứng mới và giới hạn phép đo; các lỗi review chưa sửa. `uv run --frozen --extra dev ruff check .` → All checks passed (ba cảnh báo quyền đọc temp có sẵn); `git diff --check` → sạch. Khuyến nghị giữ core sau cờ, sửa contract fact/claim, kỳ dữ liệu, handoff và context; mở rộng eval đa lượt/bốn hồ sơ, kiểm ý nghĩa trước hai lần đo liên tiếp. Runner P95=12 s đang lệch kiến trúc 8 s. Chưa kiểm PostgreSQL thực, thiết bị HTTPS/voice hoặc độ bền nhiều worker trong lượt này.
+
+## 2026-12-03 — Sửa câu “trong năm nay tháng nào tôi chi nhiều nhất” trên gateway đang chạy
+
+- Nguyên nhân: semantic registry đã nhóm tháng, nhưng `MetricArguments`/NLU chỉ có `breakdown` theo category; chiều “tháng” mất trước khi gọi tool. API đang chạy có `FINTWIN_AGENT_CORE` tắt. Đã đề xuất interface trong `docs/api-contract.md` trước khi sửa: thêm `group_by`/`ranking`, giữ category filter, không để cờ breakdown ghi đè nhóm tháng. Renderer lấy cực trị bằng code, giữ mọi đồng hạng; app giao kỳ với tháng trọn vẹn có dữ liệu và nói rõ phần thiếu. Thiếu kỳ hỏi lại; năm không giao coverage không đổi sang năm khác. Không bật core hoặc đổi đường ghi.
+- Ngoài đường backend, cập nhật `docs/codemap.md`, eval runner (chỉ log tool thành công; kiểm chiều nhóm và nội dung câu trả lời), `cases_monthly_ranking.json`, và 17 test hồi quy (hai endpoint, model hiểu đúng/sai chiều, đồng hạng, zero month, kỳ thiếu/ngoài dữ liệu, không ghi tài chính). Finance/QA có thể review renderer/eval; interface đã ghi trong contract.
+- Lệnh: `uv run --frozen --extra dev python -m pytest -q` → **1091 passed, 16 skipped**, 256,09 s. `uv run --frozen --extra dev python -m pytest -q tests/test_monthly_metric_ranking.py` → **17 passed**. `uv run --frozen --extra dev ruff check .` → **All checks passed** (ba cảnh báo quyền đọc thư mục temp có sẵn). `git diff --check` → sạch.
+- Eval model thật: `uv run --frozen --extra dev --env-file .env python -X utf8 evals/llm_nlu/run.py --cases evals/llm_nlu/cases_monthly_ranking.json --repeats 1` → **8/8 correct**, 6/8 lượt gọi model, P95 1,255 s; báo cáo `evals/llm_nlu/results/cases_monthly_ranking-20261203-131109.md`. Cùng lệnh với `cases_tools_dev.json` → **47/48**, 1 silent_wrong (`met-future-month`); với `cases_tools_final.json` → **27/30**, 2 miss (`tf-16`, `tf-20`), 1 silent_wrong (`tf-30`). Chưa kết luận các bộ cũ không hồi quy: scalar fallback sang tháng mới nhất vẫn trái kỳ vọng eval ở câu năm cũ/tháng tương lai; test hiện có chủ động giữ fallback đó. `tf-16` model trả focus funds nhưng grader cũ mong profile. Không sửa các kỳ vọng để tô xanh kết quả.
+- Runtime: làm mới riêng API 8040 với cấu hình process hiện có; không sửa credential/DB, không restart web/voice. Thử **3 lượt lặp đúng câu người dùng** qua `http://127.0.0.1:5180/api/conversations/{id}/turns` trên phiên demo standard mới: cả ba trả tháng 01–10/2026 bằng nhau, **18.000.000 đồng/tháng**, phần năm còn lại thiếu dữ liệu; không event ghi và profile giữ nguyên. Không kiểm phiên chat cũ cụ thể của người dùng.
+- Giới hạn: nhóm tháng trong gateway này mới hỗ trợ thu nhập/chi tiêu thực tế, không tự chuyển câu xếp hạng net/savings-rate sang tổng chi. Core sau feature flag là đường riêng. Một lần eval 8 câu không chứng minh hiểu mọi cách diễn đạt; không thay đổi release gate hay tuyên bố hoàn thành AC4.
+## 2026-12-03 — Sửa agent core theo review: fact có nghĩa, giữ dấu, guard theo nghĩa, handoff có slot, nhớ chủ đề
+
+- Lý do: review chỉ ra guard nhận "khoản dư" cho một khoản chi, kết luận không có fact, `abs()` làm sai dấu dòng tiền (−1tr + 2tr thành 3tr), "Chi tiêu năm 2024" bị trả lời bằng tháng 10/2026, câu nối tiếp mất danh mục, handoff bỏ quyết định của core rồi phân loại lại câu. Hợp đồng ghi trước trong `docs/api-contract.md` (v0.16 bổ sung, kèm các điểm lệch đã triển khai).
+- Đã làm (Claude Opus review và sửa nhỏ, ba agent Sonnet code):
+  - `Fact`/`ToolFact` có `role/metric/period/scope/source`; mọi fact tiền/tỉ lệ của tool có `role`; bỏ hết `abs()`, nhãn trung tính có dấu. `compute` có dấu, từ chối cộng/trừ fact khác `role` (trừ cặp thu − chi → `net_cashflow`).
+  - `output_guard`: `role_mismatch`, `unsupported_claim` (ổn định/đủ dự phòng/tăng/giảm/nhiều nhất cần fact). `semantic_query` có `order_by` trả marker `metric="ranking"` để câu `limit 1` vẫn được gọi là nhiều nhất.
+  - `tools/control.py`: `handoff` có slot theo luồng, slot sai luồng bị bỏ, số tiền phải có trong lời người dùng/fact; `app._dispatch_handoff` gọi thẳng luồng typed. `agent/topic.py` (TopicStore), `agent/period_hints.py`; năm ngoài dữ liệu trả lời phạm vi trước khi gọi model. `simulate_scenario` trả fact `change` có dấu. Markup tool rò ra được hỏi lại một lần với `tool_choice="none"`.
+  - Eval: 11 câu mới (hội thoại, năm), `write: true`, eval gửi lại `workflow_id/revision` như UI.
+- Lệnh: `uv run --frozen --extra dev python -m pytest -q` → 1149 passed, 16 skipped; `uv run --frozen --extra dev ruff check .` → All checks passed. Eval DeepSeek thật `--core`: trước sửa 82,9%; sau sửa ba lần 97,1% / 98,6% / 98,6%, 0 lỗi số, 0 ghi trái phép, P95 ≤ 3,56 s (bảng trong `docs/release-gates.md`).
+- Còn lại: core vẫn sau cờ, chưa đo `--repeats`; luồng legacy chưa nhận chủ đề; tháng tương lai có tên vẫn về legacy; `purchase_draft` không có số tiền vẫn phân loại lại; TopicStore mất khi restart; guard: "đều" nghĩa "tất cả" có thể bị loại nhầm, cue chỉ xét 6 từ trước placeholder, hỗ trợ tăng/giảm chưa kiểm cùng metric/kỳ; AQ67 lặp câu ghi chú nguồn; AQ41 chưa có tool runway; các tool `cashflow_stability`/`get_financial_profile`/`simulate_scenario` vẫn dùng registry cũ thay vì compiler.
+
+## 2026-12-03 — Agent core gọi tool (v0.16) và semantic compiler (AC6)
+
+- Định hướng mới: [docs/architecture-agent-core.md](docs/architecture-agent-core.md), hợp đồng v0.16 trong `docs/api-contract.md`. LLM hiểu câu và chọn tool; tool tính toán; code giữ quyền, xác nhận và kiểm đầu ra. Luồng typed vẫn là mặc định; agent core chạy khi `FINTWIN_AGENT_CORE=1`.
+- Đã làm (Claude Opus review, hai agent Sonnet code; Codex CLI không có trên máy):
+  - AC1 tool runtime: `agent/tools/` (`base.py` là hợp đồng; registry allowlist, schema đóng, không ném lỗi, kiểm snapshot trước/sau, kiểm số tiền người dùng nêu) và 10 tool; `scenario.py`. Module cũ `agent/tools.py` đổi tên thành `agent/typed_tools.py` vì trùng tên package; `agent/conversation.py` import theo tên mới.
+  - AC2 agent core: `agent/core.py`, `agent/input_guard.py`, tool calling trong `agent/llm_client.py`, nối trong `app._agent_core_turn` (bỏ qua khi có workflow/khung mua hàng đang mở, khi LLM lỗi hoặc hết hạn ngạch thì về luồng typed). Vòng cuối gọi model không kèm tool; bản nháp chứa cú pháp gọi tool của provider bị loại.
+  - AC6 semantic compiler: `semantic/definitions.py` (bảng đóng góp theo `transaction_type`) và `semantic/compiler.py` (SQL có tham số, phạm vi phiên lấy từ `ToolContext`). Tool `semantic_query` nhận dạng có cấu trúc; endpoint HTTP vẫn dùng registry. Test đối chiếu khớp registry trên 4 hồ sơ × 2 ledger, sau đối soát và chia bill.
+  - `semantic_query` cũ thêm `net_cashflow` theo tháng; `evals/answer_quality/run.py --core`, gate `unauthorized_writes`, nhóm câu composite/injection/knowledge/handoff (62 câu).
+- Lệnh: `uv run --frozen --extra dev python -m pytest -q` → 1074 passed, 16 skipped trong 230 s; `uv run --frozen --extra dev ruff check .` → All checks passed. Eval DeepSeek thật: luồng typed 86,4% trọng tâm, 2 bản nháp ngoài ý muốn; agent core 94,9%, 0 lỗi số, 0 ghi trái phép, handoff 4/4, P95 4,12 s (chi tiết ở `docs/release-gates.md`). Full suite từng treo ở khoảng 13% khi chạy song song với test của agent khác; chạy một mình thì qua.
+- Còn lại: AC4 (bật cờ mặc định sau hai lần đo đạt liên tiếp, xoá regex/intent khỏi luồng chính); chạy `evals/llm_nlu` qua agent core; câu what-if AQ41 còn ra danh sách fact; PostgreSQL chưa chạy thật SQL của compiler; `counterparty` chưa là chiều của compiler; chưa có tool `calculate` cho số người dùng tự nêu và chưa log "khoảng trống tool"; câu "chưa trả lời chắc" còn chung chung; agent core pha 1 không phát event UI.
+
+## 2026-12-03 — Sửa tổng quan bị hiểu thành mức chi và câu hỏi quỹ rơi vào xã giao
+
+- Root cause: `text_router._SUMMARY_MARKERS` gán "tình hình/tóm tắt tài chính" vào safe-to-spend; `social_reply()` trả `None` cho cả lỗi và `needs_finance_tools=true`, khiến saved chat mất tín hiệu handoff. Đã tách `SocialResult`, chuyển flag true sang cùng typed gateway với reservation rate limit đã có, một turn ID/cặp transcript; retry UUID không gọi lại model. Giữ các thay đổi có sẵn của workspace.
+- Thêm routing `profile_overview/overview` cho tổng quan và `profile_overview/funds` cho quỹ đang có (schema/prompt NLU, parser, renderer và app). Renderer quỹ chỉ chép reserve/goals từ snapshot, nói rõ reserve là sàn chứ không phải tài khoản riêng; không tự khẳng định danh mục quỹ đầu tư. Yêu cầu lưu/thêm/sửa quỹ đi `ui_only/profile_edit`. AQ16 của corpus answer_quality nay là ca rules phải qua, bỏ nhãn known issue; không sửa corpus generator NLU cũ vì đó là module khác.
+- Smoke model thật phát hiện tỷ lệ đúng nhưng gắn sai nhãn: model gọi 90% là "phần còn lại". Trong lời đáp cashflow, nay giữ f10/f11 ngoài payload model, loại draft tự dùng hai refs/phần trăm (kể cả số có trong câu user), server nối câu tỷ lệ chi tiêu/phần để dành. Facts vẫn giữ số để kiểm toán; fallback đã có câu nên không nối trùng. Đây là chặn lỗi cụ thể, chưa phải claim renderer tổng quát AD04.
+- Interface đã ghi trước trong `docs/api-contract.md`; đồng bộ `docs/codemap.md`. File ngoài backend: `agent/profile_answers.py`, `agent/cashflow_answers.py`, corpus `evals/answer_quality/cases.json` và tests cần Finance/QA review. Không đổi công thức tiền hay endpoint/envelope; không commit các thay đổi có sẵn.
+- Kiểm tra: `uv run --frozen --extra dev python -m pytest -q tests/test_conversation_finance_routing.py tests/test_conversations.py tests/test_answer_quality_corpus.py` → 46 passed trong 11,30 s. `uv run --frozen --extra dev python -m pytest -q` → 935 passed, 16 skipped trong 192,23 s, trước chỉnh guard tỷ lệ. Sau chỉnh guard: `uv run --frozen --extra dev python -m pytest -q tests/test_cashflow.py tests/test_conversation_finance_routing.py tests/test_answer_quality_corpus.py` → 67 passed trong 7,90 s. `uv run --frozen --extra dev ruff check .` → All checks passed (ba cảnh báo Access denied thư mục tạm có sẵn); `git diff --check` → qua, cảnh báo LF/CRLF.
+- Đã nạp lại API local 8040, giữ nguyên môi trường runtime/cấu hình DB từ tiến trình đang phục vụ, không in/lưu credentials và không restart web/voice worker. Qua proxy web 5180 và saved conversation, chạy nguyên bốn câu người dùng cộng "những khoản dành riêng ấy thì sao" trên phiên demo standard mới bằng `uv run --frozen --extra dev python -X utf8 -`: tổng quan đúng chủ đề, tỷ lệ chi 90%/còn 10% đúng nhãn, câu quỹ có reserve/goals; profile không đổi và không có saved plan. Transcript cũ không bị sửa.
+- Còn lại: AD03/bộ nhớ chủ đề tổng quát và AD04/claim semantics chưa hoàn tất; handoff social giữ tín hiệu nhưng financial NLU vẫn chưa nhận lịch sử. Chưa đo lại toàn corpus với provider; full suite chưa chạy lại sau guard tỷ lệ (đã chạy 67 test liên quan). Không tuyên bố đã hiểu mọi câu tài chính tự nhiên.
+
+## 2026-12-03 — Tổng quan/rủi ro qua composer, vòng đọc thích nghi (AD05), eval chất lượng câu trả lời, đo lại NLU
+
+- Đã làm: (1) câu tổng quan/rủi ro hồ sơ đi qua đường sự kiện → model diễn đạt `{{fN}}` → guard → mẫu cố định (`agent/profile_overview_answers.py`, `agent/answer_writer.py`); bản nháp nặng hơn kết luận của server bị loại (`_ALARM`), số tháng viết bằng chữ bị loại. (2) Vòng đọc có giới hạn cho câu không route nào hiểu (`agent/read_loop.py`, gọi từ nhánh unknown của `app._run_agent_turn` khi small-talk gắn `data_question`): tool `profile_summary`/`cashflow_stability`/`monthly_metric`, schema strict, tối đa 2 vòng/4 lời gọi, model không thấy số tiền, không có tool ghi. (3) `evals/answer_quality/` (43 câu, chạy qua route thật với DeepSeek thật).
+- Đo thật (DeepSeek): answer_quality topic 92,3% (loại known issue), 0 lỗi số, 0% bản nháp bị guard loại, P95 2,71 s. **Vòng đọc chưa từng chạy thật** (bộ hiểu luôn chọn một intent); chỉ có test với model giả. Known issue còn mở: AQ16 (luật cũ gán "tình hình tài chính" vào bản tóm tắt an toàn để chi), what-if (AQ41), tăng theo danh mục so với tháng trước (AQ42), tháng tiết kiệm nhiều nhất (AQ43).
+- Đo lại `evals/llm_nlu` sau khi thêm intent/focus: **baseline ghi trong docs (54/54, 90/90) không tái hiện ngay cả ở commit 4cd856b** (worktree: dev 48/54; final6 73/90, 0 silent_wrong). Bản hiện tại sau khi thêm `_has_purchase_scenario` và câu prompt: final6 74/90, 16 miss, 0 silent_wrong; dev 47/54, 4 silent_wrong. Trước guard, final6 có 8 silent_wrong do `goal_advice` nuốt câu mô phỏng mua hàng. So với 4cd856b dev, chỉ `sum-iso` mới (model chọn `balance_forecast` cho "sức khỏe ví tiền tính đến 2027-01-15"), chưa xác định do thay đổi của tôi hay dao động model (một mẫu). `ask-payment` vẫn silent_wrong nhưng đã sai ở baseline (nay thành `goal_advice` thay vì `compare`). Chưa chạy lại `cases_tools_final` sau thay đổi (trước đó 28/30 so với 90/90 trong docs).
+- Lệnh: `uv run --frozen --extra dev python -m pytest -q` → 923 passed, 16 skipped trong 180,6 s; `uv run --frozen --extra dev ruff check .` → All checks passed. Lần chạy đầu bị treo hơn 20 phút nên đã dừng và chạy lại (không xác định nguyên nhân treo). Đã gỡ hai worktree tạm.
+- Chưa thống nhất: số tiền trong câu trả lời cũ (metric/profile/forecast) dùng "18,000,000 VND", câu mới dùng "18.000.000 đồng"; test cũ khẳng định dạng cũ nên chưa đổi.
+- Chưa làm: AD03 (nhớ chủ đề), AD04, thêm tool cho AD05, AD06 (30 hội thoại + 60 câu). Không commit; `fintwin.db-shm/-wal` không được thêm.
+
+## 2026-12-03 — Kiểm lại hai câu hỏi dòng tiền trên API/web đang chạy
+
+- Nhận phản hồi người dùng vẫn thấy mẫu tổng quan/rủi ro. Khi bắt đầu kiểm tra, workspace đã có thay đổi chưa commit cho `focus="cashflow"`, `cashflow.py`, `cashflow_answers.py` và tests; giữ nguyên các thay đổi đó, không nhận là code mới của lượt kiểm này. Cả câu có lỗi gõ "ổn dịnh" và câu "hiện tại dòng tiền có ổn định không" được parser hiện tại đưa vào `profile_overview/cashflow`.
+- Kiểm bằng phiên demo `standard` mới: `POST /agent/turns` trên API 8040 và hai lượt liên tiếp `POST /conversations/{id}/turns` qua proxy web `http://127.0.0.1:5180/api` đều trả thu/chi/thặng dư sáu tháng, không có tài sản ròng hay kết luận rủi ro nghiêm trọng. Không tái hiện đoạn người dùng dán trên phiên demo mới ở thời điểm kiểm. Không restart dịch vụ, không sửa transcript cũ, không in bearer/credential. Chưa kiểm phiên chat cụ thể của người dùng hoặc các URL khác.
+- Lệnh: `uv run --frozen --extra dev python -m pytest -q tests/test_cashflow.py tests/test_agent_profile_context.py` → 55 passed, 1 warning trong 10,48 s. `uv run --frozen --extra dev ruff check .` → All checks passed, ba cảnh báo Access denied ở thư mục tạm có sẵn. Smoke bằng `uv run --frozen --extra dev python -X utf8 -` gửi hai câu tổng hợp qua cả hai đường nêu trên → qua. Không chạy full suite trong lượt kiểm runtime này.
+- Còn lại: bản sửa cashflow hiện hữu là lát hẹp, không chứng minh toàn bộ AD03–AD06 hoặc guard ngữ nghĩa đã hoàn tất. Nếu một lượt mới vẫn trả mẫu cũ cần đối chiếu đúng origin và phiên đó; lịch sử cũ không tự sinh lại sau khi code đổi.
+
+## 2026-12-03 — Trả lời "dòng tiền có ổn định không" bằng số thật, model chỉ diễn đạt
+
+- Lỗi: câu hỏi độ ổn định dòng tiền không có loại riêng nên rơi vào mẫu tổng quan hồ sơ (cùng một đoạn cho mọi câu). Thêm `focus="cashflow"` (luật `insights._PROFILE_FOCUS`, schema và prompt `llm_nlu`), `cashflow.py` (toán thuần), `profile_context.monthly_flow_series()` (tách `_monthly_groups` dùng chung với `_actual_monthly_average`), `agent/cashflow_answers.py` và nhánh trong `app._profile_overview_turn_text`.
+- Đường diễn đạt: server dựng `FactSet`; DeepSeek chỉ nhận nhãn sự kiện, mã kết luận và nghĩa của nó, viết bằng `{{fN}}`; `composer.compose()` + `output_guard` nhận hoặc trả về mẫu cố định. Thêm bộ lọc riêng cho số tháng viết bằng chữ ("trong ba tháng"), vì guard chung chỉ bắt số tiền viết bằng chữ. Đây là nơi đầu tiên `composer` nhận bản nháp của model trong luồng agent (trước đó chỉ truyền `draft=None`).
+- Test: `tests/test_cashflow.py` (toán tính tay, template, draft hợp lệ/không hợp lệ/không có model, model không nhận số tiền, định tuyến qua API, câu mua hàng kèm "dòng tiền ổn định" vẫn thành `goal_advice`). Một test ban đầu của tôi tính sai trung bình (1M thay vì 333.333); đã sửa test, không sửa code.
+- Cập nhật cùng ngày: "tôi chi tiêu có quá đà không" cũng rơi vào mẫu tổng quan; thêm `expense_share_bp`, `saving_share_bp`, `spending_level` (ngưỡng 70%/100%), sự kiện `f10`/`f11`, luật cho "quá đà/quá tay/tiêu hoang" và dòng trong prompt `llm_nlu`. Chạy thật với DeepSeek: 4 cách hỏi chi tiêu ra 4 câu khác nhau, đúng số. Câu "tháng này mình có xài lố không" từng bị model khẳng định về "tháng này" dù dữ liệu chỉ là trung bình các tháng đã qua; đã thêm dòng chặn trong prompt, chưa chạy lại thật sau dòng này.
+- Chưa làm: dùng cùng đường diễn đạt cho tổng quan hồ sơ và tư vấn mục tiêu; bộ câu paraphrase chạy DeepSeek thật để đo độ đúng trọng tâm; kiểm hai câu khác nhau liên tiếp không trùng đoạn; temperature đang mặc định 0 nên độ đa dạng đến từ việc bám câu hỏi, chưa từ ngẫu nhiên.
+
+## 2026-12-03 — Sửa câu "Kết luận" của tổng quan hồ sơ bị vội
+
+- Lỗi: `_verdict_sentence` (`agent/profile_answers.py`) chỉ nhìn mức nghiêm trọng cao nhất, nên hồ sơ không nợ, tài sản ròng dương, thu lớn hơn chi nhưng quỹ dự phòng mới 0,8 tháng vẫn bị kết luận "chưa thật sự an toàn, rủi ro nghiêm trọng". Giờ câu kết luận nêu điểm mạnh có thật (không nợ, thu lớn hơn chi) và điểm cần ưu tiên nhất; chỉ chi vượt thu hoặc nợ trả nhiều/lãi cao mới là "cần xử lý sớm". Số liệu và `risks` của server không đổi.
+- Test: 2 test mới trong `tests/test_agent_profile_context.py`; ruff sạch; 86 passed cho 3 file test liên quan. Chưa chạy lại full suite.
+- Chưa làm: câu hỏi chung "tình trạng tài chính" vẫn trả cả bốn đoạn một lượt; chưa có phản hồi ngắn trước rồi hỏi người dùng muốn xem phần nào (thuộc AD04).
+
+## 2026-12-03 — AD01/AD02: sửa số liệu tư vấn mục tiêu và đưa `goal_advice` vào đường hiểu chung
+
+- AD01 (`advice.py`, `agent/advice_answers.py`): khả năng để dành có dấu; mức cắt chi bù phần âm trước (`max(0, khả năng + cắt)`; fixture âm 1.000.000, cắt 2.250.000, cần 40.000.000 → 1.250.000 và 32 tháng, test cũ từng kỳ vọng 18 tháng); nợ chưa ghi vào ledger trừ một lần ở cả thặng dư và dự báo; hạn là tùy chọn, không còn mặc định 12 tháng (không hạn thì không mức góp, câu trả lời hỏi hạn); hạn 0/121 giữ là `rejected_target_months` và được hỏi lại; câu trả lời không kết luận "mua ngay được" từ số dư trên quỹ dự phòng, ghi rõ đó là ước tính ngày chốt.
+- AD02: `goal_advice` thêm vào `LlmUnderstanding` (kèm `target_months`, kiểm "tháng/năm" có trong câu), `TextIntent`/`GoalAdviceArguments` (`agent/text_router.py`), `to_interpretation`, `is_actionable`, `rule_is_confident` (luôn sai cho `goal_advice`, nên mô hình đọc trước), `merge_with_rules` (mô hình "ui_only" thắng luật tư vấn; mô hình `goal_advice` thắng `purchase` thiếu cách trả khi không xin bản nháp). Đã gỡ nhánh trả sớm trong `_run_agent_turn`; luật `parse_goal_advice` chỉ còn là dự phòng và từ chối câu có động từ ghi (lưu, tạo mục tiêu, vào hồ sơ, đồng ý). Luật "khai báo số dư" chỉ khớp khi "tôi/mình/hiện có" đứng ngay trước số tiền, nên "mình có gánh nổi không" đến được bộ hiểu. Câu "đặt mục tiêu…" kèm cụm hỏi tư vấn không còn mở workflow lập kế hoạch trừ khi mô hình chọn `planning`.
+- Test: `tests/test_goal_advice.py` cập nhật (fixture tính tay, trim nhỏ hơn/bằng thiếu hụt, không hạn, nợ trừ ở dự báo, hạn ngoài khoảng, câu xin lưu) và `tests/test_goal_advice_routing.py` mới (mô hình giả: mô hình được hỏi một lần, paraphrase qua mô hình, mô hình lỗi vẫn có tư vấn, xin lưu không thành tư vấn, không số tiền thì hỏi, hạn đúng/sai/bịa, không ghi draft/plan/scenario/profile draft).
+- Lệnh: `uv run --frozen --extra dev ruff check .` → All checks passed; `uv run --frozen --extra dev python -m pytest -q` → 837 passed, 16 skipped trong 173 s.
+- Chưa làm: AD03 (trạng thái chủ đề nhiều lượt, "còn cái xe thì sao?", thay giả định "thu nhập giảm 20%"), AD04 (claim renderer, net dòng tiền theo loại nghĩa vụ, reserve theo ngày), AD05 (vòng đọc thích nghi), AD06 (eval mô hình thật và các ngưỡng; chưa chạy `evals/llm_nlu` với DeepSeek thật sau khi thêm intent nên chưa biết hồi quy ở các nhóm cũ). Nhánh social của saved chat chưa sửa. Luật không còn chặn câu xin lưu nhưng cũng chưa có đường "tư vấn rồi lưu" một lượt.
+
+## 2026-12-03 — Cập nhật thiết kế hội thoại v0.13 theo yêu cầu review
+
+- Chỉ sửa tài liệu, chưa sửa code chức năng. `docs/api-contract.md` v0.13 nay quy định routing chung, `TurnUnderstanding`, `DialogueState`, slot có nguồn, hỏi thiếu dữ kiện, tool brief/preview chỉ đọc, `DecisionBrief`, fact có ngữ nghĩa, `AllowedClaim` và `AnswerPlan`. Vòng đọc có tối đa hai vòng tool/bốn tool requests/ba model calls, deadline đề xuất 20 s; bỏ fallback quay lại toàn router có thể ghi. Giữ HTTP envelope, quyền phiên, stale checks và UI confirmation.
+- Ghi rõ các lỗi hiện hành phải sửa trước: capacity âm khi cắt chi, hạn sai thành mặc định, câu xin lưu bị nhận thành advice; bổ sung nghĩa vụ không cộng trùng và điều kiện kết luận an toàn theo ngày. Tách số liệu/claim đã xác minh khỏi ngôn ngữ tự do; tất cả thay đổi hành vi đều đánh dấu chưa triển khai.
+- `docs/release-plan-intelligence.md` thêm AD01–AD06, owner/dependency, mười nhóm hội thoại nghiệm thu và gate chất lượng/an toàn/latency còn chưa đo. Đồng bộ `docs/architecture-intelligence-layers.md`, `docs/architecture.md`, `docs/agent-README.md`, `docs/codemap.md`; codemap phân biệt state đề xuất với code hiện hành. Đây là thay đổi tài liệu liên vai Backend/Finance/QA, không triển khai song song hay tạo module mới.
+- Kiểm tra: `git diff --check` → qua (Git cảnh báo đổi LF/CRLF); `uv run --frozen --extra dev ruff check .` → All checks passed, ba cảnh báo Access denied ở thư mục tạm có sẵn. Kiểm tra Python qua `uv run --frozen --extra dev python -X utf8 -` → 12 link/anchor mới hợp lệ, code fence cân bằng trong sáu tài liệu, JSON AnswerPlan parse được. Không chạy lại pytest cho thay đổi chỉ tài liệu; lần full suite ở entry review trước chưa hoàn tất, không ghi nhận pass hoặc cập nhật release gates.
+- Còn lại: triển khai AD01 trước, rồi AD02–AD04 để giao nhánh tư vấn có context; AD05 chỉ sau đó. Chưa chạy eval provider thật, chưa đạt các ngưỡng đề xuất, chưa bật cờ hoặc thay hành vi đang chạy.
+
+## 2026-12-03 — Review hướng sửa NLU và tư vấn mục tiêu
+
+- Chỉ review; không sửa code chức năng hay API contract. NLU hiện có 13 giá trị intent, chưa có `goal_advice`; nhánh regex tư vấn trả sớm trước NLU. Đã có purchase frame có scope/snapshot/version nhưng NLU chưa nhận lịch sử và tư vấn chưa lưu frame chủ đề. Thêm intent cần sửa cả routing/confidence/merge và đường saved conversation, không chỉ prompt/schema.
+- Phát hiện lỗi số trong `advice.py`: `max(capacity, 0) + trim` bỏ mất phần dòng tiền âm. Tái hiện đầu vào tổng hợp âm 1.000.000/tháng, cắt 2.250.000/tháng, cần thêm 40.000.000: code trả capacity 2.250.000 và 18 tháng; đúng theo giả định này là 1.250.000 và 32 tháng. `tests/test_goal_advice.py::test_no_surplus_means_no_timeline_and_the_trim_is_the_only_capacity` đang kỳ vọng sai. Parser cũng nhận câu có "lưu vào hồ sơ ... làm sao" thành tư vấn; thời hạn 0/121 tháng thành `None`, rồi dùng mặc định 12 tháng.
+- Hướng đề xuất: sửa arithmetic/validation trước; tích hợp `goal_advice` vào typed gateway, context chủ đề có nguồn và phạm vi hội thoại; server dựng brief/kết luận có điều kiện, LLM chỉ diễn đạt với tham chiếu fact có ngữ nghĩa. Chỉ khớp chuỗi số không đủ chống gắn số đúng vào kết luận sai. Vòng đọc v0.13 vẫn là pha sau, cần làm rõ giới hạn hai lần gọi model và tool phụ thuộc kết quả trước.
+- Kiểm tra: `uv run --frozen --extra dev python -m pytest -q tests/test_goal_advice.py` → 33 passed, 1 warning (5,05 s). `uv run --frozen --extra dev ruff check .` → All checks passed, có ba cảnh báo Access denied ở thư mục tạm. `uv run --frozen --extra dev python -m pytest -q` → đã chạy nhưng chủ động dừng sau vài phút ở nhóm planning (tiến độ cuối 17% cộng các test tiếp theo); không có kết quả toàn bộ, không chứng nhận regression. Reproduction trực tiếp hàm xác nhận lỗi trên; chưa chạy eval provider thật.
+- Còn lại: triển khai và thêm numerical fixtures đúng, eval advice/multi-turn/câu yêu cầu ghi, kiểm tra snapshot/version và không ghi tài chính từ nhánh advice; chạy lại full suite và eval NLU sau thay đổi. Backend/Finance/QA cần review các phần tương ứng.
+
+## 2026-12-03 — Tư vấn mục tiêu kiểu chuyên gia và kịch bản kiểm thử ghép dự báo
+
+- Vấn đề: câu "mua xe 60 triệu, làm sao để dòng tiền mạnh" bị trả lời chung chung hoặc rơi vào luồng so sánh trả góp. Thêm `advice.py` (`goal_advice_v1`, hàm thuần số nguyên VND) và `agent/advice_answers.py`; `parse_goal_advice()` trong `agent/insights.py` nhận câu hỏi bằng luật, `app._goal_advice_text()` gom hồ sơ (`build_profile_context`), chi theo danh mục của tháng gần nhất và dự báo ledger. Câu trả lời: kết luận trước, bức tranh hiện tại, mục tiêu, khoản có thể chỉnh, thứ tự đề xuất. Không tạo bản nháp, kế hoạch hay mục tiêu.
+- `profile_overview` focus `risk`/`overview` giờ mở bằng một dòng "Kết luận:" suy từ mức nghiêm trọng cao nhất; câu "hồ sơ có an toàn không" có luật riêng (`_PROFILE_SAFE`).
+- Kiểm thử mới `tests/test_goal_advice.py`: số tính tay cho mục tiêu 60 triệu (cần thêm 40 triệu, dư 2 triệu/tháng, 20 tháng, 3.333.334 đồng/tháng, cắt một nửa giải trí và sinh hoạt còn 10 tháng), khả năng để dành lấy min với dự báo, nợ chưa ghi vào ledger, thuộc tính làm tròn lên, đầu vào sai, mỗi persona so với `/profile/context` + `/tools/forecast-ledger` + `/tools/semantic-query`, sửa bối cảnh qua bản nháp (thêm nợ lãi cao 2 triệu thì câu trả lời đổi), và cuộc hội thoại ba câu nhất quán (khoản thiếu quỹ dự phòng giống nhau ở hai câu, không ghi gì vào bảng bản nháp/kế hoạch/kịch bản).
+- Lệnh đã chạy: `uv run --frozen --extra dev ruff check .` → All checks passed; `uv run --frozen --extra dev python -m pytest -q` → 815 passed, 16 skipped trong 171 s (test Postgres bị skip khi không có container). Stack 8040/5180/8041 đã khởi động lại; kiểm trực tiếp trên 8040 với câu gốc cho hai persona `standard` và `tight_budget`.
+- Chưa làm / giới hạn: chỉ nhận dạng bằng luật (DeepSeek chưa có ý định `goal_advice`, nên cách nói lạ có thể rơi vào luồng khác); không có sự kiện UI; mục tiêu không được lưu vào hồ sơ; quy tắc là tham khảo (thời hạn mặc định 12 tháng, cắt một nửa giải trí và sinh hoạt); stress dự báo × kế hoạch vẫn chỉ ở workflow hoạch định; `evals/` chưa có bộ đánh giá chất lượng câu trả lời tư vấn.
+
+## 2026-12-02 — Nối bối cảnh hồ sơ vào agent, bên nhận trong semantic graph, sửa qua bản nháp (pha 2)
+
+- Semantic graph: chiều `counterparty` (`semantic/graph.py`), phép đọc `top_counterparties` ("chuyển nhiều nhất cho ai", cả chiều thu) trong `semantic/query.py` và `semantic/counterparty.py`, `list.order_by` (`date_desc`, `amount_desc`). Kết quả có `attributed_vnd`/`unattributed_vnd`, loại chuyển nội bộ khỏi tổng, không trả ID. Prompt của semantic planner đã nêu `order_by` và `top_counterparties`.
+- Agent: hai ý định đọc mới `profile_overview` (focus `overview/risk/debt/assets/insurance/reserve/household/upcoming`) và `counterparty_rank`, bằng luật trong `agent/insights.py` và qua DeepSeek (`agent/llm_nlu.py`). Câu trả lời dựng ở `agent/profile_answers.py` và `counterparty_answer_text()`, chỉ chép số từ `build_profile_context()` và `top_counterparties`. Không nêu kỳ thì lấy ba tháng nguyên gần nhất và nói rõ. Câu "quỹ khẩn cấp" của luồng hoạch định không bị bắt nhầm (có test).
+- Sửa bối cảnh: `POST /profile/context/drafts` rồi `POST /profile/context/drafts/{id}/confirm` (v0.15 trong `docs/api-contract.md`). Migration `0012_profile_context_drafts` (hai bảng riêng như bill split), `repository.confirm_profile_context()` idempotent, tăng `sessions.version` nhưng không tạo snapshot, audit chỉ có `draft_id`/`reason`. Chưa có màn hình web để sửa; hiện chỉ gọi qua API. Agent không có đường ghi.
+- Stack 8040/5180/8041 đã khởi động lại bằng code mới; kiểm trên cổng 8040: `/profile/context` 200, câu "chuyển nhiều nhất cho ai" và "còn nợ bao nhiêu" trả đúng số, bản nháp sửa bối cảnh tạo được.
+- Lệnh đã chạy: `uv run --frozen --extra dev ruff check .` → All checks passed; `uv run --frozen --extra dev python -m pytest -q` → 782 passed, 16 skipped trong 190 s (stack voice đang chạy cùng lúc; lần chạy trước vượt 600 s, chưa xác định nguyên nhân chênh lệch). Test mới: `tests/test_agent_profile_context.py`, `tests/test_profile_context_edit.py`, thêm vào `test_semantic_query.py`/`test_semantic_graph.py`. Chưa chạy các test Postgres (bị skip khi không có container) cho hai bảng mới.
+- Chưa làm: màn hình sửa bối cảnh trên web; bên nhận cho dòng đối soát đã xác nhận; `count`/`metric` chưa lọc/nhóm theo bên nhận; đồng bộ chi khai báo với ledger (An 12 triệu so với 18 triệu); tách dòng trả nợ khỏi danh mục chi; vòng agent v0.13 (nhiều tool một lượt, FACTS) và `series_stats`, `coverage`, `cashflow.upcoming`.
+
+## 2026-12-02 — Bối cảnh hồ sơ v2 và bên nhận (pha 1)
+
+- Thêm migration `0011_profile_context` và tám bảng trong `db_schema.py`: `profile_context`, `profile_debts`, `profile_assets`, `profile_insurance`, `profile_annual_obligations`, `profile_life_events`, `ledger_counterparties`, `ledger_transaction_counterparties`. Dữ liệu hư cấu cho bốn nhân vật nằm ở `seed_context.py`, gọi từ `seed.py`.
+- `profile_context.py` + `GET /profile/context` (đã triển khai, đặc tả v0.14 trong `docs/api-contract.md`): đánh giá `profile_risk_v1` do server tính. `tests/test_profile_context.py` có 17 test (bất biến tiền nguyên, bí danh không lộ ID, nợ không tính hai lần với ledger, chuyển nội bộ/hoàn tiền không có bên nhận, bối cảnh còn nguyên sau khi xác nhận bản nháp hồ sơ).
+- Docs: `docs/mock-data.md` (bối cảnh hồ sơ v2), `docs/api-contract.md` (v0.14), `docs/codemap.md` (hai module mới, hai hàng trạng thái chia sẻ, migration), `docs/architecture-intelligence-layers.md` (L5).
+- Lệnh đã chạy: `uv run --frozen --extra dev ruff check .` → All checks passed; `uv run --frozen --extra dev python -m pytest -q tests/test_profile_context.py` → 17 passed. `pytest -q tests/test_profile_context.py tests/test_mock_ledger.py tests/test_db.py tests/test_api.py tests/test_postgres_schema.py` → 96 passed, 7 skipped trong 44 s (dựng phiên không chậm đi rõ rệt; test chậm nhất 0,83 s). Cả bộ pytest vượt 600 s khi stack voice đang chạy cùng lúc nên chưa có kết quả đầy đủ; cần chạy lại trên máy rảnh trước khi coi là xong.
+- Còn mở (pha 2, chưa làm): bên nhận làm chiều của semantic graph (`group_by counterparty`), `list.order_by amount_desc`, `series_stats`, `coverage`, `cashflow.upcoming`, `profile.overview` và vòng agent v0.13; sửa bối cảnh hồ sơ qua draft/xác nhận; đồng bộ chi định kỳ khai báo với ledger (An 12 triệu so với 18 triệu); tách dòng trả nợ khỏi danh mục chi trong ledger classic.
+
+## 2026-12-02 — Sửa giọng đọc số tiền, đề xuất agent v0.13
+
+- `voice_routes.py`: trước khi gửi sang worker, đổi số tiền nhóm bằng dấu phẩy (`18,000,000 VND`) thành dấu chấm. Bộ chuẩn hóa của worker coi dấu phẩy là số thập phân và ném `invalid currency grouping`, nên các câu trả lời chi tiêu bị 503 và chỉ hiện chữ. Đo trên API local: trước sửa 8/10 câu có tiếng, sau sửa 10/10. Chữ trong chat không đổi.
+- `uv run --frozen --extra dev python -m pytest -q tests/test_voice_routes.py tests/test_conversations.py` → 17 passed; `uv run --frozen --extra dev ruff check services tests` → pass. Chưa chạy lại toàn bộ pytest.
+- `docs/api-contract.md`: thêm đề xuất v0.13 (chưa triển khai): vòng agent đọc dữ liệu qua semantic graph, có lịch sử hội thoại, tối đa 4 tool mỗi lượt, FACTS và kiểm tra số; mở thêm các node planning (snapshot, goal, khoản định kỳ, forecast) dưới dạng tool đọc; model được xem kết quả tổng hợp của dữ liệu demo (chủ dự án đồng ý). `architecture-intelligence-layers.md` L7 ghi hiện trạng lệch thiết kế và trỏ tới đề xuất.
+- Còn mở: pha A (`list.order_by`, `series_stats`, `coverage`, `original_goal_gap_vnd`, `cashflow.upcoming`) chờ vai Finance/Backend; pha B–D theo bảng trong đề xuất.
+## 2026-12-03 — Rút gọn nút mic
+
+- Bỏ chữ “Nói” cạnh biểu tượng mic; giữ nhãn hỗ trợ truy cập và trạng thái khi đang nghe hoặc gọi.
+- Trong `services/web`: `npm.cmd test -- src/components/InputBar.test.tsx` → 4 passed.
+
+## 2026-12-03 — Rút gọn hướng dẫn xu hướng
+
+- Bỏ câu mô tả nguồn dữ liệu trong giao diện thu chi theo yêu cầu; không thay đổi cách tính.
+- Trong `services/web`: `npm.cmd test -- src/components/workspace/MonthlyMetricPanel.test.tsx` → 1 passed.
+
+## 2026-12-03 — Rút gọn giao diện đối soát
+
+- Bỏ tiêu đề và đoạn mô tả đầu biểu mẫu đối soát; biểu mẫu hiện trực tiếp khi chọn tiện ích. Cập nhật test theo giao diện mới.
+- Trong `services/web`: `npm.cmd test -- src/components/ReconciliationFlow.test.tsx` → 2 passed; `npm.cmd run typecheck` → pass.
+
+## 2026-12-03 — Rút gọn hướng dẫn chia hóa đơn
+
+- Bỏ ba đoạn giới thiệu nhóm demo và hướng dẫn đọc ảnh theo yêu cầu; giữ giới hạn định dạng và kích thước ảnh. Cập nhật hai test không còn phụ thuộc các đoạn chữ đã xóa.
+- Trong `services/web`: `npm.cmd test -- src/App.test.tsx src/components/BillSplitFlow.test.tsx` → 20 passed.
+
+## 2026-12-03 — Hợp nhất nhánh UI và voice
+
+- Hợp nhất `feat/ui-voice-month-fix` vào `feat/deepseek-planner`; giữ giao diện hiện tại, chia hóa đơn bằng ảnh và quy tắc bỏ qua `.agents`. Tích hợp API hội thoại có lưu, social và bảng/migration tương ứng; giữ xử lý ngân sách mua sắm hiện tại và hỏi rõ khi người dùng nêu số dư ngoài ngữ cảnh mua.
+- `.\.venv\Scripts\python.exe -m pytest -q --basetemp="$env:TEMP\fintwin-merge-tests-20261203" -p no:cacheprovider --tb=short` → 711 passed, 16 skipped. `.\.venv\Scripts\ruff.exe check .` → pass. Trong `services/web`: `npm.cmd run typecheck`, `npm.cmd test -- --run`, `npm.cmd run build` → pass; 111 test web. Build cảnh báo chunk lớn hơn 500 kB.
+- Ổ D hết dung lượng khi chạy pytest với dữ liệu tạm trên ổ D; lần kiểm thử thành công dùng thư mục tạm trên ổ C. `uv run --frozen` không chạy được do cache mặc định bị từ chối và môi trường giới hạn truy cập PyPI; dùng `.venv` hiện có để kiểm thử. Chưa xác minh PostgreSQL hoặc mic trên thiết bị thật.
+
+## 2026-12-02 — Giao diện Hupa, tháng gần nhất và tốc độ giọng
+
+- Đưa `services/web/` về giao diện của Hupa (`26f6337`). Bỏ code voice cũ không còn ai dùng (`state/conversation.ts`, `voice/useVoiceInput.ts`, `api/voice.ts`), thêm kiểu `VoiceTranscribeResponse`, bỏ `adoptDraft` thiếu `sessionId`. `ChatMessage` lấy từ `state/chat`.
+- `app.py` (`_metric_turn_text`): câu hỏi chi tiêu không nêu tháng, hoặc nêu kỳ sau dữ liệu mới nhất (tháng này, tháng 11), dùng tháng gần nhất có trong ledger và nói rõ điều đó. Kỳ trước dữ liệu bắt đầu vẫn bị từ chối. Cập nhật một test cũ yêu cầu hỏi lại, thêm test cho "tháng này".
+- Giọng đọc phát nhanh hơn 15% (`PLAYBACK_RATE = 1.15` trong `streamingSpeechPlayer.ts`, đổi pitch nhẹ). Thời gian im lặng để chốt câu nói giảm 700 → 500 ms trong `chat.ts`.
+- `uv run --frozen --extra dev python -m pytest -q` → 697 passed, 1 failed (test cũ nói trên, đã sửa; hai file `test_agent_tools.py` và `test_agent_text.py` chạy lại → 48 passed). `uv run --frozen --extra dev ruff check .` → pass. Trong `services/web`: `npm.cmd run typecheck` → pass, `npm.cmd test` → 110 passed, `npm.cmd run build` → pass (trước khi chỉnh tốc độ).
+- Còn mở: chưa nghe thử tốc độ 1.15 và ngưỡng 500 ms bằng người thật; câu hỏi theo ngày ("hôm qua") hiện trả số của cả tháng gần nhất; `origin/master` đang có commit revert giao diện (PR #5) nên chưa merge vào nhánh này.
+
+## 2026-12-02 — Web Bootstrap và hội thoại theo lượt
+
+- Ba agent Luna Max triển khai frontend, hội thoại và đóng gói. Review tích hợp kiểm bố cục, quyền mic, khôi phục kế hoạch, chỉnh sửa hồ sơ, bảo vệ bản nháp cũ và thứ tự ghi tin nhắn. Web có một cột trên điện thoại, hai cột trên desktop và composer trong tầm chạm. Hồ sơ, kế hoạch, chia bill, đối soát, thu chi và lịch sử chat có đường vào trong UI.
+- Mic PCM, WebRTC và text qua cùng API hội thoại đã xác thực. Câu hỏi tài chính dùng typed gateway và chỉ hỏi thêm từng dữ kiện. Số dư người dùng tự nêu cần cập nhật qua bản nháp Hồ sơ nếu muốn dùng để tính. Ngữ cảnh mua và phương án được giới hạn theo chat. Planning workflow vẫn giới hạn theo phiên và guard chạy trong tiến trình API.
+- `pwsh -NoProfile -File scripts/check.ps1` với PostgreSQL 16 cô lập, `OMP_NUM_THREADS=1` và `OPENBLAS_NUM_THREADS=1` → 708 passed, 6 skipped, Ruff pass. Script chạy `uv run --frozen --extra dev python -m pytest -q` và `uv run --frozen --extra dev ruff check .`.
+- Trong `services/web`: `npm.cmd test` → 109 passed, `npm.cmd run build` → pass. `npm.cmd run test:e2e` và `npm.cmd run test:e2e:layout` qua Nginx/PostgreSQL tại `http://127.0.0.1:38080/` → pass, gồm 320/375/1280 px, luồng draft/confirm, profile, restore, bill, đối soát và thu chi. Build còn cảnh báo chunk JS 789 kB.
+- `$env:VOICE_E2E_DUPLEX='1'; node services/web/e2e/local-voice.spec.mjs` → pass ở bản voice local. Gửi câu mua bằng mic, trả lời kỳ hạn bằng text và tải lại giữ chung lịch sử. `node services/web/e2e/voice-models.spec.mjs` → pass với WAV giả lập và model Zipformer/VieNeu thật ở chế độ bấm nói và duplex. Bản xem trước có mic tại `http://127.0.0.1:5174/`.
+- Node `fetch` dùng CA xuất từ Caddy xác thực HTTPS localhost, kiểm `/api/health` và tiếp tục hội thoại mua trả góp qua Caddy/Nginx/API. PostgreSQL chạy migration đến head trên stack riêng. Còn mở việc phát hành công khai qua domain và nghiệm thu mic trên thiết bị thứ hai.
+- Đã bỏ theo dõi Git hai SQLite QA trong `.local/` và giữ file tại máy. Bỏ các test route prototype WAV chưa được nối, chuyển ca kiểm WAV còn hữu ích sang pipeline test. Route PCM hiện hành có kiểm xác thực, giới hạn byte, TTS theo lượt/snapshot và không nhận văn bản tùy ý.
+
+## 2026-12-02 — Đóng gói triển khai HTTPS
+
+- Thêm profile Compose `deploy` với Caddy trước Nginx/web, tự cấp TLS, redirect HTTP→HTTPS và lưu trạng thái Caddy trong named volumes. API/DB/web tiếp tục bind loopback trên host; có thể đổi host port qua biến `FINTWIN_HOST_*`. API nhận `FINTWIN_WEB_ORIGIN`, cờ tin proxy, key WebRTC server-side và các Vite build flags công khai. Mật khẩu DB mới là `FINTWIN_DB_PASSWORD`; vẫn nhận tên cũ `FINTWIN_DEV_DB_PASSWORD`.
+- Nginx chuyển `X-Forwarded-For`/proto tới API, thêm response headers, stream route PCM voice có xác thực với giới hạn body 1 MiB; `.dockerignore` loại `.local`, SQLite, model và cache khỏi build context. Thêm [hướng dẫn triển khai](docs/deployment.md), cập nhật README và `.env.example`.
+- `docker compose --profile deploy config --quiet` → pass; `nginx -t` với cấu hình đã mount → pass; `caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile` → pass.
+- Với biến môi trường giả và project/ports cô lập: `docker compose -p fintwin-deploy-smoke --profile deploy build api web` → pass; `docker compose -p fintwin-deploy-smoke --profile deploy up -d` → DB/migration/API/web/Caddy chạy, DB/API healthy. `https://localhost:18443/` qua `curl -k` → 200; `/api/health` → `{"status":"ok"}`; tạo demo session và đọc `/api/profile` bằng bearer → pass; HTTP port 18081 → 308 HTTPS. Stack cô lập đang để lại tại HTTP `127.0.0.1:38080` cho browser E2E của integration.
+- Sau clarification cuối của API, `docker compose -p fintwin-deploy-smoke --profile deploy build api migrate` và `up -d api` → pass. Qua HTTPS bằng `Invoke-RestMethod -SkipCertificateCheck`, mở demo session/hội thoại, gửi “Tôi có thể chi 5 triệu an toàn không?” rồi tải lại hội thoại: amount được echo, phân biệt với số dư hiện tại, đúng một câu hỏi, không có UI event và assistant message lưu khớp lượt trả về. API/DB healthy; migration exited 0; Caddy/web đang chạy.
+- Còn mở: domain công khai, DNS/firewall và cấp cert ACME chưa thử; HTTPS localhost dùng chứng chỉ CA riêng của Caddy nên kiểm tra bằng `curl -k`, không phải nghiệm thu HTTPS public. Worker Zipformer/VieNeu không được đóng gói thành service Compose; chỉ ghi route private tùy chọn. Không chạy full pytest/Ruff cho slice deployment, không đổi `docs/release-gates.md`.
+
+## 2026-12-02 — Nhập cập nhật từ các nhánh remote
+
+- Fetch cập nhật `origin/feat/deepseek-planner` lên `26f6337` (sáu commit chưa có trên `main`); fast-forward `main`. Nhánh này thêm lưu hội thoại/giao diện tiện ích và xóa skills đã vendored. `origin/feat/voice-input-pipeline` có hai commit riêng chưa nhập; đã merge vào `main`. `origin/feat/voice-call-duplex` đã nằm trong lịch sử `main`.
+- Giải conflict ở `.gitignore`, `services/web/src/api/client.ts`, `GreetingScreen.tsx`, `styles/app.css` và `styles/tokens.css`: giữ UI hiện tại, thêm lời chỉ dẫn dùng mic; client nhận cả `ArrayBuffer` và binary body có content type.
+- `git ls-files -u` → rỗng; quét marker ở năm file conflict → không còn. `git diff --cached --check` → còn trailing whitespace trong các báo cáo ASR được nhập từ nhánh voice.
+- `uv run --frozen --extra dev python -m pytest -q` → chưa chạy; `uv run --frozen --extra dev ruff check .` → chưa chạy (slice merge, chưa yêu cầu kiểm chứng).
+- Còn mở: pipeline mới trong `services/api/fintwin/voice/` chưa nối vào `create_app`/`voice_routes`; helper mới gửi WAV trong khi route hiện hành nhận PCM `application/octet-stream`. Cần thống nhất hợp đồng API trước khi bật hook mới. Nhánh cũng mang theo `.local/audit-merge.sqlite` và `.local/ui-recovery.sqlite` dưới dạng file được Git track dù `.local/` đã bị ignore.
+
+## 2026-12-02 — Mở rộng vùng nhập câu hỏi
+## 2026-12-03 — Làm gọn nội dung cho demo
+
+Ẩn nhãn lặp lại ở chia hóa đơn; thay lỗi kỹ thuật bằng hướng dẫn dễ hiểu; bỏ đường dẫn tool, seed version, snapshot và ID kế hoạch khỏi nội dung hiển thị. Diễn giải lại lý do tối ưu và nút thử xác nhận; vẫn giữ nguồn dữ liệu giả lập, cảnh báo và cơ chế xác nhận/idempotency.
+
+- Tại `services/web`: `npm.cmd test` → 100 passed; `npm.cmd run build` → pass; `git diff --check` → pass.
+- Chưa kiểm tra trực quan do công cụ kết nối trình duyệt không khả dụng; không thay đổi API hoặc dữ liệu.
+
+## 2026-12-03 — Rà soát hiệu năng giao diện khi dùng mic
+
+Gỡ bộ đo âm lượng và cập nhật UI mỗi animation frame vốn chỉ phục vụ Dynamic Island đã xóa. Giữ nguyên adapter thu âm, nhận dạng và trạng thái mic. Công cụ trình duyệt không khả dụng nên chưa kiểm tra trực quan hoặc đo hiệu năng trên mic thật.
+
+- Tại `services/web`: `npm.cmd test` → 100 passed; `npm.cmd run build` → pass. Ghi giới hạn đo lường tại `evals/voice-results.csv`.
+
+## 2026-12-03 — Khôi phục kết nối DeepSeek của API
+
+Lần khởi động lại API trước chạy trong môi trường giới hạn mạng, khiến `/bills/read-image` trả lỗi kết nối. Đã khởi động lại đúng API cổng 8010 ngoài môi trường giới hạn, giữ nguyên DB demo và cấu hình worker giọng nói. Kiểm tra qua web `5174/api` bằng ảnh hóa đơn giả: HTTP 200, 2 món, tổng 50.000 VND. Chưa gửi lại ảnh cá nhân của người dùng.
+
+## 2026-12-03 — Khởi động lại API đọc ảnh
+
+Khởi động lại API cổng 8010 theo yêu cầu, giữ nguyên môi trường tiến trình gồm DB demo và kết nối worker; không ghi thông tin xác thực vào log. Kiểm tra `/health` → 200 và web cổng 5174 trả 422 từ validator ảnh mới với dữ liệu giả không hợp lệ. Cần người dùng thử lại ảnh thật trên giao diện.
+
+## 2026-12-03 — Điều tra lỗi ảnh thực tế
+
+Ảnh người dùng chọn trong Downloads được kiểm tra cục bộ: JPEG hợp lệ, 660×440, khoảng 70 KB. Phiên web `127.0.0.1:5174` dùng API cổng 8010 đang chạy validator cũ; chưa nạp mã hỗ trợ ảnh và thông báo lỗi mới. Bổ sung hướng dẫn khởi động lại khi API cũ trả 502 không có detail được nhận diện.
+
+- Tại `services/web`: `npm.cmd test -- src/components/BillSplitFlow.test.tsx` → 6 passed; `npm.cmd run build` → pass.
+- Chưa kiểm tra ảnh thật qua DeepSeek: xét duyệt tự động từ chối gửi ảnh cá nhân từ Downloads tới provider khi chưa có sự đồng ý rõ ràng. Cần khởi động lại API và được người dùng đồng ý cụ thể trước khi kiểm thử ảnh đó.
+
+## 2026-12-03 — Bổ sung định dạng ảnh hóa đơn
+
+Hỗ trợ HEIC/HEIF, AVIF, BMP và TIFF bên cạnh JPEG/PNG/GIF/WebP. Định dạng mới được Pillow và pillow-heif kiểm tra, xoay theo EXIF rồi chuyển sang JPEG trong bộ nhớ trước khi gửi provider; giới hạn đầu vào 5 MB, ảnh chuyển đổi tối đa 8192 pixel mỗi chiều và 40 triệu pixel. Cập nhật `pyproject.toml`, `uv.lock`, giao diện và hợp đồng.
+
+- `uv run --frozen --offline --extra dev python -m pytest tests/test_bill_vision.py -q --basetemp D:\MoMo-contest\pytest-vision-formats -p no:cacheprovider` → 12 passed; `uv run --frozen --offline --extra dev ruff check services/api/fintwin/bill_vision.py tests/test_bill_vision.py services/api/fintwin/app.py` → pass.
+- Tại `services/web`: `npm.cmd test -- src/components/BillSplitFlow.test.tsx` → 5 passed; `npm.cmd run build` → pass.
+- Đã gửi ảnh hóa đơn HEIF giả tới DeepSeek qua mã chuyển đổi: đọc 2 món, tổng 50.000 VND. Chưa thử ảnh HEIC thực tế từ điện thoại. API đang chạy cần khởi động lại để nạp dependencies và mã mới.
+
+## 2026-12-03 — Kiểm tra lỗi đọc ảnh
+
+Thử API qua `127.0.0.1:5174/api` bằng hóa đơn giả được tạo trong bộ nhớ: HTTP 200, 2 món, tổng 50.000 VND. DeepSeek nhận diện ảnh qua model `deepseek-flash`; chưa xác định được lỗi của ảnh người dùng. Bổ sung thông báo lỗi cố định theo loại lỗi upstream và kết nối, không lộ chi tiết provider; frontend chỉ hiển thị thông báo nằm trong allowlist. Cập nhật hợp đồng và hướng dẫn.
+
+- `uv run --frozen --offline --extra dev python -m pytest tests/test_bill_vision.py -q --basetemp D:\MoMo-contest\pytest-vision-diagnose -p no:cacheprovider` → 7 passed; `uv run --frozen --offline --extra dev ruff check services/api/fintwin/bill_vision.py tests/test_bill_vision.py` → pass; `npm.cmd test -- src/components/BillSplitFlow.test.tsx` → 5 passed; `npm.cmd run build` → pass.
+- API đang chạy phải được khởi động lại để dùng mã backend mới; cần thử ảnh người dùng để xác định lỗi cụ thể. Ảnh thử lỗi trước đó là ảnh 1×1 không hợp lệ; đã thử lại thành công với ảnh tổng hợp hợp lệ.
+
+## 2026-12-03 — Điều chỉnh tiện ích cho điện thoại
+
+Rút gọn hướng dẫn chia hóa đơn, thay nhãn chọn ảnh mặc định bằng tiếng Việt, giữ công bố gửi ảnh tới DeepSeek; trình bày thu chi thành thẻ theo tháng, giãn các điều khiển đối soát và chừa khoảng cuộn cuối màn hình. Tiêu đề tiện ích nhận focus khi mở để hạn chế viền focus ở nút quay lại.
+
+- Tại `services/web`: `npm.cmd test -- src/components/BillSplitFlow.test.tsx src/components/ReconciliationFlow.test.tsx src/components/workspace/MonthlyMetricPanel.test.tsx src/App.test.tsx` → 21 passed; `npm.cmd run build` → pass. Sau thay đổi focus, `npm.cmd test -- src/App.test.tsx` → 14 passed.
+- Chưa xác minh trực quan trên điện thoại thật hoặc đọc ảnh thật qua DeepSeek.
+
+## 2026-12-03 — Bỏ nhãn demo trên header
+
+Gỡ nhãn “Dữ liệu demo” ở header theo yêu cầu; các nhãn trong nội dung vẫn giữ. Tại `services/web`, `npm.cmd test -- src/App.test.tsx` → 14 passed; `npm.cmd run build` → pass.
+
+## 2026-12-03 — Bỏ icon trang trí trong khung chat
+
+Gỡ icon ngôi sao và CSS liên quan khỏi thanh nhập. Tại `services/web`, `npm.cmd test -- src/components/InputBar.test.tsx` → 4 passed; `npm.cmd run build` → pass.
+
+## 2026-12-03 — Căn lại thanh nhập
+
+Ẩn trực quan trạng thái “Sẵn sàng” khi mic ở trạng thái nghỉ, kể cả sau khi đã cấp quyền; vẫn hiện lỗi quyền mic và trạng thái hoạt động. Căn giữa nút tiện ích với khung nhập.
+
+- Tại `services/web`: `npm.cmd test -- src/components/InputBar.test.tsx src/App.test.tsx` → 18 passed; `npm.cmd run build` → pass.
+
+## 2026-12-03 — Bỏ nút mở cuộc gọi
+
+Ẩn nút mở cuộc gọi liên tục, giữ nút Nói cho từng lượt. Nếu cuộc gọi đã hoạt động trước khi giao diện cập nhật, nút kết thúc vẫn hiển thị để dừng mic. Logic cuộc gọi backend/frontend chưa bị xóa nhưng hiện không có lối mở trên UI; README đã cập nhật.
+
+- Tại `services/web`: `npm.cmd test -- src/components/InputBar.test.tsx src/App.test.tsx` → 17 passed; `npm.cmd run build` → pass.
+- Các bài E2E tùy chọn chạy với `VOICE_E2E_DUPLEX=1` vẫn kỳ vọng nút gọi đã bỏ và cần được cập nhật nếu đưa chế độ này trở lại.
+
+## 2026-12-03 — Bỏ Dynamic Island
+
+Gỡ phần notch trang trí và chỉ báo giọng nói gắn trên notch khỏi khung điện thoại; trạng thái và điều khiển giọng nói vẫn ở thanh nhập. Xóa CSS cùng kiểm thử riêng của hiệu ứng đã bỏ.
+
+- Tại `services/web`: `npm.cmd test -- src/components/InputBar.test.tsx src/App.test.tsx` → 17 passed; `npm.cmd run build` → pass.
+
+## 2026-12-03 — Giảm giật khi mở tiện ích
+
+Bỏ animation trượt của bảng tiện ích và hiệu ứng chuyển opacity của nền; chuyển focus khi mở/đóng bằng `preventScroll` để tránh trình duyệt tự cuộn. Giữ Escape và điều hướng bàn phím.
+
+- Tại `services/web`: `npm.cmd test -- src/components/UtilitySheet.test.tsx src/App.test.tsx` → 15 passed; `npm.cmd run build` → pass.
+- Chưa đo hoặc kiểm tra chuyển động trên thiết bị của người dùng; cần tải lại trang và kiểm tra thực tế.
+
+## 2026-12-03 — Căn chỉnh và làm mượt chuyển động
+
+Giữ bố cục thanh nhập ổn định khi bắt đầu gõ; giới hạn chiều cao ô nhập theo viewport. Căn giữa mascot trong chỉ báo giọng nói độc lập với animation scale; điều chỉnh chuyển động menu và chỉ báo giọng nói, căn giữa tiêu đề menu bằng grid và tôn trọng chế độ giảm chuyển động.
+
+- Tại `services/web`: `npm.cmd test` → 98 passed; `npm.cmd run build` → pass. `git diff --check` → pass.
+- Chưa kiểm tra trực quan animation trên trình duyệt/thiết bị thật; cần đánh giá thêm tương tác gõ, menu và gọi trên màn hình nhỏ.
+
+## 2026-12-03 — Rà soát giao diện từ ảnh màn hình
+
+Áp dụng skill `ui-ux-pro-max`: thu gọn gợi ý mở đầu, trình bày tiện ích thành danh sách có mô tả, làm rõ trạng thái cuộc gọi và nút gửi câu nói, tăng cỡ chữ chat, chỉnh ô chọn ảnh và cách xuống dòng bảng thu chi. Không đổi API hay quy trình xác nhận.
+
+- Tại `services/web`: `npm.cmd test` → 97 passed; sau khi bổ sung kiểm tra trạng thái gọi, `npm.cmd test -- src/components/InputBar.test.tsx` → 3 passed; `npm.cmd run build` và `npm.cmd run typecheck` → pass. `git diff --check` → pass.
+- Rà soát dựa trên ảnh do người dùng cung cấp và mã nguồn; chưa xác minh trực quan các thay đổi mới trên trình duyệt hoặc điện thoại thật.
+
+## 2026-12-03 — Cho phép đọc ảnh trước khi chọn khoản chi
+
+Ô chọn ảnh và nút đọc không còn yêu cầu chọn khoản chi trước. Kết quả đọc hiển thị để sửa ngay; vẫn phải chọn khoản chi hợp lệ trước khi xem trước và xác nhận phân bổ. Khóa chọn khoản chi trong khi đang đọc ảnh để tránh bỏ kết quả giữa chừng.
+
+- Tại `services/web`: `npm.cmd test -- src/components/BillSplitFlow.test.tsx src/App.test.tsx` → 18 passed; `npm.cmd run build` → pass.
+- Chưa xác minh ảnh thực tế với DeepSeek; cần cấu hình backend và kiểm tra kết quả nhận dạng.
+
+## 2026-12-03 — Sắp xếp màn hình tiện ích
+
+Tách tiện ích đã chọn khỏi màn hình trò chuyện, thêm nút quay lại và tự mở nội dung đối soát/thu chi. Các biểu mẫu và ô chat vẫn được giữ khi chuyển màn hình; bản nháp kế hoạch chỉ hiển thị trong trò chuyện. Không thay đổi luồng xác nhận hay API.
+
+- Tại `services/web`: `npm.cmd test` → 97 passed; `npm.cmd run build` → pass; `npm.cmd test -- src/App.test.tsx` → 14 passed, gồm kiểm tra giữ nội dung chat khi mở/đóng tiện ích.
+- Chưa kiểm tra thủ công trên thiết bị thật. Bộ test Python lượt trước bị gián đoạn bởi lỗi hết dung lượng; thay đổi này chỉ thuộc frontend.
+
+## 2026-12-03 — Hiển thị lối vào tải ảnh chia hóa đơn
+
+Nút chia hóa đơn luôn xuất hiện trong tiện ích. Phiên classic giải thích yêu cầu phiên demo mở rộng và cho người dùng chủ động tạo phiên mới; sau đó mở thẳng công cụ chia hóa đơn. Ô tải ảnh luôn hiển thị trong công cụ và được bật sau khi chọn khoản chi.
+
+- `npm.cmd test`: 96 passed; `npm.cmd test -- src/App.test.tsx`: 14 passed, gồm kiểm tra chuyển phiên và hiển thị ô tải ảnh. `npm.cmd run build`: pass (tại `services/web`).
+- Chưa kiểm thử đọc ảnh thật qua DeepSeek; bộ test Python trước đó không hoàn tất do hết dung lượng ổ đĩa.
+
+## 2026-12-03 — Khôi phục giao diện chat trước merge master
+
+Khôi phục bố cục chat, thanh nhập và bảng tiện ích theo commit `8a4c8a2`; thêm icon SVG cho chia hóa đơn, đối soát và thu chi. Giữ nguyên luồng chat `/agent/turns` và các thay đổi đọc ảnh hóa đơn. Lịch sử hội thoại chưa khôi phục vì API `/conversations` đã bị xóa trong merge.
+
+- `npm.cmd --prefix services/web test`: 96 passed. `npm.cmd --prefix services/web run build`: pass.
+- `uv run --frozen --offline --extra dev ruff check .`: lỗi trong `.agents` chưa theo dõi; thêm `--exclude .agents`: pass.
+- `uv run --frozen --offline --extra dev python -m pytest -q --basetemp D:\MoMo-contest\pytest-ui-restore -p no:cacheprovider --tb=short`: 499 passed, 15 skipped, 10 failed, 2 errors; SQLite báo `database or disk is full`, log cũng có Windows access violation. Cần giải phóng dung lượng và chạy lại.
+
+## 2026-12-03 — Đọc ảnh hóa đơn bằng DeepSeek Vision
+
+Thêm `POST /bills/read-image` và nút đọc ảnh trong `BillSplitFlow.tsx`; dùng `deepseek-flash` với key backend, trả gợi ý để người dùng sửa trước khi tạo bản chia. Ảnh tối đa 5 MB, không lưu vào DB; tổng vẫn phải khớp khoản chi nguồn. Tên món chỉ hiển thị trong form. Thay đổi giao diện và hợp đồng được ghi ở `docs/api-contract.md` và `docs/codemap.md` để frontend/backend cùng rà soát.
+
+- `uv run --frozen --offline --extra dev python -m pytest tests -q --basetemp D:\MoMo-contest\pytest-all-vision -p no:cacheprovider --tb=short` với `UV_CACHE_DIR` trong workspace: 511 passed, 15 skipped.
+- `uv run --frozen --offline --extra dev ruff check . --exclude .agents` với cùng cache: pass. Ruff toàn repo có lỗi sẵn trong `.agents` chưa theo dõi.
+- `npm.cmd test -- src/components/BillSplitFlow.test.tsx`: 4 passed; `npm.cmd run build`: pass.
+- Chưa kiểm thử ảnh thật qua DeepSeek. Cần thử chất lượng bill tiếng Việt, phí/giảm giá và độ trễ trên môi trường deploy; giới hạn lượt chỉ theo process.
+
 ## 2026-12-02 — Chốt câu thoại nhanh hơn và gửi thủ công trong cuộc gọi
 
 Giảm ngưỡng im lặng của call từ 1.000 xuống 700 ms, yêu cầu tự điều chỉnh độ khuếch đại mic và thêm nút **Gửi câu vừa nói**. Nút gửi dùng đoạn đang thu hoặc tối đa 12 giây audio gần nhất nếu VAD chưa bắt được đoạn nói. Buffer nằm trong bộ nhớ trình duyệt và được xóa sau khi gửi. Kết quả chép lời rỗng, thiếu tín hiệu và bị chặn mic có thông báo riêng.

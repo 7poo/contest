@@ -53,6 +53,33 @@ Workspace có mục **Bắt đầu demo chia hóa đơn** để tạo phiên exp
 
 Tạo phiên QA bằng `POST /demo/session` với `ledger_variant: "expanded"`. Standard expanded có 1.447 dòng. Trong số đó có hai vế chuyển 1.000.000 VND cùng ngày, khoản chi và hoàn 200.000 VND, chi hộ 300.000 VND và hai lần thu hồi 100.000 và 200.000 VND. Tổng số dư cuối kỳ khớp snapshot cả theo toàn phiên và theo tổng tài khoản. Classic là mặc định và giữ số dòng trong bảng trên.
 
+## Bối cảnh hồ sơ v2 (đã triển khai, 02/12/2026)
+
+Snapshot chỉ có số dư, quỹ dự phòng, khoản thu chi định kỳ và mục tiêu. Để đánh giá rủi ro và hoạch định, mỗi phiên demo còn có **bối cảnh hồ sơ** gắn theo phiên (không gắn theo snapshot, nên sửa số dư qua bản nháp không làm mất nó). Tất cả là dữ liệu hư cấu trong `services/api/fintwin/seed_context.py`, khai báo (`declared`), không phải dữ liệu thật. Migration `0011_profile_context` và `db_schema.py` tạo các bảng sau.
+
+| Bảng | Nội dung |
+| --- | --- |
+| `profile_context` | Một dòng mỗi phiên: số người có thu nhập, số con và cha mẹ phụ thuộc, cách sống (`alone`/`with_partner`/`with_family`), loại thu nhập, độ ổn định (`stable`/`variable`/`irregular`), số nguồn thu, khẩu vị rủi ro. |
+| `profile_debts` | Khoản vay, thẻ tín dụng, trả góp: dư nợ, tiền trả mỗi tháng, lãi suất năm theo điểm cơ bản (950 = 9,5%), số tháng còn lại, ngày đến hạn, và `ledger_category` nếu ledger đã ghi khoản trả đó. |
+| `profile_assets` | Tài sản ngoài số dư tài khoản thanh toán của snapshot: tiết kiệm kỳ hạn, vàng, chứng khoán, bất động sản, khác; kèm tính thanh khoản (`immediate`/`days`/`locked`) và ngày đáo hạn. |
+| `profile_insurance` | Bảo hiểm đang có (y tế, nhân thọ, tai nạn, xe, nhà) và phí năm. Không có dòng nghĩa là chưa có. |
+| `profile_annual_obligations` | Khoản trả theo năm (học phí, Tết, thuế tạm nộp, bảo dưỡng): số tiền, tháng đến hạn, thiết yếu hay không. |
+| `profile_life_events` | Sự kiện dự kiến (mua nhà, kết hôn, sinh con, học, đổi việc, khác): ngày dự kiến và chi phí ước tính nếu có. |
+| `ledger_counterparties`, `ledger_transaction_counterparties` | Bên nhận bằng **bí danh hư cấu** ("Chủ nhà", "Quán cơm Bà Tư", "Công ty"), loại `person`/`merchant`/`utility`/`bank`/`employer`/`client`/`institution`. Gắn vào dòng ledger qua bảng phụ, nên `ledger_transactions` giữ nguyên grain. Chuyển nội bộ và hoàn tiền không gắn bên nhận. Không lưu tên thật, số tài khoản hay số điện thoại. |
+
+Câu chuyện từng nhân vật, được chọn để khớp ledger của chính nhân vật đó:
+
+| Nhân vật | Hộ gia đình | Nợ | Tài sản ngoài số dư | Bảo hiểm | Ghi chú |
+| --- | --- | --- | --- | --- | --- |
+| An (`standard`) | Một mình, lương ổn định, không phụ thuộc | Không | Tiết kiệm kỳ hạn 30 triệu (khóa đến 01/03/2027), quỹ mở 10 triệu | BHYT | Hồ sơ khai chi thiết yếu 12 triệu/tháng nhưng ledger chi 18 triệu/tháng; giữ nguyên vì `standard` là fixture của các tool tài chính. Phần đánh giá nêu chỗ lệch này ở `data_gaps`. |
+| Bình (`steady_salary`) | Có vợ/chồng cùng thu nhập, 1 con | Vay nhà 760 triệu, trả 8 triệu/tháng, 9,5%, còn 180 tháng | Tiết kiệm 120 triệu (khóa), vàng 40 triệu, căn nhà 1,3 tỷ | BHYT gia đình, nhân thọ, bảo hiểm nhà vay | Tiền trả vay nằm trong dòng "nhà ở" 8 triệu của ledger (`ledger_category = housing`). |
+| Chi (`variable_income`) | Làm tự do, thu nhập không đều từ 3 khách, nuôi cha mẹ | Không | Tiết kiệm linh hoạt 15 triệu, vàng 10 triệu | Chỉ BHYT | Thuế tạm nộp 3 triệu mỗi quý. |
+| Dũng (`tight_budget`) | Một mình, nhận trợ cấp gia đình | Thẻ tín dụng 5 triệu (28%/năm), vay học phí 24 triệu | Tiết kiệm 3 triệu | BHYT sinh viên | Khoản trả thẻ nằm trong danh mục `lifestyle`, khoản trả vay học phí nằm trong `education`. |
+
+Một khoản nợ có `ledger_category` nghĩa là ledger đã ghi tiền trả đó trong danh mục ấy, nên tính dòng tiền thực tế từ ledger không cộng thêm lần hai. Test kiểm tra tiền trả mỗi tháng không vượt tổng danh mục đó trong tháng cuối của lịch sử. Mục `goals.funded_vnd` của snapshot là phần đã dành cho mục tiêu từ tiền đang có, không phải tài sản cộng thêm.
+
+Còn mở: ledger classic chưa có dòng `debt_principal_repayment` riêng cho các khoản nợ trên (tiền trả đang nằm lẫn trong danh mục chi); sửa mock để tách riêng cần đổi tổng ledger và số dư mở đầu của cả bốn hồ sơ, nên chưa làm.
+
 ## Quy trình sử dụng mock
 
 1. Người dùng chọn nhân vật demo trên màn bắt đầu. Lựa chọn ánh xạ tới một trong bốn `profile_id`; mặc định là An/`standard`.

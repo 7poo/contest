@@ -1,11 +1,13 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { MicDemoController } from "../voice/useMicDemo";
+import VoiceCallPanel from "./VoiceCallPanel";
 
 interface InputBarProps {
   voice: MicDemoController;
   busy: boolean;
   disabled: boolean;
   onSubmitText: (text: string) => void;
+  onSubmitImage?: (text: string, image: File) => Promise<boolean>;
   /** Starts click-to-talk; resolves true when fallback sent the typed text. */
   onStartVoice: (text: string) => Promise<boolean>;
   /** Stops capture and commits one transcript turn. */
@@ -13,10 +15,16 @@ interface InputBarProps {
   onStopSpeech?: () => void;
   callAvailable?: boolean;
   callActive?: boolean;
+  callConnecting?: boolean;
+  callMuted?: boolean;
+  callAutomatic?: boolean;
+  onToggleCallMic?: () => void;
   onToggleCall?: () => void;
   onSendCallUtterance?: () => void;
   /** Honest "voice fell back to text" status line; null when there is nothing to report. */
   voiceFallbackNotice: string | null;
+  utilityOpen: boolean;
+  onToggleUtility: () => void;
 }
 
 const STATE_LABEL: Record<string, string> = {
@@ -30,8 +38,8 @@ const STATE_LABEL: Record<string, string> = {
  * Text/mic composer. When realtime voice is unavailable, a typed question
  * still uses the regular text gateway and the status line says so. The composer uses a native
  * textarea so mobile browsers open their own keyboard and the field grows
- * upward for longer questions. The insert menu only adds deterministic demo
- * prompts; it does not imply CSV/file ingestion. Mic, insert and send
+ * upward for longer questions. The utility launcher is separate from voice.
+ * Mic, utility and send
  * controls meet the >=44x44px tap target floor (F02.4).
  */
 export default function InputBar({
@@ -39,22 +47,59 @@ export default function InputBar({
   busy,
   disabled,
   onSubmitText,
+  onSubmitImage,
   onStartVoice,
   onStopVoice,
   onStopSpeech,
   callAvailable,
   callActive,
+  callConnecting = false,
+  callMuted = false,
+  callAutomatic = true,
+  onToggleCallMic,
   onToggleCall,
   onSendCallUtterance,
   voiceFallbackNotice,
+  utilityOpen,
+  onToggleUtility,
 }: InputBarProps) {
   const [text, setText] = useState("");
-  const [focused, setFocused] = useState(false);
-  const [insertOpen, setInsertOpen] = useState(false);
+  const [image, setImage] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [imageError, setImageError] = useState("");
+  const [sendingImage, setSendingImage] = useState(false);
+  const imageInput = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (!image || typeof URL.createObjectURL !== "function") { setPreview(null); return; }
+    const url = URL.createObjectURL(image);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [image]);
   const inputId = useId();
   const statusId = useId();
-  const insertMenuId = useId();
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const callButtonRef = useRef<HTMLButtonElement | null>(null);
+  const wasCalling = useRef(false);
+  useEffect(() => {
+    if (!callActive && wasCalling.current) callButtonRef.current?.focus({ preventScroll: true });
+    wasCalling.current = !!callActive;
+  }, [callActive]);
+
+  useEffect(() => {
+    const bar = barRef.current;
+    const app = bar?.closest<HTMLElement>(".app");
+    if (!bar || !app) return;
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      app.style.setProperty("--input-bar-height", `${bar.offsetHeight}px`);
+    });
+    observer.observe(bar);
+    return () => {
+      observer.disconnect();
+      app.style.removeProperty("--input-bar-height");
+    };
+  }, []);
 
   useEffect(() => {
     const textarea = textareaRef.current;
@@ -66,7 +111,16 @@ export default function InputBar({
   }, [text]);
 
   function submit() {
-    if (!text.trim() || disabled) return;
+    if (disabled || sendingImage) return;
+    if (image && onSubmitImage) {
+      setSendingImage(true);
+      setImageError("");
+      void onSubmitImage(text, image).then((accepted) => {
+        if (accepted) { setImage(null); setText(""); }
+      }).catch(() => setImageError("Chưa gửi được ảnh. Bạn thử lại nhé.")).finally(() => setSendingImage(false));
+      return;
+    }
+    if (!text.trim()) return;
     onSubmitText(text);
     setText("");
   }
@@ -84,12 +138,6 @@ export default function InputBar({
     void onStartVoice(typed).then((consumedTypedText) => {
       if (consumedTypedText) setText((current) => (current === typed ? "" : current));
     });
-  }
-
-  function insertPrompt(prompt: string) {
-    setText(prompt);
-    setInsertOpen(false);
-    window.setTimeout(() => textareaRef.current?.focus(), 0);
   }
 
   function requestNativeKeyboard() {
@@ -116,29 +164,56 @@ export default function InputBar({
     voice.voiceState === "listening" ? "Dừng nghe và gửi" : "Bắt đầu nói";
 
   return (
-    <div className={"input-bar" + (focused || text ? " input-bar--expanded" : "")}>
+    <div ref={barRef} className="input-bar">
+      {callActive ? <VoiceCallPanel state={voice.voiceState} connecting={callConnecting} muted={callMuted} automatic={callAutomatic}
+        busy={busy} notice={voiceFallbackNotice} onEnd={onToggleCall} onToggleMic={onToggleCallMic}
+        onSend={onSendCallUtterance} onStopSpeech={onStopSpeech} /> : <>
+      {image && <div className="chat-image-preview">
+        {preview && <img src={preview} alt="Ảnh đã chọn để hỏi trợ lý" />}
+        <span>{image.name}</span>
+        <button type="button" aria-label="Bỏ ảnh đã chọn" disabled={sendingImage} onClick={() => setImage(null)}>×</button>
+      </div>}
+      {imageError && <p role="alert">{imageError}</p>}
+      {sendingImage && <p role="status">Đang đọc ảnh và trả lời…</p>}
       <div className="input-bar-row">
+        {onSubmitImage && <>
+          <input ref={imageInput} type="file" className="visually-hidden" aria-label="Chọn ảnh cho cuộc trò chuyện"
+            accept="image/jpeg,image/png,image/gif,image/webp,image/heic,image/heif,image/avif,image/bmp,image/tiff,.heic,.heif,.avif,.bmp,.tif,.tiff"
+            disabled={disabled || busy || sendingImage} onChange={(event) => {
+              const selected = event.target.files?.[0];
+              event.target.value = "";
+              if (!selected) return;
+              if (selected.size === 0 || selected.size > 5 * 1024 * 1024) {
+                setImageError("Chọn ảnh có dung lượng từ 1 byte đến 5 MB."); return;
+              }
+              setImageError(""); setImage(selected);
+            }} />
+          <button type="button" className="icon-button" aria-label="Thêm ảnh" title="Thêm ảnh"
+            disabled={disabled || busy || sendingImage} onClick={() => imageInput.current?.click()}>
+            <span aria-hidden="true" style={{ fontSize: 28 }}>+</span>
+          </button>
+        </>}
         <button
           type="button"
-          className="icon-button insert-button"
-          aria-label="Mở menu chèn"
-          aria-expanded={insertOpen}
-          aria-controls={insertMenuId}
-          onClick={() => setInsertOpen((open) => !open)}
+          id="utility-toggle"
+          className="icon-button utility-button"
+          aria-label="Mở tiện ích"
+          aria-expanded={utilityOpen}
+          aria-controls="chat-utility-sheet"
+          onClick={onToggleUtility}
         >
-          <PlusIcon />
+          <MenuIcon />
         </button>
-        <div className="composer-field">
-          <SparkleIcon />
+        <div className={"composer-field" + (text.length > 0 ? " composer-field--editing" : "")}>
           <label htmlFor={inputId} className="visually-hidden">
             Nhập câu hỏi cho trợ lý
           </label>
           <textarea
             ref={textareaRef}
             id={inputId}
-            placeholder={disabled ? "Đang kết nối…" : "Hỏi FinTwin…"}
+            placeholder={disabled ? "Đang kết nối…" : "Nhắn tin…"}
             value={text}
-            disabled={disabled}
+            disabled={disabled || sendingImage}
             maxLength={2000}
             rows={1}
             inputMode="text"
@@ -147,11 +222,9 @@ export default function InputBar({
             autoCapitalize="sentences"
             spellCheck
             onFocus={() => {
-              setFocused(true);
               requestNativeKeyboard();
             }}
             onClick={requestNativeKeyboard}
-            onBlur={() => setFocused(false)}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey) {
@@ -161,88 +234,64 @@ export default function InputBar({
             }}
             aria-describedby={statusId}
           />
-          <button
+          {(text.trim() || image) && <button
             type="button"
             className="send-button"
-            disabled={disabled || !text.trim()}
+            disabled={disabled || sendingImage || (!text.trim() && !image)}
             aria-busy={busy}
             aria-label={busy ? "Ngắt và gửi" : "Gửi"}
             onClick={submit}
           >
             {busy ? <StopIcon /> : <ArrowUpIcon />}
-          </button>
-        </div>
+          </button>}
+        {!image &&
         <button
           type="button"
           className={"voice-button voice-button--" + voice.voiceState}
           aria-label={micLabel}
           title={micLabel}
-          disabled={disabled || (callActive && voice.voiceState !== "speaking") ||
+          disabled={disabled || !!image || sendingImage ||
             voice.voiceState === "processing" || (voice.voiceState === "speaking" && !onStopSpeech) || busy}
           onClick={handleMicPress}
         >
-          <span>{voice.voiceState === "speaking" ? "Dừng" : "Nói"}</span>
-          {voice.voiceState === "speaking" ? <StopIcon /> : <MicIcon />}
-        </button>
+          {(voice.voiceState === "speaking" || voice.voiceState === "listening") && (
+            <span>Dừng</span>
+          )}
+          {voice.voiceState === "speaking" || voice.voiceState === "listening" ? <StopIcon /> : <MicIcon />}
+        </button>}
+        </div>
         {callAvailable && (
           <button
+            ref={callButtonRef}
             type="button"
             className="icon-button"
-            aria-label={callActive ? "Kết thúc cuộc gọi" : "Gọi trực tiếp"}
-            title={callActive ? "Kết thúc cuộc gọi" : "Gọi trực tiếp"}
-            disabled={disabled || (!callActive && (busy || voice.voiceState === "listening"))}
+            aria-label="Gọi trực tiếp"
+            title="Gọi trực tiếp"
+            disabled={disabled || !!image || sendingImage || busy || voice.voiceState === "listening"}
             onClick={onToggleCall}
           >
-            {callActive ? <StopIcon /> : <PhoneIcon />}
+            <PhoneIcon />
           </button>
         )}
       </div>
-      {insertOpen && (
-        <div id={insertMenuId} className="insert-menu" role="menu" aria-label="Nội dung có thể chèn">
-          <p>Chèn nhanh vào câu hỏi</p>
-          <button type="button" role="menuitem" onClick={() => insertPrompt("Mức chi an toàn tháng này là bao nhiêu?")}>
-            <span aria-hidden="true">📅</span> Gợi ý mức chi an toàn
-          </button>
-          <button type="button" role="menuitem" onClick={() => insertPrompt("Mô phỏng một khoản chi lớn giúp mình.")}>
-            <span aria-hidden="true">🧮</span> Mô phỏng một khoản chi
-          </button>
-        </div>
-      )}
-      <p id={statusId} className="voice-status" role="status">
-        {callActive && voice.voiceState === "listening"
-          ? "Cuộc gọi đang nghe. Bạn nói trước, rồi ngừng một nhịp để gửi."
-          : STATE_LABEL[voice.voiceState]}
+      <div className="voice-feedback">
+      <p id={statusId} className={"voice-status" + (voice.voiceState === "idle" && voice.permission !== "denied" && voice.permission !== "unavailable" && !voiceFallbackNotice && !callActive ? " voice-status--quiet" : "")} role="status">
+        {voice.voiceState === "idle" && (voiceFallbackNotice || voice.permission === "denied" || voice.permission === "unavailable")
+          ? "Giọng nói chưa sẵn sàng" : STATE_LABEL[voice.voiceState]}
         {voice.permission === "denied" && !voiceFallbackNotice && " · Trình duyệt từ chối quyền dùng mic — hãy nhập câu hỏi bằng văn bản."}
         {voice.permission === "unavailable" && !voiceFallbackNotice && " · Thiết bị này không hỗ trợ mic — hãy nhập câu hỏi bằng văn bản."}
         {voiceFallbackNotice && ` · ${voiceFallbackNotice}`}
       </p>
-      {callActive && voice.voiceState === "listening" && (
-        <button
-          type="button"
-          className="call-send-button"
-          disabled={disabled || busy}
-          onClick={onSendCallUtterance}
-        >
-          Gửi câu vừa nói
-        </button>
-      )}
+      </div>
+      </>}
     </div>
   );
 }
 
-function PlusIcon() {
+function MenuIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d="M12 5v14M5 12h14" />
-    </svg>
-  );
-}
-
-function SparkleIcon() {
-  return (
-    <svg className="composer-sparkle" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d="m12 2 1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8L12 2Z" />
-      <path d="m19 16 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z" />
+      <path d="M4 6.5h16M4 12h16M4 17.5h16" />
     </svg>
   );
 }
@@ -264,19 +313,19 @@ function ArrowUpIcon() {
   );
 }
 
-function StopIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <rect x="7" y="7" width="10" height="10" rx="2" />
-    </svg>
-  );
-}
-
 function PhoneIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <path d="M4 6c0 7.7 6.3 14 14 14h1l2-4-5-2-1.5 2.2a12 12 0 0 1-6.7-6.7L10 8 8 3 4 5v1Z"
         fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function StopIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <rect x="7" y="7" width="10" height="10" rx="2" />
     </svg>
   );
 }

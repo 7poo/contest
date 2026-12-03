@@ -264,6 +264,8 @@ Nếu người dùng chưa khai báo dư nợ hoặc nghĩa vụ bên ngoài, Ag
 
 **Cá nhân hóa MVP.** Bốn nhân vật demo (An, Bình, Chi, Dũng) ánh xạ lần lượt tới bốn profile `standard`, `steady_salary`, `variable_income`, `tight_budget`. Khi tạo phiên, người demo chọn một nhân vật; L5 chỉ đọc snapshot, reserve, ngày chốt, goals, ưu tiên và receipt thuộc phiên đó. Workflow hỏi goal/horizon còn thiếu. Không gộp dữ liệu của bốn phiên. Merchant mapping, EMA và học thói quen dài hạn thuộc thiết kế mở rộng.
 
+**Bối cảnh hồ sơ v2 (đã triển khai, 02/12/2026).** Ngoài snapshot, mỗi phiên có hộ gia đình, nợ, tài sản ngoài số dư, bảo hiểm, khoản trả theo năm và sự kiện đời sống (`profile_context` và bảy bảng liên quan), cùng bên nhận bằng bí danh trên từng dòng ledger. `GET /profile/context` trả các dữ kiện đó cùng phần đánh giá do server tính (tài sản ròng, tỷ lệ trả nợ, quỹ dự phòng so với mức tham khảo, rủi ro, chỗ dữ liệu còn thiếu) theo luật `profile_risk_v1`; model không tự đánh giá. Đặc tả ở `docs/api-contract.md` (v0.14) và dữ liệu ở `docs/mock-data.md`. `/agent/turns` đọc nó cho các câu về nợ, tài sản, bảo hiểm, quỹ dự phòng, rủi ro, hộ gia đình và khoản chi lớn sắp tới (`profile_overview`). Bên nhận là chiều `counterparty` của semantic graph, truy vấn được qua phép đọc `top_counterparties` ("chuyển nhiều nhất cho ai"); `list` có thêm `order_by`. Sửa bối cảnh đi qua `POST /profile/context/drafts` rồi xác nhận idempotent (v0.15); agent không có đường ghi. Còn thiếu: màn hình sửa trên web, bên nhận cho dòng đối soát đã xác nhận và chưa lọc/nhóm `count`/`metric` theo bên nhận. Phần đánh giá nêu rõ khi chi định kỳ khai báo lệch ledger thực tế (An, Chi), vì đó là điều agent cần nói thay vì chọn một con số.
+
 ### L6 — Financial Business & Decision Services
 
 **Mục đích:** thực thi nghiệp vụ tài chính bằng logic có thể kiểm thử, tách khỏi khả năng suy luận và hội thoại của LLM.
@@ -312,6 +314,8 @@ MVP dùng LP hai pha hiện có để phân bổ tiền cho goal hạn cứng r�
 
 **Execution Control.** Draft có owner, snapshot/version, preview và thời hạn. Người dùng xác nhận tường minh trên UI rồi server commit trong một transaction, dùng idempotency key và trả receipt. Draft cũ bị từ chối. Hội thoại và lời nói có thể yêu cầu tạo draft. Quyền xác nhận thuộc thao tác UI.
 
+**Hiện trạng tư vấn mục tiêu (03/12/2026).** `advice.py` (`goal_advice_v1`) ghép hồ sơ (L5), ledger (L2/L3) và dự báo (L4) thành nhận định cho câu hỏi "mua X thì dòng tiền thế nào". Sau AD01/AD02: `goal_advice` nằm trong schema đóng của bộ phân loại và đi qua cùng đường hiểu với các ý định khác; luật chỉ là dự phòng và không nuốt câu xin lưu; công thức cắt chi bù phần âm trước; hạn là tùy chọn và được hỏi lại khi thiếu hoặc ngoài khoảng 1–120 tháng. Kiểm thử: số tính tay ở `tests/test_goal_advice.py`, định tuyến với mô hình giả ở `tests/test_goal_advice_routing.py`. Chưa có: bộ nhớ chủ đề tư vấn nhiều lượt (AD03), claim renderer và chuẩn hóa nghĩa vụ (AD04), vòng đọc thích nghi (AD05), eval với mô hình thật (AD06), sự kiện UI, stress theo kế hoạch trong nhánh này.
+
 ### L7 — Realtime Agent & Workflow Orchestration
 
 **Mục đích:** cho người dùng trò chuyện tự nhiên và nhìn thấy tác vụ được thực hiện ngay trong hội thoại.
@@ -341,6 +345,22 @@ MVP dùng LP hai pha hiện có để phân bổ tiền cho goal hạn cứng r�
 | `prepare_payment_requests` | L6 | Preview / draft |
 
 Expose tool ở cấp nghiệp vụ, không để model tự điều phối từng phép tính nhỏ. Backend tự gọi các service phụ thuộc. Commit là API dành cho thao tác xác nhận UI, không thuộc allowlist tự thực thi của model.
+
+**Hiện trạng so với thiết kế (03/12/2026):** đã có read registry, gateway typed, purchase frame và planning state; chưa có vòng đọc thích nghi hoặc context chủ đề dùng chung cho NLU. NLU có 13 giá trị intent, chưa có `goal_advice`; regex tư vấn có thể trả trước NLU. Nhánh social của saved chat thấy tối đa sáu tin nhắn, còn financial NLU chưa thấy lịch sử. Semantic planner hiện chỉ được dùng phần catalog cho phép, không tự điều phối toàn bộ miền planning.
+
+**Thiết kế hội thoại cập nhật — chưa triển khai.** Phân trách nhiệm như sau; hợp đồng chi tiết và ngân sách chuẩn nằm ở [v0.13](api-contract.md#đề-xuất-v013--agent-đọc-dữ-liệu-qua-semantic-graph-chưa-triển-khai-02122026):
+
+| Thành phần | LLM đề xuất | Server quyết định và kiểm chứng |
+| --- | --- | --- |
+| Hiểu câu | Mục đích, tối đa ba vế, chủ đề tham chiếu, slot và yêu cầu đọc | Schema đóng, nguồn số tiền/ngày, thông tin thiếu/sai; phân biệt advice/simulate/write, không route chỉ vì có từ "mua" |
+| Context | Tiếp tục/đổi/quay lại chủ đề | DialogueState theo session/conversation, nguồn slot, CAS/replay; ghim snapshot và version; không lấy câu assistant cũ làm số liệu |
+| Đọc và tính | Chọn tools cần thiết, đọc bổ sung từ kết quả trước | Catalog quyền đọc, tối đa hai vòng/bốn tool requests; adapter preview thuần; server tính brief và điều kiện kết luận |
+| Lời đáp | Chọn claim, thứ tự bằng chứng/đánh đổi và câu hỏi cần thiết | Fact có metric/kỳ/đơn vị/basis; AllowedClaim và qualifier; render số/kết luận; loại câu đúng số nhưng sai nghĩa |
+| Thao tác ghi | Nhận ra người dùng muốn lưu và yêu cầu chuyển workflow | Draft, xác nhận UI, transaction idempotent, receipt; vòng đọc không tạo scenario/draft/plan |
+
+L7 giữ trạng thái hội thoại tách khỏi hồ sơ L5: "nếu thu nhập giảm" là giả định, không là cập nhật thu nhập. L6 cung cấp brief có baseline, phương án, thiếu hụt, kiểm sàn và dữ kiện thiếu. Hạn chưa rõ thì hỏi, không ngầm mặc định 12 tháng; tiền trên sàn hôm nay không đủ để kết luận mua an toàn theo ngày. L3/L4 cung cấp nguồn/kỳ/độ phủ để phân biệt actual, declared và forecast.
+
+Giao trước nhánh tư vấn có context, một tool brief và renderer xác định; sau đó mở vòng đọc thích nghi cùng schema. Không cần triển khai thêm warehouse, model forecast mới hay voice provider để cải thiện câu hỏi nhiều lượt. [AD01–AD06 và ma trận nghiệm thu](release-plan-intelligence.md#kế-hoạch-nâng-chất-lượng-hội-thoại-v013) quy định cách đo cải thiện trước khi bật cờ. Mẫu ghép facts và kiểm regex số đơn thuần không đủ cho lời khuyên tài chính tự do.
 
 Ví dụ event của thiết kế mở rộng:
 

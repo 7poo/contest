@@ -26,6 +26,7 @@ export async function openMicCapture(options: MicCaptureOptions): Promise<MicCap
   let stream: MediaStream | undefined;
   let context: AudioContext | undefined;
   let source: MediaStreamAudioSourceNode | undefined;
+  let highPass: BiquadFilterNode | undefined;
   let processor: AudioWorkletNode | undefined;
   let closed = false;
   let exposed = false;
@@ -46,6 +47,7 @@ export async function openMicCapture(options: MicCaptureOptions): Promise<MicCap
       processor.disconnect();
     }
     source?.disconnect();
+    highPass?.disconnect();
     for (const track of stream?.getTracks() ?? []) {
       track.removeEventListener("ended", ended);
       track.stop();
@@ -72,6 +74,10 @@ export async function openMicCapture(options: MicCaptureOptions): Promise<MicCap
     signal?.throwIfAborted();
     const sampleRate = context.sampleRate;
     source = context.createMediaStreamSource(stream);
+    highPass = context.createBiquadFilter();
+    highPass.type = "highpass";
+    highPass.frequency.value = 80;
+    highPass.Q.value = Math.SQRT1_2;
     processor = new AudioWorkletNode(context, "fintwin-pcm-capture", {
       channelCount: 1,
       channelCountMode: "explicit",
@@ -85,7 +91,8 @@ export async function openMicCapture(options: MicCaptureOptions): Promise<MicCap
       track.addEventListener("ended", ended, { once: true });
     }
     // The worklet only emits PCM through its port. Its output is silent.
-    source.connect(processor);
+    source.connect(highPass);
+    highPass.connect(processor);
     processor.connect(context.destination);
     exposed = true;
     options.onMicrophoneStream?.(stream);
@@ -159,6 +166,10 @@ interface VoiceEndpointOptions {
   /** Minimum consecutive speech and trailing silence in ms. */
   speechStartMs?: number;
   silenceMs?: number;
+  requireSpeechModel?: boolean;
+  speechProbability?: number;
+  continueProbability?: number;
+  onDetectionMode?(mode: "loading" | "speech" | "manual"): void;
 }
 
 const FRAME_SAMPLES = 512;
@@ -197,6 +208,7 @@ export class VoiceEndpoint {
 
   async enableSilero(signal: AbortSignal): Promise<boolean> {
     if (signal.aborted) return false;
+    this.options.onDetectionMode?.("loading");
     const generation = this.generation;
     try {
       const { openSileroVad } = await import("./sileroVad");
@@ -209,8 +221,10 @@ export class VoiceEndpoint {
       const reset = () => this.reset();
       signal.addEventListener("abort", reset, { once: true });
       this.removeSileroAbort = () => signal.removeEventListener("abort", reset);
+      this.options.onDetectionMode?.("speech");
       return true;
     } catch {
+      if (!signal.aborted && this.generation === generation) this.options.onDetectionMode?.("manual");
       return false;
     }
   }
@@ -241,13 +255,24 @@ export class VoiceEndpoint {
     this.stopSilero();
   }
 
+  /** Drop a partial turn without destroying a warmed speech detector (e.g. mic mute). */
+  discard(): void {
+    this.resampler.reset();
+    this.frameOffset = 0;
+    this.clearUtterance();
+    this.recentFrames = [];
+    this.discardedFrame = this.pendingFrame;
+    this.queuedFrames = [];
+    this.silero?.reset();
+  }
+
   /** Send the current segment, or the last few seconds if onset was missed. */
   finish(): boolean {
     const active = this.utterance;
     const pending = this.pendingFrame && this.pendingFrame !== this.discardedFrame ? [this.pendingFrame] : [];
     const frames = active ? [...active, ...pending, ...this.queuedFrames] : [...this.recentFrames];
     if (this.frameOffset) frames.push(this.frame.subarray(0, this.frameOffset));
-    if (!frames.some((frame) => frame.some((sample) => Math.abs(sample) >= 0.005))) return false;
+    if (!active && !frames.some((frame) => frame.some((sample) => Math.abs(sample) >= 0.005))) return false;
 
     this.discardedFrame = this.pendingFrame;
     this.queuedFrames = [];
@@ -270,6 +295,10 @@ export class VoiceEndpoint {
   }
 
   private classifyFrame(frame: Float32Array): void {
+    if (!this.silero && this.options.requireSpeechModel) {
+      this.acceptFrame(frame, false);
+      return;
+    }
     if (!this.silero || (!this.sileroActive && (this.utterance || this.speech > 0))) {
       this.acceptFrame(frame, this.isLoud(frame));
       return;
@@ -301,7 +330,8 @@ export class VoiceEndpoint {
         this.discardedFrame = undefined;
         continue;
       }
-      this.acceptFrame(frame, probability >= (this.utterance ? 0.35 : 0.5));
+      this.acceptFrame(frame, probability >= (this.utterance
+        ? this.options.continueProbability ?? 0.35 : this.options.speechProbability ?? 0.5));
     }
   }
 
@@ -310,6 +340,11 @@ export class VoiceEndpoint {
       ? [this.pendingFrame, ...this.queuedFrames]
       : this.queuedFrames;
     this.stopSilero();
+    this.options.onDetectionMode?.("manual");
+    if (this.options.requireSpeechModel) {
+      this.clearUtterance();
+      return;
+    }
     const generation = this.generation;
     for (const frame of frames) {
       if (generation !== this.generation) break;

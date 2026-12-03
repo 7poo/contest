@@ -40,10 +40,13 @@ from .db_schema import (
     idempotency,
     ledger_transactions,
     plans,
+    profile_context_drafts,
+    profile_context_idempotency,
     scenarios,
     sessions,
 )
 from .ledger import LedgerLinkError, create_bill_receivable
+from .profile_context_edit import apply_sections
 
 # B07.4: every audit_events row in the app goes through write_audit_event()
 # below, which enforces this allowlist. Values must be short ids or short
@@ -212,6 +215,15 @@ class ProfileReceipt:
     version: int
     profile_snapshot_id: str
     committed_at: str  # ISO 8601; same replay-stability reasoning as above.
+
+
+@dataclass(frozen=True)
+class ProfileContextReceipt:
+    draft_id: str
+    status: str
+    version: int
+    sections_replaced: list[str]
+    committed_at: str  # ISO 8601, stored so a replay returns the original value.
 
 
 @dataclass(frozen=True)
@@ -952,3 +964,128 @@ def get_scenarios_for_comparison(
         )
         for scenario_id in scenario_ids  # preserve the caller's requested order
     ]
+
+
+def confirm_profile_context(
+    connection: Connection,
+    *,
+    session_id: str,
+    draft_id: str,
+    idempotency_key: str,
+    request_id: str,
+) -> ProfileContextReceipt:
+    """Commit a pending profile-context draft in one transaction.
+
+    Locks the session row first, replays a stored receipt for the same key and draft, rejects a
+    draft that is not pending, expired, or pinned to an older snapshot/version, then replaces the
+    named sections, flips the draft, stores the receipt, bumps ``sessions.version`` (so drafts
+    built before this one become stale) and writes an audit event. No snapshot is created: the
+    context belongs to the session, not to a snapshot. Caller owns the transaction boundary.
+    """
+    owner = lock_session_state(connection, session_id=session_id)
+    if owner is None:
+        raise DraftNotFound("draft not found")
+
+    prior = connection.execute(
+        select(profile_context_idempotency.c.receipt_json).where(
+            profile_context_idempotency.c.session_id == session_id,
+            profile_context_idempotency.c.request_key == idempotency_key,
+        )
+    ).first()
+    if prior is not None:
+        receipt = prior[0]
+        if receipt.get("draft_id") != draft_id:
+            raise IdempotencyKeyConflict("idempotency key reused for another draft")
+        write_audit_event(
+            connection,
+            session_id=session_id,
+            event_type="profile_context.confirm_replayed",
+            request_id=request_id,
+            object_id=draft_id,
+            metadata={"draft_id": draft_id},
+        )
+        return ProfileContextReceipt(**receipt)
+
+    draft = connection.execute(
+        select(
+            profile_context_drafts.c.id,
+            profile_context_drafts.c.base_snapshot_id,
+            profile_context_drafts.c.base_version,
+            profile_context_drafts.c.status,
+            profile_context_drafts.c.expires_at,
+            profile_context_drafts.c.result_json,
+        ).where(
+            profile_context_drafts.c.id == draft_id,
+            profile_context_drafts.c.session_id == session_id,
+        )
+    ).first()
+    if draft is None:
+        raise DraftNotFound("draft not found")
+    if draft.status != "pending":
+        raise DraftNotPending("draft already committed or expired")
+    expires_at = draft.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=UTC)
+    if expires_at <= datetime.now(UTC):
+        raise DraftNotPending("draft already committed or expired")
+    if owner.version != draft.base_version or owner.current_snapshot_id != draft.base_snapshot_id:
+        raise StaleSnapshot("snapshot changed; recreate draft")
+
+    try:
+        replaced = apply_sections(connection, session_id, draft.result_json["sections"])
+    except LookupError as exc:
+        raise DraftNotFound("draft not found") from exc
+
+    new_version = owner.version + 1
+    bumped = connection.execute(
+        update(sessions)
+        .where(
+            sessions.c.id == session_id,
+            sessions.c.version == owner.version,
+            sessions.c.current_snapshot_id == owner.current_snapshot_id,
+        )
+        .values(version=new_version)
+    )
+    if bumped.rowcount != 1:
+        raise StaleSnapshot("session changed while confirming the profile context draft")
+    connection.execute(
+        profile_context_drafts.update()
+        .where(
+            profile_context_drafts.c.session_id == session_id,
+            profile_context_drafts.c.id == draft_id,
+            profile_context_drafts.c.status == "pending",
+        )
+        .values(status="committed")
+    )
+    committed_at = datetime.now(UTC).isoformat()
+    receipt = ProfileContextReceipt(
+        draft_id=draft_id,
+        status="committed",
+        version=new_version,
+        sections_replaced=replaced,
+        committed_at=committed_at,
+    )
+    connection.execute(
+        profile_context_idempotency.insert().values(
+            session_id=session_id,
+            request_key=idempotency_key,
+            draft_id=draft_id,
+            receipt_json={
+                "draft_id": receipt.draft_id,
+                "status": receipt.status,
+                "version": receipt.version,
+                "sections_replaced": receipt.sections_replaced,
+                "committed_at": receipt.committed_at,
+            },
+        )
+    )
+    write_audit_event(
+        connection,
+        session_id=session_id,
+        event_type="profile_context.confirmed",
+        request_id=request_id,
+        object_id=draft_id,
+        metadata={"draft_id": draft_id},
+    )
+    return receipt
+

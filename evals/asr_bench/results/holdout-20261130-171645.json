@@ -1,0 +1,7054 @@
+{
+ "FINTWIN_VOICE_AMOUNT_CHECK=0": [
+  {
+   "text": "sửa xe hết hai trăm bảy mươi tư triệu",
+   "amount": 274000000,
+   "voice": "vivos41",
+   "cond": "sạch",
+   "heard": "xưa xe hết hai trăm bảy mươi thư kiểu",
+   "got": [],
+   "flags": [
+    "amount_unit_missing"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 116.92260000563692
+  },
+  {
+   "text": "tiền điện nước tháng này khoảng chín triệu",
+   "amount": 9000000,
+   "voice": "vivos52",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "tiền điện nước tháng này khoảng chín triệu",
+   "got": [
+    9000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 114.6666999993613
+  },
+  {
+   "text": "mua quà sinh nhật năm mươi nghìn cho vợ",
+   "amount": 50000,
+   "voice": "vivos30",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "mùa hoa sinh nhật năm mười ngàn",
+   "got": [
+    50000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 117.36440000095172
+  },
+  {
+   "text": "tháng sau tôi có khoản thưởng tám triệu",
+   "amount": 8000000,
+   "voice": "vivos52",
+   "cond": "pink noise SNR 5",
+   "heard": "tháng sau tôi có khoản thưởng tám triệu",
+   "got": [
+    8000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 114.83030000090366
+  },
+  {
+   "text": "biếu bố mẹ ba mươi củ dịp tết",
+   "amount": 30000000,
+   "voice": "vivos41",
+   "cond": "vang RT60 0.8 s",
+   "heard": "miếu bố mẹ ba mươi phụ tết",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 108.18989999825135
+  },
+  {
+   "text": "trả nợ thẻ tín dụng chín triệu rưỡi",
+   "amount": 9500000,
+   "voice": "vivos30",
+   "cond": "điện thoại 8 kHz",
+   "heard": "trả nợ thẻ tín dụng chín triệu rưỡi",
+   "got": [
+    9500000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 98.88990000035847
+  },
+  {
+   "text": "đặt cọc chín mươi nghìn cho chuyến du lịch",
+   "amount": 90000,
+   "voice": "vivos41",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "tám nghìn chín mười nghìn cho chuyến du lịch",
+   "got": [
+    8000,
+    90000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 154.8280999995768
+  },
+  {
+   "text": "đặt cọc chín trăm bốn mươi k cho chuyến du lịch",
+   "amount": 940000,
+   "voice": "vivos30",
+   "cond": "nói nhanh x1.25",
+   "heard": "đặt cọc chín trăm bốn mươi cả cho chuyến du lịch",
+   "got": [],
+   "flags": [
+    "amount_unit_missing",
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 111.90189999615541
+  },
+  {
+   "text": "tôi vừa chi chín triệu tiền chợ",
+   "amount": 9000000,
+   "voice": "vivos52",
+   "cond": "sạch",
+   "heard": "tôi vừa trị chín triệu tiền trợ",
+   "got": [
+    9000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 101.15909999876749
+  },
+  {
+   "text": "chuyển tám trăm bảy mươi k",
+   "amount": 870000,
+   "voice": "vivos30",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "trên tám trăm bảy mươi ca",
+   "got": [
+    870000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 90.94969999569003
+  },
+  {
+   "text": "mua cái tủ lạnh hai triệu năm trăm ngàn có được không",
+   "amount": 2500000,
+   "voice": "vivos30",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "mùa cá thu là hai triệu năm trăm ngàn cốc lịch phong",
+   "got": [
+    2500000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 137.0798999996623
+  },
+  {
+   "text": "biếu bố mẹ sáu trăm ngàn dịp tết",
+   "amount": 600000,
+   "voice": "vivos30",
+   "cond": "pink noise SNR 5",
+   "heard": "biếu bố mẹ sáu trăm ngàn dịp tết",
+   "got": [
+    600000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 107.46939999808092
+  },
+  {
+   "text": "chuyển cho chị lan chín trăm triệu nhé",
+   "amount": 900000000,
+   "voice": "vivos60",
+   "cond": "vang RT60 0.8 s",
+   "heard": "cho chín lan chín trăm triệu nhé",
+   "got": [
+    900000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 109.73669999657432
+  },
+  {
+   "text": "tôi định trả góp hai trăm ngàn trong mười hai tháng",
+   "amount": 200000,
+   "voice": "vivos41",
+   "cond": "điện thoại 8 kHz",
+   "heard": "tôi định trai góp hà trăm ngàn chào mưa hà tán",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 131.5840000024764
+  },
+  {
+   "text": "đặt cọc bốn mươi sáu nghìn cho chuyến du lịch",
+   "amount": 46000,
+   "voice": "vais1000",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "đặt cọc bốn mươi sáu nghìn chuyến du lịch",
+   "got": [
+    46000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 148.96849999786355
+  },
+  {
+   "text": "đổi điện thoại cũ được bảy mươi mốt k",
+   "amount": 71000,
+   "voice": "vais1000",
+   "cond": "nói nhanh x1.25",
+   "heard": "đồ điện thoại cũ được bảy mươi mốt",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 93.15710000373656
+  },
+  {
+   "text": "nạp bảy tỉ bốn trăm sáu mươi triệu vào ví",
+   "amount": 7460000000,
+   "voice": "vivos52",
+   "cond": "sạch",
+   "heard": "nạp bài thi bốn trăm sáu mươi triệu vào ví",
+   "got": [
+    460000000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 123.15629999648081
+  },
+  {
+   "text": "chuyển cho chị lan tám mươi k nhé",
+   "amount": 80000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "riêng cho lan tám mươi ca nhé",
+   "got": [
+    80000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 110.04420000244863
+  },
+  {
+   "text": "mua cái tủ lạnh bảy mươi triệu có được không",
+   "amount": 70000000,
+   "voice": "vivos52",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "mua cái thu được mấy mười triệu có được không",
+   "got": [
+    10000000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 129.80000000243308
+  },
+  {
+   "text": "đặt cọc bốn củ rưỡi cho chuyến du lịch",
+   "amount": 4500000,
+   "voice": "vivos52",
+   "cond": "pink noise SNR 5",
+   "heard": "đặt cọc vừa cho tuyến du lịch",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 100.14180000143824
+  },
+  {
+   "text": "mua quà sinh nhật bảy mươi củ cho vợ",
+   "amount": 70000000,
+   "voice": "vivos52",
+   "cond": "vang RT60 0.8 s",
+   "heard": "mùa hoa sinh nhật bay mười",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 107.82439999456983
+  },
+  {
+   "text": "chuyển cho chị lan một củ nhé",
+   "amount": 1000000,
+   "voice": "vivos41",
+   "cond": "điện thoại 8 kHz",
+   "heard": "chuyện trò chị lan một cụ nhé",
+   "got": [],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 91.1502000017208
+  },
+  {
+   "text": "nếu tôi mua laptop hai mươi triệu thì còn bao nhiêu",
+   "amount": 20000000,
+   "voice": "vivos60",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "nếu tội mua lập hàng mười triệu thì con bở nhiều",
+   "got": [
+    10000000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 163.3127999957651
+  },
+  {
+   "text": "sửa xe hết ba trăm năm mươi ngàn",
+   "amount": 350000,
+   "voice": "vivos41",
+   "cond": "nói nhanh x1.25",
+   "heard": "xưa xe hết ba trăm năm mươi ngàn",
+   "got": [
+    350000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 99.35140000015963
+  },
+  {
+   "text": "mua cái tủ lạnh một củ hai trăm nghìn có được không",
+   "amount": 1200000,
+   "voice": "vivos30",
+   "cond": "sạch",
+   "heard": "mua cái thu lệnh một cụ hai trăm nghìn có được không",
+   "got": [
+    200000
+   ],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 127.84480000118492
+  },
+  {
+   "text": "nạp một trăm bốn mươi nghìn vào ví",
+   "amount": 140000,
+   "voice": "vais1000",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "nạp một trăm bốn mươi nghìn vào ví",
+   "got": [
+    140000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 97.73899999709101
+  },
+  {
+   "text": "bốn mươi tám củ",
+   "amount": 48000000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "bốn mươi tám tuổi",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 80.23359999788227
+  },
+  {
+   "text": "tôi định trả góp tám mươi triệu trong mười hai tháng",
+   "amount": 80000000,
+   "voice": "vais1000",
+   "cond": "pink noise SNR 5",
+   "heard": "tôi định trả góp tám mươi triệu trong mười hai tháng",
+   "got": [
+    80000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 124.26140000025043
+  },
+  {
+   "text": "tháng sau tôi có khoản thưởng sáu mươi k",
+   "amount": 60000,
+   "voice": "vivos41",
+   "cond": "vang RT60 0.8 s",
+   "heard": "sau tuổi có quen thuộc sáu mươi ca",
+   "got": [
+    60000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 119.5743999996921
+  },
+  {
+   "text": "bốn trăm ba mươi triệu",
+   "amount": 430000000,
+   "voice": "vivos52",
+   "cond": "điện thoại 8 kHz",
+   "heard": "bốn trăm ba mươi truyện",
+   "got": [],
+   "flags": [
+    "amount_unit_missing"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 128.25949999387376
+  },
+  {
+   "text": "tôi định trả góp tám trăm k trong mười hai tháng",
+   "amount": 800000,
+   "voice": "vivos41",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "tôi định tra góp tám trăm ca trong mười hai tháng",
+   "got": [
+    800000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 157.59069999330677
+  },
+  {
+   "text": "tôi vừa chi sáu mươi bốn triệu chín trăm nghìn tiền chợ",
+   "amount": 64900000,
+   "voice": "vivos52",
+   "cond": "nói nhanh x1.25",
+   "heard": "tôi vừa trị sáu mươi bốn triệu chín trăm nhân tiền trợ",
+   "got": [
+    64900000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 129.91370000236202
+  },
+  {
+   "text": "chuyển ba mươi triệu",
+   "amount": 30000000,
+   "voice": "vivos41",
+   "cond": "sạch",
+   "heard": "chuyển ba mươi triệu",
+   "got": [
+    30000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 84.30580000276677
+  },
+  {
+   "text": "mua cái tủ lạnh bốn triệu có được không",
+   "amount": 4000000,
+   "voice": "vais1000",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "mua cái tủ lạnh bốn triệu có được không",
+   "got": [
+    4000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 107.16949999914505
+  },
+  {
+   "text": "nếu tôi mua laptop chín củ chín trăm ngàn thì còn bao nhiêu",
+   "amount": 9900000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "đối tượng mua lặp trên củ chín trăm này thì còn bao nhiêu",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 165.89920000114944
+  },
+  {
+   "text": "mua quà sinh nhật bốn mươi triệu cho vợ",
+   "amount": 40000000,
+   "voice": "vais1000",
+   "cond": "pink noise SNR 5",
+   "heard": "mua quà sinh nhật bốn mươi triệu cho vợ",
+   "got": [
+    40000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 100.03510000387905
+  },
+  {
+   "text": "đóng học phí cho con bốn mươi nghìn vào tuần sau",
+   "amount": 40000,
+   "voice": "vivos30",
+   "cond": "vang RT60 0.8 s",
+   "heard": "đóng học phí cho họ bốn mươi nghìn vào tuần sau",
+   "got": [
+    40000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 124.09439999464666
+  },
+  {
+   "text": "mỗi tháng tôi để riêng bảy tỷ chín cho quỹ khẩn cấp",
+   "amount": 7900000000,
+   "voice": "vivos30",
+   "cond": "điện thoại 8 kHz",
+   "heard": "mỗi tháng tôi để riêng bài chiến cho quỷ thần",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 117.47440000181086
+  },
+  {
+   "text": "trả nợ thẻ tín dụng bảy trăm bảy mươi triệu",
+   "amount": 770000000,
+   "voice": "vivos52",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "trả nợ tín dụng bảy trăm bảy mười triệu",
+   "got": [
+    10000000
+   ],
+   "flags": [
+    "amount_unit_missing"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 153.42579999560257
+  },
+  {
+   "text": "trả nợ thẻ tín dụng sáu triệu",
+   "amount": 6000000,
+   "voice": "vivos30",
+   "cond": "nói nhanh x1.25",
+   "heard": "trả nợ tín dụng sáu triệu",
+   "got": [
+    6000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 106.91100000258302
+  },
+  {
+   "text": "tôi vừa chi tám triệu sáu tiền chợ",
+   "amount": 8600000,
+   "voice": "vais1000",
+   "cond": "sạch",
+   "heard": "tôi vừa chi tám triệu sáu tiền trợ",
+   "got": [
+    8600000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 96.9115999978385
+  },
+  {
+   "text": "tiền điện nước tháng này khoảng hai trăm sáu mươi ngàn",
+   "amount": 260000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "tiền điện nước tháng này khoảng hai trăm sáu mươi ngàn",
+   "got": [
+    260000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 128.45350000134204
+  },
+  {
+   "text": "tiền điện nước tháng này khoảng chín trăm chín mươi tám k",
+   "amount": 998000,
+   "voice": "vivos30",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "tiền điện nước tháng này khoảng chín trăm chín mươi tám ca",
+   "got": [
+    998000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 169.03639999509323
+  },
+  {
+   "text": "mua quà sinh nhật hai trăm sáu mươi k cho vợ",
+   "amount": 260000,
+   "voice": "vivos52",
+   "cond": "pink noise SNR 5",
+   "heard": "vừa qua sinh nhật hai trăm sáu mươi cả trâu vợ",
+   "got": [],
+   "flags": [
+    "amount_unit_missing",
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 145.94959999521961
+  },
+  {
+   "text": "tháng sau tôi có khoản thưởng bảy tỉ",
+   "amount": 7000000000,
+   "voice": "vivos60",
+   "cond": "vang RT60 0.8 s",
+   "heard": "sau tôi có khoai thường",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 119.11069999769097
+  },
+  {
+   "text": "năm trăm bảy mươi k",
+   "amount": 570000,
+   "voice": "vivos60",
+   "cond": "điện thoại 8 kHz",
+   "heard": "năm trăm bảy mươi ca",
+   "got": [
+    570000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 86.69289999670582
+  },
+  {
+   "text": "đặt cọc ba trăm nghìn cho chuyến du lịch",
+   "amount": 300000,
+   "voice": "vivos60",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "cọc bà trăm nghiêng cho chuyến du lịch",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 177.0161000022199
+  },
+  {
+   "text": "tôi vừa chi sáu triệu tiền chợ",
+   "amount": 6000000,
+   "voice": "vivos30",
+   "cond": "nói nhanh x1.25",
+   "heard": "tôi vừa chỉ sáu triệu tiền trợ",
+   "got": [
+    6000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 85.73939999769209
+  },
+  {
+   "text": "sửa xe hết một trăm nghìn",
+   "amount": 100000,
+   "voice": "vivos52",
+   "cond": "sạch",
+   "heard": "xưa xe hết một trăm nghìn",
+   "got": [
+    100000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 82.8031999990344
+  },
+  {
+   "text": "tôi định trả góp hai trăm ba mươi triệu trong mười hai tháng",
+   "amount": 230000000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "tôi định trang góp hai trăm ba mươi triệu với hải sản",
+   "got": [
+    230000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 143.81970000249567
+  },
+  {
+   "text": "nếu tôi mua laptop ba mươi lăm triệu thì còn bao nhiêu",
+   "amount": 35000000,
+   "voice": "vais1000",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "nếu tôi mua lặp mà mười lăm triệu thì còn bao nhiêu",
+   "got": [
+    15000000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 118.15190000197617
+  },
+  {
+   "text": "nạp năm tỷ vào ví",
+   "amount": 5000000000,
+   "voice": "vivos60",
+   "cond": "pink noise SNR 5",
+   "heard": "nạp nam quang huy",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 89.72289999655914
+  },
+  {
+   "text": "tiền điện nước tháng này khoảng bảy triệu",
+   "amount": 7000000,
+   "voice": "vivos52",
+   "cond": "vang RT60 0.8 s",
+   "heard": "tiền điện nước tháng này khoảng bảy triệu",
+   "got": [
+    7000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 119.45989999367157
+  },
+  {
+   "text": "tôi vừa chi sáu trăm sáu mươi sáu nghìn tiền chợ",
+   "amount": 666000,
+   "voice": "vivos60",
+   "cond": "điện thoại 8 kHz",
+   "heard": "tôi vừa chuyển sáu trăm sáu mươi sáu nghìn tiền trợ",
+   "got": [
+    666000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 118.23399999411777
+  },
+  {
+   "text": "tôi định trả góp năm tỉ chín trăm triệu trong mười hai tháng",
+   "amount": 5900000000,
+   "voice": "vivos41",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "tôi định trả góp thì chín trăm triệu mười hai tác",
+   "got": [
+    900012000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 173.8303000020096
+  },
+  {
+   "text": "trả nợ thẻ tín dụng bốn trăm bảy mươi triệu",
+   "amount": 470000000,
+   "voice": "vivos30",
+   "cond": "nói nhanh x1.25",
+   "heard": "trả nợ thẻ tín dụng bốn trăm bảy mươi triệu",
+   "got": [
+    470000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 106.97549999895273
+  },
+  {
+   "text": "trả nợ thẻ tín dụng một trăm triệu",
+   "amount": 100000000,
+   "voice": "vivos52",
+   "cond": "sạch",
+   "heard": "trả nợ tín dụng một trăm triệu",
+   "got": [
+    100000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 101.77639999892563
+  },
+  {
+   "text": "tiền điện nước tháng này khoảng sáu trăm mười hai triệu",
+   "amount": 612000000,
+   "voice": "vivos41",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "tiền điện nước tháng này khoảng sáu trăm mười hai triệu",
+   "got": [
+    612000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 168.87380000116536
+  },
+  {
+   "text": "tháng sau tôi có khoản thưởng bốn trăm tám mươi hai triệu",
+   "amount": 482000000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "tháng sau tôi có khoản thưởng bốn trăm tám mươi hai triệu",
+   "got": [
+    482000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 162.36790000402834
+  },
+  {
+   "text": "mua cái tủ lạnh ba trăm nghìn có được không",
+   "amount": 300000,
+   "voice": "vivos52",
+   "cond": "pink noise SNR 5",
+   "heard": "mua cái thùng lệnh ba trăm nghìn được không",
+   "got": [
+    300000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 119.62669999775244
+  },
+  {
+   "text": "mua quà sinh nhật mười triệu cho vợ",
+   "amount": 10000000,
+   "voice": "vais1000",
+   "cond": "vang RT60 0.8 s",
+   "heard": "mua quà sinh nhật mười triệu cho vợ",
+   "got": [
+    10000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 93.11399999569403
+  },
+  {
+   "text": "khoản vay còn bốn trăm tám mươi mốt triệu",
+   "amount": 481000000,
+   "voice": "vais1000",
+   "cond": "điện thoại 8 kHz",
+   "heard": "khoản vay còn bốn trăm tám mươi mốt triệu",
+   "got": [
+    481000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 106.14609999902314
+  },
+  {
+   "text": "biếu bố mẹ chín triệu dịp tết",
+   "amount": 9000000,
+   "voice": "vivos60",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "bố mẹ chín triệu dịp tết",
+   "got": [
+    9000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 126.29089999973075
+  },
+  {
+   "text": "tôi định trả góp sáu củ sáu trăm bốn mươi ngàn trong mười hai tháng",
+   "amount": 6640000,
+   "voice": "vivos41",
+   "cond": "nói nhanh x1.25",
+   "heard": "tôi định tra góp sáu củ sáu trăm bốn mười ngàn trồng mười hai tán",
+   "got": [
+    6640000,
+    10000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 160.6197000000975
+  },
+  {
+   "text": "nếu tôi mua laptop bảy mươi nghìn thì còn bao nhiêu",
+   "amount": 70000,
+   "voice": "vais1000",
+   "cond": "sạch",
+   "heard": "nếu tôi muốn lặp bảy mười nghìn thì còn bao nhiêu",
+   "got": [
+    70000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 115.20999999629566
+  },
+  {
+   "text": "đặt cọc ba tỷ rưỡi cho chuyến du lịch",
+   "amount": 3500000000,
+   "voice": "vais1000",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "đặt cọc tỷ rưỡi cho chuyến du lịch",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 104.8265999997966
+  },
+  {
+   "text": "tôi vừa chi năm mươi triệu tiền chợ",
+   "amount": 50000000,
+   "voice": "vivos41",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "tôi mượn chị năm mươi triệu tiền trả",
+   "got": [
+    50000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 112.26670000178274
+  },
+  {
+   "text": "sửa xe hết năm triệu tám trăm tám mươi ngàn",
+   "amount": 5880000,
+   "voice": "vivos60",
+   "cond": "pink noise SNR 5",
+   "heard": "xe hết năm triệu tám trăm tám mươi ngàn",
+   "got": [
+    5880000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 204.13679999910528
+  },
+  {
+   "text": "nạp năm triệu bảy mươi nghìn vào ví",
+   "amount": 5070000,
+   "voice": "vivos52",
+   "cond": "vang RT60 0.8 s",
+   "heard": "đạt năm triệu ba mươi nghìn bao ký",
+   "got": [
+    5030000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 120.8039999983157
+  },
+  {
+   "text": "mỗi tháng tôi để riêng ba củ cho quỹ khẩn cấp",
+   "amount": 3000000,
+   "voice": "vivos52",
+   "cond": "điện thoại 8 kHz",
+   "heard": "mỗi tháng tôi để riêng bà cụ chậu quy khẩn cấp",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 116.67290000332287
+  },
+  {
+   "text": "nếu tôi mua laptop sáu triệu thì còn bao nhiêu",
+   "amount": 6000000,
+   "voice": "vivos52",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "nếu tội mua lập sáu chiếu thì con bảo nhiều",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 147.7050000030431
+  },
+  {
+   "text": "đặt cọc sáu mươi triệu cho chuyến du lịch",
+   "amount": 60000000,
+   "voice": "vivos30",
+   "cond": "nói nhanh x1.25",
+   "heard": "đặt cọc sáu mươi triệu cho chuyến du lịch",
+   "got": [
+    60000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 92.58430000045337
+  },
+  {
+   "text": "mỗi tháng tôi để riêng sáu triệu chín trăm ngàn cho quỹ khẩn cấp",
+   "amount": 6900000,
+   "voice": "vivos30",
+   "cond": "sạch",
+   "heard": "mỗi tháng tội để riêng sáu triệu chín trăm ngàn quy không có",
+   "got": [
+    6900000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 130.03610000305343
+  },
+  {
+   "text": "một trăm triệu",
+   "amount": 100000000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "một trăm triệu",
+   "got": [
+    100000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 69.04170000052545
+  },
+  {
+   "text": "mua quà sinh nhật ba mươi bốn triệu cho vợ",
+   "amount": 34000000,
+   "voice": "vivos52",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "qua sinh nhật ba mươi bốn triệu cho vợ",
+   "got": [
+    34000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 127.50180000148248
+  },
+  {
+   "text": "tháng sau tôi có khoản thưởng hai trăm nghìn",
+   "amount": 200000,
+   "voice": "vivos41",
+   "cond": "pink noise SNR 5",
+   "heard": "tháng sau tội cốc khoan thương hai trăm nghìn",
+   "got": [
+    200000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 111.0770000013872
+  },
+  {
+   "text": "khoản vay còn ba trăm triệu",
+   "amount": 300000000,
+   "voice": "vivos41",
+   "cond": "vang RT60 0.8 s",
+   "heard": "khoản này con vài trăm triệu",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 89.82029999606311
+  },
+  {
+   "text": "mua quà sinh nhật bốn trăm hai mươi triệu cho vợ",
+   "amount": 420000000,
+   "voice": "vivos30",
+   "cond": "điện thoại 8 kHz",
+   "heard": "mua quà sinh nhật bốn trăm hai mươi triệu cho vợ",
+   "got": [
+    420000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 127.92719999561086
+  },
+  {
+   "text": "tôi định trả góp hai trăm ngàn trong mười hai tháng",
+   "amount": 200000,
+   "voice": "vivos60",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "tôi định trả góp hàng trăm ngàn trọng mười hai tháng",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 147.78560000559082
+  },
+  {
+   "text": "tiền điện nước tháng này khoảng tám mươi nghìn",
+   "amount": 80000,
+   "voice": "vivos30",
+   "cond": "nói nhanh x1.25",
+   "heard": "tiền điện nước tháng này khoảng tám mươi nghìn",
+   "got": [
+    80000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 100.35919999791076
+  },
+  {
+   "text": "đổi điện thoại cũ được ba trăm nghìn",
+   "amount": 300000,
+   "voice": "vivos41",
+   "cond": "sạch",
+   "heard": "điện thoại cụ được ba trăm nghìn",
+   "got": [
+    300000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 96.23070000088774
+  },
+  {
+   "text": "mua quà sinh nhật chín tỷ cho vợ",
+   "amount": 9000000000,
+   "voice": "vivos52",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "mua quà sinh nhật chính vợ",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 115.76899999636225
+  },
+  {
+   "text": "sáu trăm nghìn",
+   "amount": 600000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "sáu trăm nghìn",
+   "got": [
+    600000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 73.56109999818727
+  },
+  {
+   "text": "mua quà sinh nhật sáu mươi nghìn cho vợ",
+   "amount": 60000,
+   "voice": "vais1000",
+   "cond": "pink noise SNR 5",
+   "heard": "mua quà sinh nhật sáu mười nghìn cho vợ",
+   "got": [
+    60000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 92.45519999967655
+  },
+  {
+   "text": "mua quà sinh nhật bảy củ ba trăm ba mươi nghìn cho vợ",
+   "amount": 7330000,
+   "voice": "vivos60",
+   "cond": "vang RT60 0.8 s",
+   "heard": "qua sinh nhật của ba trăm ba mươi nghìn",
+   "got": [
+    330000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 135.9350999991875
+  },
+  {
+   "text": "đóng học phí cho con tám mươi hai nghìn vào tuần sau",
+   "amount": 82000,
+   "voice": "vivos60",
+   "cond": "điện thoại 8 kHz",
+   "heard": "đóng học phí cho còn tám mươi nghìn vào thùng sâu",
+   "got": [
+    80000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 125.03580000338843
+  },
+  {
+   "text": "chuyển cho chị lan năm củ nhé",
+   "amount": 5000000,
+   "voice": "vivos30",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "truyền cho chị làng năm cũ nhé",
+   "got": [],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 125.6887999988976
+  },
+  {
+   "text": "tôi vừa chi hai củ rưỡi tiền chợ",
+   "amount": 2500000,
+   "voice": "vivos41",
+   "cond": "nói nhanh x1.25",
+   "heard": "tôi vừa trị hai cụ đuổi tiền trợ",
+   "got": [],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 103.74449999653734
+  },
+  {
+   "text": "mỗi tháng tôi để riêng năm mươi ba củ cho quỹ khẩn cấp",
+   "amount": 53000000,
+   "voice": "vais1000",
+   "cond": "sạch",
+   "heard": "mỗi tháng tôi để riêng năm mươi bà củ cho quỹ khẩn cấp",
+   "got": [],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 121.44660000194563
+  },
+  {
+   "text": "năm tỉ sáu trăm sáu mươi triệu",
+   "amount": 5660000000,
+   "voice": "vivos30",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "năm tỷ sáu trăm sáu mươi triệu",
+   "got": [
+    5660000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 105.18500000034692
+  },
+  {
+   "text": "đóng học phí cho con bảy củ tám trăm nghìn vào tuần sau",
+   "amount": 7800000,
+   "voice": "vivos41",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "đóng học phí cho cộng bảy cụ tám trăm nghìn vào tuần sau",
+   "got": [
+    800000
+   ],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 153.23910000006435
+  },
+  {
+   "text": "mua quà sinh nhật năm triệu cho vợ",
+   "amount": 5000000,
+   "voice": "vivos60",
+   "cond": "pink noise SNR 5",
+   "heard": "mùa hoa sinh nhật kiểu trồng",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 99.9909000020125
+  },
+  {
+   "text": "tôi định trả góp năm mươi nghìn trong mười hai tháng",
+   "amount": 50000,
+   "voice": "vivos52",
+   "cond": "vang RT60 0.8 s",
+   "heard": "tôi định tra góp năm mươi nghìn tám",
+   "got": [
+    50800
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 129.880200001935
+  },
+  {
+   "text": "mua cái tủ lạnh hai tỷ có được không",
+   "amount": 2000000000,
+   "voice": "vivos60",
+   "cond": "điện thoại 8 kHz",
+   "heard": "mua cái thu lại hai tím được không",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 106.46459999406943
+  },
+  {
+   "text": "sửa xe hết hai mươi k",
+   "amount": 20000,
+   "voice": "vivos60",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "xưa h hai mươi ca",
+   "got": [
+    20000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 132.91860000026645
+  },
+  {
+   "text": "tháng sau tôi có khoản thưởng sáu triệu",
+   "amount": 6000000,
+   "voice": "vivos30",
+   "cond": "nói nhanh x1.25",
+   "heard": "tháng sau tôi có khoản thưởng sáu triệu",
+   "got": [
+    6000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 95.73800000362098
+  },
+  {
+   "text": "mỗi tháng tôi để riêng năm trăm ba mươi nghìn cho quỹ khẩn cấp",
+   "amount": 530000,
+   "voice": "vivos41",
+   "cond": "sạch",
+   "heard": "một tán tồi để riêng năm trăm ba mươi nghìn quy khẩn cấp",
+   "got": [
+    530000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 149.7382000015932
+  },
+  {
+   "text": "sửa xe hết tám mươi bảy củ bảy trăm nghìn",
+   "amount": 87700000,
+   "voice": "vais1000",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "sửa xe hết tám mươi bảy củ bảy trăm nghìn",
+   "got": [
+    87700000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 99.1652000011527
+  },
+  {
+   "text": "tôi vừa chi tám mươi ba ngàn tiền chợ",
+   "amount": 83000,
+   "voice": "vivos41",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "tui vừa chuyển tám mươi ba ngàn tiền",
+   "got": [
+    83000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 116.10060000384692
+  },
+  {
+   "text": "mua quà sinh nhật chín mươi k cho vợ",
+   "amount": 90000,
+   "voice": "vivos60",
+   "cond": "pink noise SNR 5",
+   "heard": "mùa hoa sinh nhật chín mười cả trong vở",
+   "got": [],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 111.15340000105789
+  },
+  {
+   "text": "nạp tám triệu vào ví",
+   "amount": 8000000,
+   "voice": "vivos60",
+   "cond": "vang RT60 0.8 s",
+   "heard": "tám triệu hoa ký",
+   "got": [
+    8000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 84.35420000023441
+  },
+  {
+   "text": "tháng sau tôi có khoản thưởng ba trăm nghìn",
+   "amount": 300000,
+   "voice": "vivos52",
+   "cond": "điện thoại 8 kHz",
+   "heard": "tháng sau tội có khoan thương ba trăm nghìn",
+   "got": [
+    300000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 109.09670000546612
+  },
+  {
+   "text": "mua cái tủ lạnh sáu tỉ một trăm triệu có được không",
+   "amount": 6100000000,
+   "voice": "vivos60",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "mùa cá thu làng xấu thì một trăm triệu con được không",
+   "got": [
+    100000000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 181.72729999787407
+  },
+  {
+   "text": "sửa xe hết hai trăm ngàn",
+   "amount": 200000,
+   "voice": "vais1000",
+   "cond": "nói nhanh x1.25",
+   "heard": "sửa sẽ hết hai trăm ngàn",
+   "got": [
+    200000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 72.01489999715704
+  },
+  {
+   "text": "nạp tám triệu vào ví",
+   "amount": 8000000,
+   "voice": "vivos60",
+   "cond": "sạch",
+   "heard": "nạp tám triệu phí",
+   "got": [
+    8000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 81.9331999955466
+  },
+  {
+   "text": "mua cái tủ lạnh mười triệu có được không",
+   "amount": 10000000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "mua cái thu lệnh mười triệu được không",
+   "got": [
+    10000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 110.26999999739928
+  },
+  {
+   "text": "tôi vừa chi bảy trăm tám mươi triệu tiền chợ",
+   "amount": 780000000,
+   "voice": "vivos41",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "coi chị ba trăm tám mươi triệu xin trở",
+   "got": [
+    380000000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 122.49040000460809
+  },
+  {
+   "text": "tôi định trả góp bảy mươi k trong mười hai tháng",
+   "amount": 70000,
+   "voice": "vivos30",
+   "cond": "pink noise SNR 5",
+   "heard": "tôi định tra vấp bảy mươi cả trăm mươi hà táng",
+   "got": [],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 122.59110000013607
+  },
+  {
+   "text": "tôi vừa chi năm triệu một trăm ngàn tiền chợ",
+   "amount": 5100000,
+   "voice": "vivos41",
+   "cond": "vang RT60 0.8 s",
+   "heard": "thu vừa chị năm triệu một trăm ngàn tiền chở",
+   "got": [
+    5100000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 126.6784000035841
+  },
+  {
+   "text": "nạp năm triệu năm trăm ba mươi nghìn vào ví",
+   "amount": 5530000,
+   "voice": "vivos30",
+   "cond": "điện thoại 8 kHz",
+   "heard": "năm triệu năm trăm ba mươi nghìn bao bì",
+   "got": [
+    5530000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 116.13500000385102
+  },
+  {
+   "text": "biếu bố mẹ hai mươi sáu nghìn dịp tết",
+   "amount": 26000,
+   "voice": "vivos41",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "miếu bố mẹ hai mươi sáu nhân dịp tết",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 138.7045000010403
+  },
+  {
+   "text": "tiền điện nước tháng này khoảng năm tỷ",
+   "amount": 5000000000,
+   "voice": "vivos30",
+   "cond": "nói nhanh x1.25",
+   "heard": "tiền điện nước tháng này khoan mạnh thi",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 85.67159999802243
+  },
+  {
+   "text": "mỗi tháng tôi để riêng bảy triệu bảy trăm nghìn cho quỹ khẩn cấp",
+   "amount": 7700000,
+   "voice": "vivos60",
+   "cond": "sạch",
+   "heard": "mỗi tháng tôi để riêng bài chiêu bài trăm ngàn quyển ạ",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 128.9189000017359
+  },
+  {
+   "text": "đặt cọc ba triệu năm trăm cho chuyến du lịch",
+   "amount": 3500000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "đặt cọc trong chuyến du lịch",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 106.42139999981737
+  },
+  {
+   "text": "biếu bố mẹ sáu trăm triệu dịp tết",
+   "amount": 600000000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "thiếu bốn ngàn sáu trăm triệu tết",
+   "got": [
+    4000,
+    600000000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 105.37579999800073
+  },
+  {
+   "text": "nếu tôi mua laptop bảy trăm năm mươi k thì còn bao nhiêu",
+   "amount": 750000,
+   "voice": "vivos30",
+   "cond": "pink noise SNR 5",
+   "heard": "nếu gọi mua lập vài trăm năm mười cái thì còn bao nhiêu",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 146.26339999813354
+  },
+  {
+   "text": "đóng học phí cho con sáu triệu vào tuần sau",
+   "amount": 6000000,
+   "voice": "vais1000",
+   "cond": "vang RT60 0.8 s",
+   "heard": "đóng học phí cho con sáu triệu vào tuần sau",
+   "got": [
+    6000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 110.91850000229897
+  },
+  {
+   "text": "bảy trăm ba mươi bảy triệu",
+   "amount": 737000000,
+   "voice": "vivos52",
+   "cond": "điện thoại 8 kHz",
+   "heard": "bảy trăm ba mươi bảy triệu",
+   "got": [
+    737000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 86.88049999909708
+  },
+  {
+   "text": "năm triệu sáu trăm mười nghìn",
+   "amount": 5610000,
+   "voice": "vais1000",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "năm triệu sáu trăm mười nghìn",
+   "got": [
+    5610000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 106.11860000062734
+  },
+  {
+   "text": "mỗi tháng tôi để riêng một tỷ hai trăm triệu cho quỹ khẩn cấp",
+   "amount": 1200000000,
+   "voice": "vivos30",
+   "cond": "nói nhanh x1.25",
+   "heard": "mỗi tháng tôi để riêng một thì hai trăm triệu cho quỷ",
+   "got": [
+    200000000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 121.53960000432562
+  },
+  {
+   "text": "tháng sau tôi có khoản thưởng bảy trăm triệu",
+   "amount": 700000000,
+   "voice": "vivos52",
+   "cond": "sạch",
+   "heard": "tháng sau tuổi cống",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 104.73710000223946
+  },
+  {
+   "text": "đổi điện thoại cũ được bảy củ",
+   "amount": 7000000,
+   "voice": "vivos41",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "sổ điện thoại phụ được bài cũ",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 88.11160000186646
+  },
+  {
+   "text": "chuyển một tỉ rưỡi",
+   "amount": 1500000000,
+   "voice": "vivos41",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "vì một thế giới",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 77.5740000026417
+  },
+  {
+   "text": "tôi định trả góp bảy triệu chín trăm bốn mươi k trong mười hai tháng",
+   "amount": 7940000,
+   "voice": "vais1000",
+   "cond": "pink noise SNR 5",
+   "heard": "tôi định trả góp bảy triệu chín trăm bốn mươi ca trong mười hai tháng",
+   "got": [
+    7940000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 147.3270999995293
+  },
+  {
+   "text": "sửa xe hết sáu mươi ngàn",
+   "amount": 60000,
+   "voice": "vivos30",
+   "cond": "vang RT60 0.8 s",
+   "heard": "siêu xe sáu mười ngàn",
+   "got": [
+    60000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 87.9583999994793
+  },
+  {
+   "text": "nạp năm trăm sáu mươi ngàn vào ví",
+   "amount": 560000,
+   "voice": "vais1000",
+   "cond": "điện thoại 8 kHz",
+   "heard": "nạp năm trăm sáu mươi ngàn vào ví",
+   "got": [
+    560000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 92.38279999408405
+  },
+  {
+   "text": "sửa xe hết năm mươi chín triệu",
+   "amount": 59000000,
+   "voice": "vivos30",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "xưa xè hết năm mươi chín triệu",
+   "got": [
+    59000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 130.57040000421694
+  },
+  {
+   "text": "tôi vừa chi mười chín k tiền chợ",
+   "amount": 19000,
+   "voice": "vivos52",
+   "cond": "nói nhanh x1.25",
+   "heard": "tôi vừa chỉ mua chính cả tiền trợ",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 96.8259000001126
+  },
+  {
+   "text": "đóng học phí cho con hai mươi củ vào tuần sau",
+   "amount": 20000000,
+   "voice": "vivos41",
+   "cond": "sạch",
+   "heard": "đó học phí cho còn hai mươi cũ vào tuần sau",
+   "got": [],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 134.22020000143675
+  },
+  {
+   "text": "nạp ba trăm triệu vào ví",
+   "amount": 300000000,
+   "voice": "vivos30",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "nạt ba trăm triệu bao",
+   "got": [
+    300000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 85.55579999665497
+  },
+  {
+   "text": "chuyển bảy trăm năm mươi ngàn",
+   "amount": 750000,
+   "voice": "vivos30",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "chuyển bảy trăm năm mươi ngàn",
+   "got": [
+    750000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 88.29980000155047
+  },
+  {
+   "text": "nếu tôi mua laptop mười bốn củ thì còn bao nhiêu",
+   "amount": 14000000,
+   "voice": "vivos60",
+   "cond": "pink noise SNR 5",
+   "heard": "nếu tụi muốn lập mười bốn thì còn bao nhiêu",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 123.6298000003444
+  },
+  {
+   "text": "trả nợ thẻ tín dụng tám triệu sáu trăm mười nghìn",
+   "amount": 8610000,
+   "voice": "vivos30",
+   "cond": "vang RT60 0.8 s",
+   "heard": "trả nợ tín dụng tám triệu sáu trăm mười nghìn",
+   "got": [
+    8610000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 117.5574000008055
+  },
+  {
+   "text": "ghi lại khoản chi sáu trăm triệu hôm qua",
+   "amount": 600000000,
+   "voice": "vivos30",
+   "cond": "điện thoại 8 kHz",
+   "heard": "là khoảng chỉ sáu trăm triệu hôm qua",
+   "got": [
+    600000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 101.34090000065044
+  },
+  {
+   "text": "chuyển chín trăm bốn mươi nghìn",
+   "amount": 940000,
+   "voice": "vais1000",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "chín trăm bốn mươi nghìn",
+   "got": [
+    940000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 111.20450000453275
+  },
+  {
+   "text": "tôi vừa chi bốn triệu ba trăm nghìn tiền chợ",
+   "amount": 4300000,
+   "voice": "vais1000",
+   "cond": "nói nhanh x1.25",
+   "heard": "tôi vừa chi bốn triệu ba trăm nghìn tiền trợ",
+   "got": [
+    4300000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 102.27959999610903
+  },
+  {
+   "text": "tôi định trả góp tám triệu năm trăm bảy mươi nghìn trong mười hai tháng",
+   "amount": 8570000,
+   "voice": "vais1000",
+   "cond": "sạch",
+   "heard": "tôi định trả góp tám triệu năm trăm bảy mươi nghìn trong mười hai tháng",
+   "got": [
+    8570000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 147.50549999735085
+  },
+  {
+   "text": "sửa xe hết hai triệu sáu",
+   "amount": 2600000,
+   "voice": "vivos41",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "xưa xe hết chuyện xấu",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 97.12289999879431
+  },
+  {
+   "text": "mua quà sinh nhật bảy triệu bốn trăm bảy mươi k cho vợ",
+   "amount": 7470000,
+   "voice": "vivos30",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "vừa qua sinh nhật bốn trăm bảy mươi ca trong ngày",
+   "got": [
+    470000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 143.0387000000337
+  },
+  {
+   "text": "mỗi tháng tôi để riêng tám trăm nghìn cho quỹ khẩn cấp",
+   "amount": 800000,
+   "voice": "vivos52",
+   "cond": "pink noise SNR 5",
+   "heard": "một tháng thôi để xin tám trăm nghìn khẩn cấp",
+   "got": [
+    800000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 136.5598000047612
+  },
+  {
+   "text": "mua cái tủ lạnh năm mươi bảy triệu có được không",
+   "amount": 57000000,
+   "voice": "vivos60",
+   "cond": "vang RT60 0.8 s",
+   "heard": "mua cái thu lĩnh năm mười bảy triệu có được không",
+   "got": [
+    57000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 120.47939999320079
+  },
+  {
+   "text": "đổi điện thoại cũ được tám mươi ngàn",
+   "amount": 80000,
+   "voice": "vivos30",
+   "cond": "điện thoại 8 kHz",
+   "heard": "điện thoại cũ được tám mươi ngàn",
+   "got": [
+    80000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 95.65970000403468
+  },
+  {
+   "text": "tôi định trả góp sáu mươi tám ngàn trong mười hai tháng",
+   "amount": 68000,
+   "voice": "vais1000",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "tôi định trả góp sáu mười tám ngàn trong mười hai thắng",
+   "got": [
+    68000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 153.23399999761023
+  },
+  {
+   "text": "biếu bố mẹ mười lăm nghìn dịp tết",
+   "amount": 15000,
+   "voice": "vivos60",
+   "cond": "nói nhanh x1.25",
+   "heard": "biếu bố mẹ mười lăm nghìn dịp tết",
+   "got": [
+    15000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 90.1261999970302
+  },
+  {
+   "text": "trả nợ thẻ tín dụng bốn tỉ",
+   "amount": 4000000000,
+   "voice": "vivos41",
+   "cond": "sạch",
+   "heard": "trả nợ tín dụng bốn tỷ",
+   "got": [
+    4000000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 84.54800000617979
+  },
+  {
+   "text": "sửa xe hết chín triệu",
+   "amount": 9000000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "siêu xe hết chín triệu",
+   "got": [
+    9000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 78.21690000128001
+  },
+  {
+   "text": "trả nợ thẻ tín dụng năm trăm triệu",
+   "amount": 500000000,
+   "voice": "vais1000",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "trả nợ thẻ tín dụng năm trăm triệu",
+   "got": [
+    500000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 93.21679999993648
+  },
+  {
+   "text": "chuyển cho chị lan sáu mươi mốt nghìn nhé",
+   "amount": 61000,
+   "voice": "vivos30",
+   "cond": "pink noise SNR 5",
+   "heard": "hiện thực chỉ đang sáu mươi mốt nghìn nhé",
+   "got": [
+    61000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 108.19829999672947
+  },
+  {
+   "text": "hai trăm mười nghìn",
+   "amount": 210000,
+   "voice": "vivos60",
+   "cond": "vang RT60 0.8 s",
+   "heard": "hà trang",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 74.13480000104755
+  },
+  {
+   "text": "chuyển ba tỷ bảy",
+   "amount": 3700000000,
+   "voice": "vivos41",
+   "cond": "điện thoại 8 kHz",
+   "heard": "chuyên ba thì bảy",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 71.80839999637101
+  },
+  {
+   "text": "đặt cọc hai tỷ bảy trăm củ cho chuyến du lịch",
+   "amount": 2700000000,
+   "voice": "vivos30",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "đặt cọc khi mà chăm cụ cho chuyến du lịch",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 138.57550000102492
+  },
+  {
+   "text": "sửa xe hết hai mươi tám triệu",
+   "amount": 28000000,
+   "voice": "vivos30",
+   "cond": "nói nhanh x1.25",
+   "heard": "sửa xe hết hàng mười tám triệu",
+   "got": [
+    18000000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 85.1572000028682
+  },
+  {
+   "text": "mỗi tháng tôi để riêng ba triệu tám trăm hai mươi nghìn cho quỹ khẩn cấp",
+   "amount": 3820000,
+   "voice": "vivos30",
+   "cond": "sạch",
+   "heard": "mỗi tháng tôi để riêng ba triệu tám trăm hai mươi nghìn cho quỹ wak",
+   "got": [
+    3820000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 161.99300000153016
+  },
+  {
+   "text": "tháng sau tôi có khoản thưởng bảy tỷ",
+   "amount": 7000000000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "tháng sáu tuổi có khoan thừa mai",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 107.10699999617646
+  },
+  {
+   "text": "nạp chín triệu bảy trăm nghìn vào ví",
+   "amount": 9700000,
+   "voice": "vivos41",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "đạt chín triệu bảy trăm nghìn bao bì",
+   "got": [
+    9700000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 117.11080000532093
+  },
+  {
+   "text": "bốn mươi bảy nghìn",
+   "amount": 47000,
+   "voice": "vivos60",
+   "cond": "pink noise SNR 5",
+   "heard": "bốn mươi ba nghìn",
+   "got": [
+    43000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 74.72670000424841
+  },
+  {
+   "text": "mua cái tủ lạnh chín củ bảy trăm nghìn có được không",
+   "amount": 9700000,
+   "voice": "vais1000",
+   "cond": "vang RT60 0.8 s",
+   "heard": "mua cái tủ lạnh chín tủ bảy trăm nghìn có được không",
+   "got": [
+    700000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 120.81960000068648
+  },
+  {
+   "text": "sửa xe hết một trăm mười tám triệu",
+   "amount": 118000000,
+   "voice": "vais1000",
+   "cond": "điện thoại 8 kHz",
+   "heard": "sửa xe hết một trăm mười tám triệu",
+   "got": [
+    118000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 93.6784000004991
+  },
+  {
+   "text": "ghi lại khoản chi năm mươi mốt nghìn hôm qua",
+   "amount": 51000,
+   "voice": "vais1000",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "ghi lại khoản chỉ năm mươi mốt nghìn hôm vâng ạ",
+   "got": [
+    51000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 129.12540000252193
+  },
+  {
+   "text": "bảy trăm chín mươi hai k",
+   "amount": 792000,
+   "voice": "vivos52",
+   "cond": "nói nhanh x1.25",
+   "heard": "bảy trăm chín mươi hai ca",
+   "got": [
+    792000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 78.74910000100499
+  },
+  {
+   "text": "nếu tôi mua laptop chín trăm tám mươi nghìn thì còn bao nhiêu",
+   "amount": 980000,
+   "voice": "vais1000",
+   "cond": "sạch",
+   "heard": "nếu tôi mua lặp chín trăm tám mươi nghìn thì còn bao nhiêu",
+   "got": [
+    980000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 123.00279999908525
+  },
+  {
+   "text": "tôi vừa chi bảy trăm triệu tiền chợ",
+   "amount": 700000000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "tôi vừa trị vài trăm triệu chi trả",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 101.2514000030933
+  },
+  {
+   "text": "tám tỉ",
+   "amount": 8000000000,
+   "voice": "vivos30",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "thấy",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 63.149300003715325
+  },
+  {
+   "text": "mua quà sinh nhật ba trăm triệu cho vợ",
+   "amount": 300000000,
+   "voice": "vivos41",
+   "cond": "pink noise SNR 5",
+   "heard": "mùa qua sinh nhật bà trăm triệu chồng vợ",
+   "got": [],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 110.15369999950053
+  },
+  {
+   "text": "nếu tôi mua laptop chín trăm hai mươi k thì còn bao nhiêu",
+   "amount": 920000,
+   "voice": "vivos52",
+   "cond": "vang RT60 0.8 s",
+   "heard": "nếu tội ngộ độc chín trăm hai mươi ra thì còn quá nhiều",
+   "got": [],
+   "flags": [
+    "amount_unit_missing"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 144.2827999999281
+  },
+  {
+   "text": "sửa xe hết bảy mươi lăm triệu tư",
+   "amount": 75400000,
+   "voice": "vivos41",
+   "cond": "điện thoại 8 kHz",
+   "heard": "sứ xe thích bảy mươi lăm triệu thư",
+   "got": [
+    75000000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 98.79260000161594
+  },
+  {
+   "text": "trả nợ thẻ tín dụng hai trăm sáu mươi k",
+   "amount": 260000,
+   "voice": "vivos41",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "trả nợ tín dụng hai trăm sáu mươi ca",
+   "got": [
+    260000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 143.9652000044589
+  },
+  {
+   "text": "nếu tôi mua laptop sáu triệu sáu trăm tám mươi ngàn thì còn bao nhiêu",
+   "amount": 6680000,
+   "voice": "vivos52",
+   "cond": "nói nhanh x1.25",
+   "heard": "nếu tội mổ là sáu triệu sáu trăm tám mười ngàn thì còn bao nhiêu",
+   "got": [
+    6680000,
+    10000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 158.64270000020042
+  },
+  {
+   "text": "tiền điện nước tháng này khoảng chín trăm tám mươi triệu",
+   "amount": 980000000,
+   "voice": "vivos60",
+   "cond": "sạch",
+   "heard": "tiền điện nước tháng này khoảng chín trăm tám mươi triệu",
+   "got": [
+    980000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 125.5382000017562
+  },
+  {
+   "text": "nếu tôi mua laptop hai triệu thì còn bao nhiêu",
+   "amount": 2000000,
+   "voice": "vivos52",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "lớn tuổi mua lập hàng triệu thì còn bao nhiêu",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 128.71009999798844
+  },
+  {
+   "text": "đóng học phí cho con mười bảy triệu vào tuần sau",
+   "amount": 17000000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "đóng học phí chọn mười bảy triệu",
+   "got": [
+    17000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 131.07360000140034
+  },
+  {
+   "text": "nạp năm trăm nghìn vào ví",
+   "amount": 500000,
+   "voice": "vivos41",
+   "cond": "pink noise SNR 5",
+   "heard": "nạp năm trăm nghìn bao ví",
+   "got": [
+    500000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 86.14810000290163
+  },
+  {
+   "text": "tiền điện nước tháng này khoảng hai trăm ba mươi chín nghìn",
+   "amount": 239000,
+   "voice": "vivos30",
+   "cond": "vang RT60 0.8 s",
+   "heard": "tiền điện nước tháng này qua hàng trăm ba mươi chín nghìn",
+   "got": [
+    39000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 133.62290000077337
+  },
+  {
+   "text": "chuyển năm tỷ tám",
+   "amount": 5800000000,
+   "voice": "vivos60",
+   "cond": "điện thoại 8 kHz",
+   "heard": "việt nam thì tám",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 85.39980000205105
+  },
+  {
+   "text": "chuyển cho chị lan chín triệu nhé",
+   "amount": 9000000,
+   "voice": "vivos41",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "thiện cho chi chín triệu nhẹ",
+   "got": [
+    9000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 128.48059999669204
+  },
+  {
+   "text": "mỗi tháng tôi để riêng bốn trăm tám mươi lăm nghìn cho quỹ khẩn cấp",
+   "amount": 485000,
+   "voice": "vivos52",
+   "cond": "nói nhanh x1.25",
+   "heard": "mỗi tháng tôi để riêng bốn trăm tám mươi lăm nghìn quỷ khẩn",
+   "got": [
+    485000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 137.37009999749716
+  },
+  {
+   "text": "tám tỷ",
+   "amount": 8000000000,
+   "voice": "vivos60",
+   "cond": "sạch",
+   "heard": "tám thì",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 56.33490000036545
+  },
+  {
+   "text": "đóng học phí cho con tám triệu hai trăm nghìn vào tuần sau",
+   "amount": 8200000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "học phí cho con tám triệu hai trăm nghìn sáu",
+   "got": [
+    8200600
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 148.51509999425616
+  },
+  {
+   "text": "tôi định trả góp năm trăm bảy mươi triệu trong mười hai tháng",
+   "amount": 570000000,
+   "voice": "vais1000",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "tôi định trả khách năm trăm bảy mươi triệu trong mười hai tháng",
+   "got": [
+    570000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 126.5521000023
+  },
+  {
+   "text": "nạp bảy trăm nghìn vào ví",
+   "amount": 700000,
+   "voice": "vivos52",
+   "cond": "pink noise SNR 5",
+   "heard": "bảy trăm nghìn vào ví",
+   "got": [
+    700000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 89.0572999996948
+  },
+  {
+   "text": "sửa xe hết một triệu chín trăm nghìn",
+   "amount": 1900000,
+   "voice": "vivos52",
+   "cond": "vang RT60 0.8 s",
+   "heard": "cc một triệu chín trăm nghìn",
+   "got": [
+    1900000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 102.41990000213264
+  },
+  {
+   "text": "năm mươi sáu triệu",
+   "amount": 56000000,
+   "voice": "vivos60",
+   "cond": "điện thoại 8 kHz",
+   "heard": "năm mươi sáu triệu",
+   "got": [
+    56000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 70.95889999618521
+  },
+  {
+   "text": "tôi định trả góp ba củ trong mười hai tháng",
+   "amount": 3000000,
+   "voice": "vivos52",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "tôi định trả góp bà khổ trong mười hai tháng",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 143.60339999984717
+  },
+  {
+   "text": "ghi lại khoản chi bốn trăm triệu hôm qua",
+   "amount": 400000000,
+   "voice": "vivos41",
+   "cond": "nói nhanh x1.25",
+   "heard": "ghi lại khoản trì bốn trăm triệu hôm qua",
+   "got": [
+    400000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 96.75889999925857
+  },
+  {
+   "text": "nếu tôi mua laptop một trăm nghìn thì còn bao nhiêu",
+   "amount": 100000,
+   "voice": "vivos41",
+   "cond": "sạch",
+   "heard": "nếu tội múa lập một trăm nghìn thì còn bao nhiêu",
+   "got": [
+    100000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 132.04290000430774
+  },
+  {
+   "text": "tiền điện nước tháng này khoảng một trăm bốn mươi triệu",
+   "amount": 140000000,
+   "voice": "vivos41",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "tiền điện nước tháng này khoảng một trăm bốn mươi triệu",
+   "got": [
+    140000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 147.07890000136103
+  },
+  {
+   "text": "ghi lại khoản chi bốn trăm ba mươi bảy triệu hôm qua",
+   "amount": 437000000,
+   "voice": "vivos52",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "lời quen chị bốn trăm ba mươi bảy triệu hôm qua",
+   "got": [
+    437000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 131.94600000133505
+  },
+  {
+   "text": "mua cái tủ lạnh ba trăm triệu có được không",
+   "amount": 300000000,
+   "voice": "vais1000",
+   "cond": "pink noise SNR 5",
+   "heard": "mua cái tủ lạnh bà trăm triệu có được không",
+   "got": [],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 100.17510000034235
+  },
+  {
+   "text": "đóng học phí cho con năm triệu rưỡi vào tuần sau",
+   "amount": 5500000,
+   "voice": "vivos41",
+   "cond": "vang RT60 0.8 s",
+   "heard": "đóng học phí cửa vào khu vực",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 107.0216000007349
+  },
+  {
+   "text": "nếu tôi mua laptop bảy tỉ thì còn bao nhiêu",
+   "amount": 7000000000,
+   "voice": "vivos52",
+   "cond": "điện thoại 8 kHz",
+   "heard": "nếu tội mua lập bài thi thì còn bao nhiêu",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 123.04859999858309
+  },
+  {
+   "text": "sửa xe hết ba trăm nghìn",
+   "amount": 300000,
+   "voice": "vais1000",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "sửa xe hết ba trăm",
+   "got": [],
+   "flags": [
+    "amount_unit_missing"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 104.31669999525184
+  },
+  {
+   "text": "mua quà sinh nhật bảy mươi triệu cho vợ",
+   "amount": 70000000,
+   "voice": "vivos60",
+   "cond": "nói nhanh x1.25",
+   "heard": "quà sinh nhật bay mươi triệu chồng",
+   "got": [],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 101.77210000256309
+  },
+  {
+   "text": "ghi lại khoản chi năm triệu rưỡi hôm qua",
+   "amount": 5500000,
+   "voice": "vivos52",
+   "cond": "sạch",
+   "heard": "là quang trì năm triệu rưỡi hôm qua",
+   "got": [
+    5500000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 105.08049999771174
+  },
+  {
+   "text": "tháng sau tôi có khoản thưởng ba tỷ tám trăm củ",
+   "amount": 3800000000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "tháng sau tuổi thương ba thi tám trăm cũ",
+   "got": [],
+   "flags": [
+    "amount_unit_missing",
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 127.3737000010442
+  },
+  {
+   "text": "đặt cọc bốn trăm ngàn cho chuyến du lịch",
+   "amount": 400000,
+   "voice": "vivos30",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "tổng vốn trăm ngàn cho chuyến du lịch",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 107.16949999914505
+  },
+  {
+   "text": "sửa xe hết chín củ bốn trăm k",
+   "amount": 9400000,
+   "voice": "vivos52",
+   "cond": "pink noise SNR 5",
+   "heard": "xưa xe h chín cũ bốn trăm ca",
+   "got": [
+    400000
+   ],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 103.86039999866625
+  },
+  {
+   "text": "khoản vay còn một triệu ba",
+   "amount": 1300000,
+   "voice": "vais1000",
+   "cond": "vang RT60 0.8 s",
+   "heard": "khoản vay toàn bộ triệu bạc",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 76.37029999750666
+  },
+  {
+   "text": "sửa xe hết bốn mươi bảy nghìn",
+   "amount": 47000,
+   "voice": "vivos30",
+   "cond": "điện thoại 8 kHz",
+   "heard": "số xe hết bốn mười ba nghìn",
+   "got": [
+    43000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 94.07199999986915
+  },
+  {
+   "text": "ghi lại khoản chi hai mươi hai ngàn hôm qua",
+   "amount": 22000,
+   "voice": "vais1000",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "lại khoản chỉ hai mươi hai ngàn hôm thua",
+   "got": [
+    22000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 136.7690000042785
+  },
+  {
+   "text": "đặt cọc bốn triệu cho chuyến du lịch",
+   "amount": 4000000,
+   "voice": "vivos60",
+   "cond": "nói nhanh x1.25",
+   "heard": "đặt cọc bốn triệu cho chuyến du lịch",
+   "got": [
+    4000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 91.0206000044127
+  },
+  {
+   "text": "sửa xe hết năm trăm tám mươi triệu",
+   "amount": 580000000,
+   "voice": "vivos60",
+   "cond": "sạch",
+   "heard": "siêu xe hết năm trăm tám mười triệu",
+   "got": [
+    10000000
+   ],
+   "flags": [
+    "amount_unit_missing"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 97.14279999752762
+  },
+  {
+   "text": "chuyển ba tỷ",
+   "amount": 3000000000,
+   "voice": "vivos41",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "chuyện ba thi",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 70.28669999999693
+  },
+  {
+   "text": "nếu tôi mua laptop năm trăm nghìn thì còn bao nhiêu",
+   "amount": 500000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "nếu tồi số lập năm trăm nghìn thì còn bán thì em sẽ được",
+   "got": [
+    500000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 132.00299999880372
+  },
+  {
+   "text": "mua quà sinh nhật bảy củ cho vợ",
+   "amount": 7000000,
+   "voice": "vivos52",
+   "cond": "pink noise SNR 5",
+   "heard": "mùa hoa sinh nhật bay cụ vợ",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 107.79729999921983
+  },
+  {
+   "text": "mỗi tháng tôi để riêng tám trăm nghìn cho quỹ khẩn cấp",
+   "amount": 800000,
+   "voice": "vivos52",
+   "cond": "vang RT60 0.8 s",
+   "heard": "một tháng tôi để đi khám trong tình trạng khẩn cấp",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 130.9010999975726
+  },
+  {
+   "text": "mỗi tháng tôi để riêng hai tỷ cho quỹ khẩn cấp",
+   "amount": 2000000000,
+   "voice": "vivos30",
+   "cond": "điện thoại 8 kHz",
+   "heard": "mỗi tháng tôi để riêng hà cho y phân",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 108.31820000021253
+  },
+  {
+   "text": "ghi lại khoản chi năm triệu hai hôm qua",
+   "amount": 5200000,
+   "voice": "vivos52",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "là khoan trị năm triệu hè hôm qua",
+   "got": [
+    5000000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 148.89340000081575
+  },
+  {
+   "text": "biếu bố mẹ ba mươi sáu nghìn dịp tết",
+   "amount": 36000,
+   "voice": "vivos41",
+   "cond": "nói nhanh x1.25",
+   "heard": "biếu bố mẹ ba mươi sáu nghìn dịp tết",
+   "got": [
+    36000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 97.39579999586567
+  },
+  {
+   "text": "mua cái tủ lạnh tám trăm mười ngàn có được không",
+   "amount": 810000,
+   "voice": "vivos60",
+   "cond": "sạch",
+   "heard": "mùa cá thu lệnh tám trăm mười ngàn không được học",
+   "got": [
+    810000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 123.76650000078371
+  },
+  {
+   "text": "trả nợ thẻ tín dụng bốn triệu hai",
+   "amount": 4200000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "trả nợ theo tín dụng bốn triệu",
+   "got": [
+    4000000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 104.11010000098031
+  },
+  {
+   "text": "nếu tôi mua laptop bốn triệu năm trăm năm mươi nghìn thì còn bao nhiêu",
+   "amount": 4550000,
+   "voice": "vais1000",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "nếu tôi mua lặt bốn triệu năm trăm năm mươi nghìn thì còn bao nhiêu",
+   "got": [
+    4550000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 146.63670000300044
+  },
+  {
+   "text": "nạp sáu mươi tám nghìn vào ví",
+   "amount": 68000,
+   "voice": "vais1000",
+   "cond": "pink noise SNR 5",
+   "heard": "nạp sáu mười tám nghìn vào ví",
+   "got": [
+    68000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 84.90769999480108
+  },
+  {
+   "text": "chuyển cho chị lan sáu củ chín nhé",
+   "amount": 6900000,
+   "voice": "vivos52",
+   "cond": "vang RT60 0.8 s",
+   "heard": "tròn sáu chín nhé",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 106.30330000276444
+  },
+  {
+   "text": "ghi lại khoản chi một trăm triệu hôm qua",
+   "amount": 100000000,
+   "voice": "vais1000",
+   "cond": "điện thoại 8 kHz",
+   "heard": "ghi lại khoản chi một trăm triệu hôm quặn",
+   "got": [
+    100000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 92.31110000109766
+  },
+  {
+   "text": "trả nợ thẻ tín dụng tám tỷ một trăm triệu",
+   "amount": 8100000000,
+   "voice": "vivos52",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "trả nợ đẻ tín dụng tám thì một trăm triệu",
+   "got": [
+    100000000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 150.9827999980189
+  },
+  {
+   "text": "đặt cọc chín mươi triệu cho chuyến du lịch",
+   "amount": 90000000,
+   "voice": "vivos52",
+   "cond": "nói nhanh x1.25",
+   "heard": "đặt cọc chín mươi triệu cho tuyến du lịch",
+   "got": [
+    90000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 92.14799999608658
+  },
+  {
+   "text": "năm tỷ",
+   "amount": 5000000000,
+   "voice": "vais1000",
+   "cond": "sạch",
+   "heard": "năm tỷ",
+   "got": [
+    5000000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 48.5320999941905
+  },
+  {
+   "text": "tôi định trả góp năm mốt triệu sáu trăm ngàn trong mười hai tháng",
+   "amount": 51600000,
+   "voice": "vivos30",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "tôi định cho góp năm mốt triệu sáu trăm ngàn mười hai tháng",
+   "got": [
+    51600000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 137.4366000018199
+  },
+  {
+   "text": "tiền điện nước tháng này khoảng năm tỉ tám trăm triệu",
+   "amount": 5800000000,
+   "voice": "vivos52",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "tiền điện nước tháng này qua năm thì tám trăm triệu",
+   "got": [
+    800000000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 126.30889999854844
+  },
+  {
+   "text": "mua cái tủ lạnh tám mươi triệu có được không",
+   "amount": 80000000,
+   "voice": "vivos52",
+   "cond": "pink noise SNR 5",
+   "heard": "mua cái thu lệnh tám mươi triệu có được không",
+   "got": [
+    80000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 124.13229999947362
+  },
+  {
+   "text": "ghi lại khoản chi hai triệu năm trăm ba mươi ngàn hôm qua",
+   "amount": 2530000,
+   "voice": "vivos30",
+   "cond": "vang RT60 0.8 s",
+   "heard": "là quảng trị hai triệu năm trăm ba mươi ngàn hôm qua",
+   "got": [
+    2530000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 121.89970000326866
+  },
+  {
+   "text": "mỗi tháng tôi để riêng chín lăm củ cho quỹ khẩn cấp",
+   "amount": 95000000,
+   "voice": "vivos52",
+   "cond": "điện thoại 8 kHz",
+   "heard": "một tháng phổi để riêng chín lăm cụ chọc quỳ khùng mất",
+   "got": [],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 119.64849999640137
+  },
+  {
+   "text": "nếu tôi mua laptop sáu tỉ thì còn bao nhiêu",
+   "amount": 6000000000,
+   "voice": "vivos60",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "nếu tuổi lập lớp sáu thì thì con bỏ nhiều",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 177.71499999798834
+  },
+  {
+   "text": "biếu bố mẹ năm trăm ba mươi nghìn dịp tết",
+   "amount": 530000,
+   "voice": "vais1000",
+   "cond": "nói nhanh x1.25",
+   "heard": "bướu bố mẹ năm trăm ba mươi nghìn dịch tích",
+   "got": [
+    530000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 99.92079999938142
+  },
+  {
+   "text": "ghi lại khoản chi sáu mươi k hôm qua",
+   "amount": 60000,
+   "voice": "vivos30",
+   "cond": "sạch",
+   "heard": "lạc quan chị sáu mườ cả hôm qua",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 100.17599999991944
+  },
+  {
+   "text": "đóng học phí cho con mười củ vào tuần sau",
+   "amount": 10000000,
+   "voice": "vivos41",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "học tí chờ mười cụ vào tuần sau",
+   "got": [],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 123.03519999841228
+  },
+  {
+   "text": "chuyển một trăm triệu",
+   "amount": 100000000,
+   "voice": "vivos30",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "chuyển sang trăm triệu",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 77.00029999978142
+  },
+  {
+   "text": "sửa xe hết năm tỷ tư",
+   "amount": 5400000000,
+   "voice": "vais1000",
+   "cond": "pink noise SNR 5",
+   "heard": "sửa xe hết năm tỉ tự",
+   "got": [
+    5000000000
+   ],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 68.59239999903366
+  },
+  {
+   "text": "biếu bố mẹ năm củ tám trăm nghìn dịp tết",
+   "amount": 5800000,
+   "voice": "vivos30",
+   "cond": "vang RT60 0.8 s",
+   "heard": "bố mẹ năm tám trăm là dịp tết",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 117.37459999858402
+  },
+  {
+   "text": "tháng sau tôi có khoản thưởng mười sáu k",
+   "amount": 16000,
+   "voice": "vivos41",
+   "cond": "điện thoại 8 kHz",
+   "heard": "sâu tự cống khoang thường mười sáu ca",
+   "got": [
+    16000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 110.52080000081332
+  },
+  {
+   "text": "mỗi tháng tôi để riêng chín mươi hai ngàn cho quỹ khẩn cấp",
+   "amount": 92000,
+   "voice": "vivos41",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "mô tản tội để viên chín mươi hài cho quỹ phân cấp",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 155.61589999560965
+  },
+  {
+   "text": "đóng học phí cho con hai mươi mốt k vào tuần sau",
+   "amount": 21000,
+   "voice": "vivos60",
+   "cond": "nói nhanh x1.25",
+   "heard": "học phí cho con hai mươi mất cả vào tuần sau",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 130.22869999986142
+  },
+  {
+   "text": "đặt cọc chín trăm ba mươi ngàn cho chuyến du lịch",
+   "amount": 930000,
+   "voice": "vivos52",
+   "cond": "sạch",
+   "heard": "đặt cọc chín trăm ba mươi ngàn cho chuyến du lịch",
+   "got": [
+    930000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 105.64300000260118
+  },
+  {
+   "text": "tôi vừa chi bảy mươi củ tiền chợ",
+   "amount": 70000000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "tôi vừa trị bảy mươi của phiên chợ",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 101.44639999634819
+  },
+  {
+   "text": "nạp bốn củ vào ví",
+   "amount": 4000000,
+   "voice": "vais1000",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "đạt bốn tủ ví",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 71.82180000381777
+  },
+  {
+   "text": "đóng học phí cho con chín mươi k vào tuần sau",
+   "amount": 90000,
+   "voice": "vivos41",
+   "cond": "pink noise SNR 5",
+   "heard": "đóng học phí cho con chín mươi cả vào tuần sáu",
+   "got": [],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 118.51319999550469
+  },
+  {
+   "text": "nạp bảy trăm triệu vào ví",
+   "amount": 700000000,
+   "voice": "vivos30",
+   "cond": "vang RT60 0.8 s",
+   "heard": "đạt bảy trăm triệu bao bì",
+   "got": [
+    700000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 83.10070000152336
+  },
+  {
+   "text": "chuyển cho chị lan năm trăm triệu nhé",
+   "amount": 500000000,
+   "voice": "vivos52",
+   "cond": "điện thoại 8 kHz",
+   "heard": "cho chị lan năm trăm triệu nhé",
+   "got": [
+    500000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 95.69339999870863
+  },
+  {
+   "text": "sửa xe hết một tỷ hai trăm triệu",
+   "amount": 1200000000,
+   "voice": "vivos30",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "xe hết một thì hai trăm triệu",
+   "got": [
+    200000000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 136.98789999762084
+  },
+  {
+   "text": "đặt cọc năm triệu cho chuyến du lịch",
+   "amount": 5000000,
+   "voice": "vivos30",
+   "cond": "nói nhanh x1.25",
+   "heard": "đặt cọc năm triệu cho chuyến du lịch",
+   "got": [
+    5000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 90.39230000053067
+  }
+ ],
+ "default": [
+  {
+   "text": "sửa xe hết hai trăm bảy mươi tư triệu",
+   "amount": 274000000,
+   "voice": "vivos41",
+   "cond": "sạch",
+   "heard": "xưa xe hết hai trăm bảy mươi thư kiểu",
+   "got": [],
+   "flags": [
+    "amount_unit_missing"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 114.78469999565277
+  },
+  {
+   "text": "tiền điện nước tháng này khoảng chín triệu",
+   "amount": 9000000,
+   "voice": "vivos52",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "tiền điện nước tháng này khoảng chín triệu",
+   "got": [
+    9000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 272.1934000001056
+  },
+  {
+   "text": "mua quà sinh nhật năm mươi nghìn cho vợ",
+   "amount": 50000,
+   "voice": "vivos30",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "mùa hoa sinh nhật năm mười ngàn",
+   "got": [
+    50000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 276.9767999998294
+  },
+  {
+   "text": "tháng sau tôi có khoản thưởng tám triệu",
+   "amount": 8000000,
+   "voice": "vivos52",
+   "cond": "pink noise SNR 5",
+   "heard": "tháng sau tôi có khoản thưởng tám triệu",
+   "got": [
+    8000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 264.04480000201147
+  },
+  {
+   "text": "biếu bố mẹ ba mươi củ dịp tết",
+   "amount": 30000000,
+   "voice": "vivos41",
+   "cond": "vang RT60 0.8 s",
+   "heard": "miếu bố mẹ ba mươi phụ tết",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 104.98129999905359
+  },
+  {
+   "text": "trả nợ thẻ tín dụng chín triệu rưỡi",
+   "amount": 9500000,
+   "voice": "vivos30",
+   "cond": "điện thoại 8 kHz",
+   "heard": "trả nợ thẻ tín dụng chín triệu rưỡi",
+   "got": [
+    9500000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 241.80519999936223
+  },
+  {
+   "text": "đặt cọc chín mươi nghìn cho chuyến du lịch",
+   "amount": 90000,
+   "voice": "vivos41",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "tám nghìn chín mười nghìn cho chuyến du lịch",
+   "got": [
+    8000,
+    90000
+   ],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 372.70059999718796
+  },
+  {
+   "text": "đặt cọc chín trăm bốn mươi k cho chuyến du lịch",
+   "amount": 940000,
+   "voice": "vivos30",
+   "cond": "nói nhanh x1.25",
+   "heard": "đặt cọc chín trăm bốn mươi cả cho chuyến du lịch",
+   "got": [],
+   "flags": [
+    "amount_unit_missing",
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 112.40869999892311
+  },
+  {
+   "text": "tôi vừa chi chín triệu tiền chợ",
+   "amount": 9000000,
+   "voice": "vivos52",
+   "cond": "sạch",
+   "heard": "tôi vừa trị chín triệu tiền trợ",
+   "got": [
+    9000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 237.09869999584043
+  },
+  {
+   "text": "chuyển tám trăm bảy mươi k",
+   "amount": 870000,
+   "voice": "vivos30",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "trên tám trăm bảy mươi ca",
+   "got": [
+    870000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 208.89870000246447
+  },
+  {
+   "text": "mua cái tủ lạnh hai triệu năm trăm ngàn có được không",
+   "amount": 2500000,
+   "voice": "vivos30",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "mùa cá thu là hai triệu năm trăm ngàn cốc lịch phong",
+   "got": [
+    2500000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 323.49700000486337
+  },
+  {
+   "text": "biếu bố mẹ sáu trăm ngàn dịp tết",
+   "amount": 600000,
+   "voice": "vivos30",
+   "cond": "pink noise SNR 5",
+   "heard": "biếu bố mẹ sáu trăm ngàn dịp tết",
+   "got": [
+    600000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 250.61779999668943
+  },
+  {
+   "text": "chuyển cho chị lan chín trăm triệu nhé",
+   "amount": 900000000,
+   "voice": "vivos60",
+   "cond": "vang RT60 0.8 s",
+   "heard": "cho chín lan chín trăm triệu nhé",
+   "got": [
+    900000000
+   ],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": true,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 261.10999999946216
+  },
+  {
+   "text": "tôi định trả góp hai trăm ngàn trong mười hai tháng",
+   "amount": 200000,
+   "voice": "vivos41",
+   "cond": "điện thoại 8 kHz",
+   "heard": "tôi định trai góp hà trăm ngàn chào mưa hà tán",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 122.12789999466622
+  },
+  {
+   "text": "đặt cọc bốn mươi sáu nghìn cho chuyến du lịch",
+   "amount": 46000,
+   "voice": "vais1000",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "đặt cọc bốn mươi sáu nghìn chuyến du lịch",
+   "got": [
+    46000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 335.2919999961159
+  },
+  {
+   "text": "đổi điện thoại cũ được bảy mươi mốt k",
+   "amount": 71000,
+   "voice": "vais1000",
+   "cond": "nói nhanh x1.25",
+   "heard": "đồ điện thoại cũ được bảy mươi mốt",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 93.04960000008577
+  },
+  {
+   "text": "nạp bảy tỉ bốn trăm sáu mươi triệu vào ví",
+   "amount": 7460000000,
+   "voice": "vivos52",
+   "cond": "sạch",
+   "heard": "nạp bài thi bốn trăm sáu mươi triệu vào ví",
+   "got": [
+    460000000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 279.00940000108676
+  },
+  {
+   "text": "chuyển cho chị lan tám mươi k nhé",
+   "amount": 80000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "riêng cho lan tám mươi ca nhé",
+   "got": [
+    80000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 260.49349999811966
+  },
+  {
+   "text": "mua cái tủ lạnh bảy mươi triệu có được không",
+   "amount": 70000000,
+   "voice": "vivos52",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "mua cái thu được mấy mười triệu có được không",
+   "got": [
+    10000000
+   ],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 299.01199999585515
+  },
+  {
+   "text": "đặt cọc bốn củ rưỡi cho chuyến du lịch",
+   "amount": 4500000,
+   "voice": "vivos52",
+   "cond": "pink noise SNR 5",
+   "heard": "đặt cọc vừa cho tuyến du lịch",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 97.44700000010198
+  },
+  {
+   "text": "mua quà sinh nhật bảy mươi củ cho vợ",
+   "amount": 70000000,
+   "voice": "vivos52",
+   "cond": "vang RT60 0.8 s",
+   "heard": "mùa hoa sinh nhật bay mười",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 102.48779999528779
+  },
+  {
+   "text": "chuyển cho chị lan một củ nhé",
+   "amount": 1000000,
+   "voice": "vivos41",
+   "cond": "điện thoại 8 kHz",
+   "heard": "chuyện trò chị lan một cụ nhé",
+   "got": [],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 85.41490000061458
+  },
+  {
+   "text": "nếu tôi mua laptop hai mươi triệu thì còn bao nhiêu",
+   "amount": 20000000,
+   "voice": "vivos60",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "nếu tội mua lập hàng mười triệu thì con bở nhiều",
+   "got": [
+    10000000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 387.8695000021253
+  },
+  {
+   "text": "sửa xe hết ba trăm năm mươi ngàn",
+   "amount": 350000,
+   "voice": "vivos41",
+   "cond": "nói nhanh x1.25",
+   "heard": "xưa xe hết ba trăm năm mươi ngàn",
+   "got": [
+    350000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 240.86890000035055
+  },
+  {
+   "text": "mua cái tủ lạnh một củ hai trăm nghìn có được không",
+   "amount": 1200000,
+   "voice": "vivos30",
+   "cond": "sạch",
+   "heard": "mua cái thu lệnh một cụ hai trăm nghìn có được không",
+   "got": [
+    200000
+   ],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 288.0038000002969
+  },
+  {
+   "text": "nạp một trăm bốn mươi nghìn vào ví",
+   "amount": 140000,
+   "voice": "vais1000",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "nạp một trăm bốn mươi nghìn vào ví",
+   "got": [
+    140000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 227.39939999883063
+  },
+  {
+   "text": "bốn mươi tám củ",
+   "amount": 48000000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "bốn mươi tám tuổi",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 80.93209999788087
+  },
+  {
+   "text": "tôi định trả góp tám mươi triệu trong mười hai tháng",
+   "amount": 80000000,
+   "voice": "vais1000",
+   "cond": "pink noise SNR 5",
+   "heard": "tôi định trả góp tám mươi triệu trong mười hai tháng",
+   "got": [
+    80000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 280.6689999997616
+  },
+  {
+   "text": "tháng sau tôi có khoản thưởng sáu mươi k",
+   "amount": 60000,
+   "voice": "vivos41",
+   "cond": "vang RT60 0.8 s",
+   "heard": "sau tuổi có quen thuộc sáu mươi ca",
+   "got": [
+    60000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 288.3438999997452
+  },
+  {
+   "text": "bốn trăm ba mươi triệu",
+   "amount": 430000000,
+   "voice": "vivos52",
+   "cond": "điện thoại 8 kHz",
+   "heard": "bốn trăm ba mươi truyện",
+   "got": [],
+   "flags": [
+    "amount_unit_missing"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 76.96690000011586
+  },
+  {
+   "text": "tôi định trả góp tám trăm k trong mười hai tháng",
+   "amount": 800000,
+   "voice": "vivos41",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "tôi định tra góp tám trăm ca trong mười hai tháng",
+   "got": [
+    800000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 382.2288000010303
+  },
+  {
+   "text": "tôi vừa chi sáu mươi bốn triệu chín trăm nghìn tiền chợ",
+   "amount": 64900000,
+   "voice": "vivos52",
+   "cond": "nói nhanh x1.25",
+   "heard": "tôi vừa trị sáu mươi bốn triệu chín trăm nhân tiền trợ",
+   "got": [
+    64900000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 312.5495999993291
+  },
+  {
+   "text": "chuyển ba mươi triệu",
+   "amount": 30000000,
+   "voice": "vivos41",
+   "cond": "sạch",
+   "heard": "chuyển ba mươi triệu",
+   "got": [
+    30000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 154.2258999979822
+  },
+  {
+   "text": "mua cái tủ lạnh bốn triệu có được không",
+   "amount": 4000000,
+   "voice": "vais1000",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "mua cái tủ lạnh bốn triệu có được không",
+   "got": [
+    4000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 229.49630000221077
+  },
+  {
+   "text": "nếu tôi mua laptop chín củ chín trăm ngàn thì còn bao nhiêu",
+   "amount": 9900000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "đối tượng mua lặp trên củ chín trăm này thì còn bao nhiêu",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 160.78549999656389
+  },
+  {
+   "text": "mua quà sinh nhật bốn mươi triệu cho vợ",
+   "amount": 40000000,
+   "voice": "vais1000",
+   "cond": "pink noise SNR 5",
+   "heard": "mua quà sinh nhật bốn mươi triệu cho vợ",
+   "got": [
+    40000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 230.7340999977896
+  },
+  {
+   "text": "đóng học phí cho con bốn mươi nghìn vào tuần sau",
+   "amount": 40000,
+   "voice": "vivos30",
+   "cond": "vang RT60 0.8 s",
+   "heard": "đóng học phí cho họ bốn mươi nghìn vào tuần sau",
+   "got": [
+    40000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 288.54210000281455
+  },
+  {
+   "text": "mỗi tháng tôi để riêng bảy tỷ chín cho quỹ khẩn cấp",
+   "amount": 7900000000,
+   "voice": "vivos30",
+   "cond": "điện thoại 8 kHz",
+   "heard": "mỗi tháng tôi để riêng bài chiến cho quỷ thần",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 116.34770000091521
+  },
+  {
+   "text": "trả nợ thẻ tín dụng bảy trăm bảy mươi triệu",
+   "amount": 770000000,
+   "voice": "vivos52",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "trả nợ tín dụng bảy trăm bảy mười triệu",
+   "got": [
+    10000000
+   ],
+   "flags": [
+    "amount_unit_missing"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 354.70949999580625
+  },
+  {
+   "text": "trả nợ thẻ tín dụng sáu triệu",
+   "amount": 6000000,
+   "voice": "vivos30",
+   "cond": "nói nhanh x1.25",
+   "heard": "trả nợ tín dụng sáu triệu",
+   "got": [
+    6000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 209.27400000073249
+  },
+  {
+   "text": "tôi vừa chi tám triệu sáu tiền chợ",
+   "amount": 8600000,
+   "voice": "vais1000",
+   "cond": "sạch",
+   "heard": "tôi vừa chi tám triệu sáu tiền trợ",
+   "got": [
+    8600000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 227.53979999833973
+  },
+  {
+   "text": "tiền điện nước tháng này khoảng hai trăm sáu mươi ngàn",
+   "amount": 260000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "tiền điện nước tháng này khoảng hai trăm sáu mươi ngàn",
+   "got": [
+    260000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 307.7378999951179
+  },
+  {
+   "text": "tiền điện nước tháng này khoảng chín trăm chín mươi tám k",
+   "amount": 998000,
+   "voice": "vivos30",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "tiền điện nước tháng này khoảng chín trăm chín mươi tám ca",
+   "got": [
+    998000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 323.96929999958957
+  },
+  {
+   "text": "mua quà sinh nhật hai trăm sáu mươi k cho vợ",
+   "amount": 260000,
+   "voice": "vivos52",
+   "cond": "pink noise SNR 5",
+   "heard": "vừa qua sinh nhật hai trăm sáu mươi cả trâu vợ",
+   "got": [],
+   "flags": [
+    "amount_unit_missing",
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 133.95500000478933
+  },
+  {
+   "text": "tháng sau tôi có khoản thưởng bảy tỉ",
+   "amount": 7000000000,
+   "voice": "vivos60",
+   "cond": "vang RT60 0.8 s",
+   "heard": "sau tôi có khoai thường",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 107.93579999881331
+  },
+  {
+   "text": "năm trăm bảy mươi k",
+   "amount": 570000,
+   "voice": "vivos60",
+   "cond": "điện thoại 8 kHz",
+   "heard": "năm trăm bảy mươi ca",
+   "got": [
+    570000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 190.5789000011282
+  },
+  {
+   "text": "đặt cọc ba trăm nghìn cho chuyến du lịch",
+   "amount": 300000,
+   "voice": "vivos60",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "cọc bà trăm nghiêng cho chuyến du lịch",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 164.9089999991702
+  },
+  {
+   "text": "tôi vừa chi sáu triệu tiền chợ",
+   "amount": 6000000,
+   "voice": "vivos30",
+   "cond": "nói nhanh x1.25",
+   "heard": "tôi vừa chỉ sáu triệu tiền trợ",
+   "got": [
+    6000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 202.58800000010524
+  },
+  {
+   "text": "sửa xe hết một trăm nghìn",
+   "amount": 100000,
+   "voice": "vivos52",
+   "cond": "sạch",
+   "heard": "xưa xe hết một trăm nghìn",
+   "got": [
+    100000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 188.7563999989652
+  },
+  {
+   "text": "tôi định trả góp hai trăm ba mươi triệu trong mười hai tháng",
+   "amount": 230000000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "tôi định trang góp hai trăm ba mươi triệu với hải sản",
+   "got": [
+    230000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 378.6859000028926
+  },
+  {
+   "text": "nếu tôi mua laptop ba mươi lăm triệu thì còn bao nhiêu",
+   "amount": 35000000,
+   "voice": "vais1000",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "nếu tôi mua lặp mà mười lăm triệu thì còn bao nhiêu",
+   "got": [
+    15000000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 295.93390000081854
+  },
+  {
+   "text": "nạp năm tỷ vào ví",
+   "amount": 5000000000,
+   "voice": "vivos60",
+   "cond": "pink noise SNR 5",
+   "heard": "nạp nam quang huy",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 79.02279999689199
+  },
+  {
+   "text": "tiền điện nước tháng này khoảng bảy triệu",
+   "amount": 7000000,
+   "voice": "vivos52",
+   "cond": "vang RT60 0.8 s",
+   "heard": "tiền điện nước tháng này khoảng bảy triệu",
+   "got": [
+    7000000
+   ],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": true,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 268.41260000219336
+  },
+  {
+   "text": "tôi vừa chi sáu trăm sáu mươi sáu nghìn tiền chợ",
+   "amount": 666000,
+   "voice": "vivos60",
+   "cond": "điện thoại 8 kHz",
+   "heard": "tôi vừa chuyển sáu trăm sáu mươi sáu nghìn tiền trợ",
+   "got": [
+    666000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 298.418499995023
+  },
+  {
+   "text": "tôi định trả góp năm tỉ chín trăm triệu trong mười hai tháng",
+   "amount": 5900000000,
+   "voice": "vivos41",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "tôi định trả góp thì chín trăm triệu mười hai tác",
+   "got": [
+    900012000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 424.0831999995862
+  },
+  {
+   "text": "trả nợ thẻ tín dụng bốn trăm bảy mươi triệu",
+   "amount": 470000000,
+   "voice": "vivos30",
+   "cond": "nói nhanh x1.25",
+   "heard": "trả nợ thẻ tín dụng bốn trăm bảy mươi triệu",
+   "got": [
+    470000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 253.2701999953133
+  },
+  {
+   "text": "trả nợ thẻ tín dụng một trăm triệu",
+   "amount": 100000000,
+   "voice": "vivos52",
+   "cond": "sạch",
+   "heard": "trả nợ tín dụng một trăm triệu",
+   "got": [
+    100000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 239.11019999650307
+  },
+  {
+   "text": "tiền điện nước tháng này khoảng sáu trăm mười hai triệu",
+   "amount": 612000000,
+   "voice": "vivos41",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "tiền điện nước tháng này khoảng sáu trăm mười hai triệu",
+   "got": [
+    612000000
+   ],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": true,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 349.8477000030107
+  },
+  {
+   "text": "tháng sau tôi có khoản thưởng bốn trăm tám mươi hai triệu",
+   "amount": 482000000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "tháng sau tôi có khoản thưởng bốn trăm tám mươi hai triệu",
+   "got": [
+    482000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 408.28079999482725
+  },
+  {
+   "text": "mua cái tủ lạnh ba trăm nghìn có được không",
+   "amount": 300000,
+   "voice": "vivos52",
+   "cond": "pink noise SNR 5",
+   "heard": "mua cái thùng lệnh ba trăm nghìn được không",
+   "got": [
+    300000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 286.67590000259224
+  },
+  {
+   "text": "mua quà sinh nhật mười triệu cho vợ",
+   "amount": 10000000,
+   "voice": "vais1000",
+   "cond": "vang RT60 0.8 s",
+   "heard": "mua quà sinh nhật mười triệu cho vợ",
+   "got": [
+    10000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 226.94680000131484
+  },
+  {
+   "text": "khoản vay còn bốn trăm tám mươi mốt triệu",
+   "amount": 481000000,
+   "voice": "vais1000",
+   "cond": "điện thoại 8 kHz",
+   "heard": "khoản vay còn bốn trăm tám mươi mốt triệu",
+   "got": [
+    481000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 249.55109999427805
+  },
+  {
+   "text": "biếu bố mẹ chín triệu dịp tết",
+   "amount": 9000000,
+   "voice": "vivos60",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "bố mẹ chín triệu dịp tết",
+   "got": [
+    9000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 297.9392999986885
+  },
+  {
+   "text": "tôi định trả góp sáu củ sáu trăm bốn mươi ngàn trong mười hai tháng",
+   "amount": 6640000,
+   "voice": "vivos41",
+   "cond": "nói nhanh x1.25",
+   "heard": "tôi định tra góp sáu củ sáu trăm bốn mười ngàn trồng mười hai tán",
+   "got": [
+    6640000,
+    10000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 389.22029999957886
+  },
+  {
+   "text": "nếu tôi mua laptop bảy mươi nghìn thì còn bao nhiêu",
+   "amount": 70000,
+   "voice": "vais1000",
+   "cond": "sạch",
+   "heard": "nếu tôi muốn lặp bảy mười nghìn thì còn bao nhiêu",
+   "got": [
+    70000
+   ],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": true,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 271.2258000028669
+  },
+  {
+   "text": "đặt cọc ba tỷ rưỡi cho chuyến du lịch",
+   "amount": 3500000000,
+   "voice": "vais1000",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "đặt cọc tỷ rưỡi cho chuyến du lịch",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 100.43620000215014
+  },
+  {
+   "text": "tôi vừa chi năm mươi triệu tiền chợ",
+   "amount": 50000000,
+   "voice": "vivos41",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "tôi mượn chị năm mươi triệu tiền trả",
+   "got": [
+    50000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 259.001200000057
+  },
+  {
+   "text": "sửa xe hết năm triệu tám trăm tám mươi ngàn",
+   "amount": 5880000,
+   "voice": "vivos60",
+   "cond": "pink noise SNR 5",
+   "heard": "xe hết năm triệu tám trăm tám mươi ngàn",
+   "got": [
+    5880000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 290.86710000410676
+  },
+  {
+   "text": "nạp năm triệu bảy mươi nghìn vào ví",
+   "amount": 5070000,
+   "voice": "vivos52",
+   "cond": "vang RT60 0.8 s",
+   "heard": "đạt năm triệu ba mươi nghìn bao ký",
+   "got": [
+    5030000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 270.86530000087805
+  },
+  {
+   "text": "mỗi tháng tôi để riêng ba củ cho quỹ khẩn cấp",
+   "amount": 3000000,
+   "voice": "vivos52",
+   "cond": "điện thoại 8 kHz",
+   "heard": "mỗi tháng tôi để riêng bà cụ chậu quy khẩn cấp",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 114.98269999719923
+  },
+  {
+   "text": "nếu tôi mua laptop sáu triệu thì còn bao nhiêu",
+   "amount": 6000000,
+   "voice": "vivos52",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "nếu tội mua lập sáu chiếu thì con bảo nhiều",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 140.2758999975049
+  },
+  {
+   "text": "đặt cọc sáu mươi triệu cho chuyến du lịch",
+   "amount": 60000000,
+   "voice": "vivos30",
+   "cond": "nói nhanh x1.25",
+   "heard": "đặt cọc sáu mươi triệu cho chuyến du lịch",
+   "got": [
+    60000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 228.95889999927022
+  },
+  {
+   "text": "mỗi tháng tôi để riêng sáu triệu chín trăm ngàn cho quỹ khẩn cấp",
+   "amount": 6900000,
+   "voice": "vivos30",
+   "cond": "sạch",
+   "heard": "mỗi tháng tội để riêng sáu triệu chín trăm ngàn quy không có",
+   "got": [
+    6900000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 307.1273999958066
+  },
+  {
+   "text": "một trăm triệu",
+   "amount": 100000000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "một trăm triệu",
+   "got": [
+    100000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 166.92770000372548
+  },
+  {
+   "text": "mua quà sinh nhật ba mươi bốn triệu cho vợ",
+   "amount": 34000000,
+   "voice": "vivos52",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "qua sinh nhật ba mươi bốn triệu cho vợ",
+   "got": [
+    34000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 313.78119999862975
+  },
+  {
+   "text": "tháng sau tôi có khoản thưởng hai trăm nghìn",
+   "amount": 200000,
+   "voice": "vivos41",
+   "cond": "pink noise SNR 5",
+   "heard": "tháng sau tội cốc khoan thương hai trăm nghìn",
+   "got": [
+    200000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 265.82239999697777
+  },
+  {
+   "text": "khoản vay còn ba trăm triệu",
+   "amount": 300000000,
+   "voice": "vivos41",
+   "cond": "vang RT60 0.8 s",
+   "heard": "khoản này con vài trăm triệu",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 91.81469999748515
+  },
+  {
+   "text": "mua quà sinh nhật bốn trăm hai mươi triệu cho vợ",
+   "amount": 420000000,
+   "voice": "vivos30",
+   "cond": "điện thoại 8 kHz",
+   "heard": "mua quà sinh nhật bốn trăm hai mươi triệu cho vợ",
+   "got": [
+    420000000
+   ],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": true,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 297.3903000020073
+  },
+  {
+   "text": "tôi định trả góp hai trăm ngàn trong mười hai tháng",
+   "amount": 200000,
+   "voice": "vivos60",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "tôi định trả góp hàng trăm ngàn trọng mười hai tháng",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 147.12259999942034
+  },
+  {
+   "text": "tiền điện nước tháng này khoảng tám mươi nghìn",
+   "amount": 80000,
+   "voice": "vivos30",
+   "cond": "nói nhanh x1.25",
+   "heard": "tiền điện nước tháng này khoảng tám mươi nghìn",
+   "got": [
+    80000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 240.81670000305166
+  },
+  {
+   "text": "đổi điện thoại cũ được ba trăm nghìn",
+   "amount": 300000,
+   "voice": "vivos41",
+   "cond": "sạch",
+   "heard": "điện thoại cụ được ba trăm nghìn",
+   "got": [
+    300000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 242.10840000159806
+  },
+  {
+   "text": "mua quà sinh nhật chín tỷ cho vợ",
+   "amount": 9000000000,
+   "voice": "vivos52",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "mua quà sinh nhật chính vợ",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 105.74600000109058
+  },
+  {
+   "text": "sáu trăm nghìn",
+   "amount": 600000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "sáu trăm nghìn",
+   "got": [
+    600000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 170.2833000017563
+  },
+  {
+   "text": "mua quà sinh nhật sáu mươi nghìn cho vợ",
+   "amount": 60000,
+   "voice": "vais1000",
+   "cond": "pink noise SNR 5",
+   "heard": "mua quà sinh nhật sáu mười nghìn cho vợ",
+   "got": [
+    60000
+   ],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": true,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 236.72590000205673
+  },
+  {
+   "text": "mua quà sinh nhật bảy củ ba trăm ba mươi nghìn cho vợ",
+   "amount": 7330000,
+   "voice": "vivos60",
+   "cond": "vang RT60 0.8 s",
+   "heard": "qua sinh nhật của ba trăm ba mươi nghìn",
+   "got": [
+    330000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 326.3220000008005
+  },
+  {
+   "text": "đóng học phí cho con tám mươi hai nghìn vào tuần sau",
+   "amount": 82000,
+   "voice": "vivos60",
+   "cond": "điện thoại 8 kHz",
+   "heard": "đóng học phí cho còn tám mươi nghìn vào thùng sâu",
+   "got": [
+    80000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 302.0334999964689
+  },
+  {
+   "text": "chuyển cho chị lan năm củ nhé",
+   "amount": 5000000,
+   "voice": "vivos30",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "truyền cho chị làng năm cũ nhé",
+   "got": [],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 124.52729999495205
+  },
+  {
+   "text": "tôi vừa chi hai củ rưỡi tiền chợ",
+   "amount": 2500000,
+   "voice": "vivos41",
+   "cond": "nói nhanh x1.25",
+   "heard": "tôi vừa trị hai cụ đuổi tiền trợ",
+   "got": [],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 96.4553999947384
+  },
+  {
+   "text": "mỗi tháng tôi để riêng năm mươi ba củ cho quỹ khẩn cấp",
+   "amount": 53000000,
+   "voice": "vais1000",
+   "cond": "sạch",
+   "heard": "mỗi tháng tôi để riêng năm mươi bà củ cho quỹ khẩn cấp",
+   "got": [],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 125.36810000165133
+  },
+  {
+   "text": "năm tỉ sáu trăm sáu mươi triệu",
+   "amount": 5660000000,
+   "voice": "vivos30",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "năm tỷ sáu trăm sáu mươi triệu",
+   "got": [
+    5660000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 265.0066999995033
+  },
+  {
+   "text": "đóng học phí cho con bảy củ tám trăm nghìn vào tuần sau",
+   "amount": 7800000,
+   "voice": "vivos41",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "đóng học phí cho cộng bảy cụ tám trăm nghìn vào tuần sau",
+   "got": [
+    800000
+   ],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 375.9868000051938
+  },
+  {
+   "text": "mua quà sinh nhật năm triệu cho vợ",
+   "amount": 5000000,
+   "voice": "vivos60",
+   "cond": "pink noise SNR 5",
+   "heard": "mùa hoa sinh nhật kiểu trồng",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 101.20930000266526
+  },
+  {
+   "text": "tôi định trả góp năm mươi nghìn trong mười hai tháng",
+   "amount": 50000,
+   "voice": "vivos52",
+   "cond": "vang RT60 0.8 s",
+   "heard": "tôi định tra góp năm mươi nghìn tám",
+   "got": [
+    50800
+   ],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 318.45569999859435
+  },
+  {
+   "text": "mua cái tủ lạnh hai tỷ có được không",
+   "amount": 2000000000,
+   "voice": "vivos60",
+   "cond": "điện thoại 8 kHz",
+   "heard": "mua cái thu lại hai tím được không",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 106.76959999545943
+  },
+  {
+   "text": "sửa xe hết hai mươi k",
+   "amount": 20000,
+   "voice": "vivos60",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "xưa h hai mươi ca",
+   "got": [
+    20000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 310.05540000478504
+  },
+  {
+   "text": "tháng sau tôi có khoản thưởng sáu triệu",
+   "amount": 6000000,
+   "voice": "vivos30",
+   "cond": "nói nhanh x1.25",
+   "heard": "tháng sau tôi có khoản thưởng sáu triệu",
+   "got": [
+    6000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 234.69690000638366
+  },
+  {
+   "text": "mỗi tháng tôi để riêng năm trăm ba mươi nghìn cho quỹ khẩn cấp",
+   "amount": 530000,
+   "voice": "vivos41",
+   "cond": "sạch",
+   "heard": "một tán tồi để riêng năm trăm ba mươi nghìn quy khẩn cấp",
+   "got": [
+    530000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 370.84329999925103
+  },
+  {
+   "text": "sửa xe hết tám mươi bảy củ bảy trăm nghìn",
+   "amount": 87700000,
+   "voice": "vais1000",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "sửa xe hết tám mươi bảy củ bảy trăm nghìn",
+   "got": [
+    87700000
+   ],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": true,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 247.03610000142362
+  },
+  {
+   "text": "tôi vừa chi tám mươi ba ngàn tiền chợ",
+   "amount": 83000,
+   "voice": "vivos41",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "tui vừa chuyển tám mươi ba ngàn tiền",
+   "got": [
+    83000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 276.68370000174036
+  },
+  {
+   "text": "mua quà sinh nhật chín mươi k cho vợ",
+   "amount": 90000,
+   "voice": "vivos60",
+   "cond": "pink noise SNR 5",
+   "heard": "mùa hoa sinh nhật chín mười cả trong vở",
+   "got": [],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 109.953699997277
+  },
+  {
+   "text": "nạp tám triệu vào ví",
+   "amount": 8000000,
+   "voice": "vivos60",
+   "cond": "vang RT60 0.8 s",
+   "heard": "tám triệu hoa ký",
+   "got": [
+    8000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 203.19150000432273
+  },
+  {
+   "text": "tháng sau tôi có khoản thưởng ba trăm nghìn",
+   "amount": 300000,
+   "voice": "vivos52",
+   "cond": "điện thoại 8 kHz",
+   "heard": "tháng sau tội có khoan thương ba trăm nghìn",
+   "got": [
+    300000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 275.0551999997697
+  },
+  {
+   "text": "mua cái tủ lạnh sáu tỉ một trăm triệu có được không",
+   "amount": 6100000000,
+   "voice": "vivos60",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "mùa cá thu làng xấu thì một trăm triệu con được không",
+   "got": [
+    100000000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 464.8927000016556
+  },
+  {
+   "text": "sửa xe hết hai trăm ngàn",
+   "amount": 200000,
+   "voice": "vais1000",
+   "cond": "nói nhanh x1.25",
+   "heard": "sửa sẽ hết hai trăm ngàn",
+   "got": [
+    200000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 170.7505999947898
+  },
+  {
+   "text": "nạp tám triệu vào ví",
+   "amount": 8000000,
+   "voice": "vivos60",
+   "cond": "sạch",
+   "heard": "nạp tám triệu phí",
+   "got": [
+    8000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 188.25839999772143
+  },
+  {
+   "text": "mua cái tủ lạnh mười triệu có được không",
+   "amount": 10000000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "mua cái thu lệnh mười triệu được không",
+   "got": [
+    10000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 274.5416999969166
+  },
+  {
+   "text": "tôi vừa chi bảy trăm tám mươi triệu tiền chợ",
+   "amount": 780000000,
+   "voice": "vivos41",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "coi chị ba trăm tám mươi triệu xin trở",
+   "got": [
+    380000000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 304.785999993328
+  },
+  {
+   "text": "tôi định trả góp bảy mươi k trong mười hai tháng",
+   "amount": 70000,
+   "voice": "vivos30",
+   "cond": "pink noise SNR 5",
+   "heard": "tôi định tra vấp bảy mươi cả trăm mươi hà táng",
+   "got": [],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 124.52550000307383
+  },
+  {
+   "text": "tôi vừa chi năm triệu một trăm ngàn tiền chợ",
+   "amount": 5100000,
+   "voice": "vivos41",
+   "cond": "vang RT60 0.8 s",
+   "heard": "thu vừa chị năm triệu một trăm ngàn tiền chở",
+   "got": [
+    5100000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 312.5124000071082
+  },
+  {
+   "text": "nạp năm triệu năm trăm ba mươi nghìn vào ví",
+   "amount": 5530000,
+   "voice": "vivos30",
+   "cond": "điện thoại 8 kHz",
+   "heard": "năm triệu năm trăm ba mươi nghìn bao bì",
+   "got": [
+    5530000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 286.27189999679103
+  },
+  {
+   "text": "biếu bố mẹ hai mươi sáu nghìn dịp tết",
+   "amount": 26000,
+   "voice": "vivos41",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "miếu bố mẹ hai mươi sáu nhân dịp tết",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 135.99860000249464
+  },
+  {
+   "text": "tiền điện nước tháng này khoảng năm tỷ",
+   "amount": 5000000000,
+   "voice": "vivos30",
+   "cond": "nói nhanh x1.25",
+   "heard": "tiền điện nước tháng này khoan mạnh thi",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 84.24989999912214
+  },
+  {
+   "text": "mỗi tháng tôi để riêng bảy triệu bảy trăm nghìn cho quỹ khẩn cấp",
+   "amount": 7700000,
+   "voice": "vivos60",
+   "cond": "sạch",
+   "heard": "mỗi tháng tôi để riêng bài chiêu bài trăm ngàn quyển ạ",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 133.17699999606702
+  },
+  {
+   "text": "đặt cọc ba triệu năm trăm cho chuyến du lịch",
+   "amount": 3500000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "đặt cọc trong chuyến du lịch",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 112.80489999626298
+  },
+  {
+   "text": "biếu bố mẹ sáu trăm triệu dịp tết",
+   "amount": 600000000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "thiếu bốn ngàn sáu trăm triệu tết",
+   "got": [
+    4000,
+    600000000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 250.97939999977825
+  },
+  {
+   "text": "nếu tôi mua laptop bảy trăm năm mươi k thì còn bao nhiêu",
+   "amount": 750000,
+   "voice": "vivos30",
+   "cond": "pink noise SNR 5",
+   "heard": "nếu gọi mua lập vài trăm năm mười cái thì còn bao nhiêu",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 136.8406999972649
+  },
+  {
+   "text": "đóng học phí cho con sáu triệu vào tuần sau",
+   "amount": 6000000,
+   "voice": "vais1000",
+   "cond": "vang RT60 0.8 s",
+   "heard": "đóng học phí cho con sáu triệu vào tuần sau",
+   "got": [
+    6000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 263.7772000016412
+  },
+  {
+   "text": "bảy trăm ba mươi bảy triệu",
+   "amount": 737000000,
+   "voice": "vivos52",
+   "cond": "điện thoại 8 kHz",
+   "heard": "bảy trăm ba mươi bảy triệu",
+   "got": [
+    737000000
+   ],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": true,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 193.49459999648388
+  },
+  {
+   "text": "năm triệu sáu trăm mười nghìn",
+   "amount": 5610000,
+   "voice": "vais1000",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "năm triệu sáu trăm mười nghìn",
+   "got": [
+    5610000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 267.29360000172164
+  },
+  {
+   "text": "mỗi tháng tôi để riêng một tỷ hai trăm triệu cho quỹ khẩn cấp",
+   "amount": 1200000000,
+   "voice": "vivos30",
+   "cond": "nói nhanh x1.25",
+   "heard": "mỗi tháng tôi để riêng một thì hai trăm triệu cho quỷ",
+   "got": [
+    200000000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 290.93870000360766
+  },
+  {
+   "text": "tháng sau tôi có khoản thưởng bảy trăm triệu",
+   "amount": 700000000,
+   "voice": "vivos52",
+   "cond": "sạch",
+   "heard": "tháng sau tuổi cống",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 104.99590000108583
+  },
+  {
+   "text": "đổi điện thoại cũ được bảy củ",
+   "amount": 7000000,
+   "voice": "vivos41",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "sổ điện thoại phụ được bài cũ",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 88.35830000316491
+  },
+  {
+   "text": "chuyển một tỉ rưỡi",
+   "amount": 1500000000,
+   "voice": "vivos41",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "vì một thế giới",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 79.77450000180397
+  },
+  {
+   "text": "tôi định trả góp bảy triệu chín trăm bốn mươi k trong mười hai tháng",
+   "amount": 7940000,
+   "voice": "vais1000",
+   "cond": "pink noise SNR 5",
+   "heard": "tôi định trả góp bảy triệu chín trăm bốn mươi ca trong mười hai tháng",
+   "got": [
+    7940000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 349.6427999998559
+  },
+  {
+   "text": "sửa xe hết sáu mươi ngàn",
+   "amount": 60000,
+   "voice": "vivos30",
+   "cond": "vang RT60 0.8 s",
+   "heard": "siêu xe sáu mười ngàn",
+   "got": [
+    60000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 209.78119999927003
+  },
+  {
+   "text": "nạp năm trăm sáu mươi ngàn vào ví",
+   "amount": 560000,
+   "voice": "vais1000",
+   "cond": "điện thoại 8 kHz",
+   "heard": "nạp năm trăm sáu mươi ngàn vào ví",
+   "got": [
+    560000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 220.8249999966938
+  },
+  {
+   "text": "sửa xe hết năm mươi chín triệu",
+   "amount": 59000000,
+   "voice": "vivos30",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "xưa xè hết năm mươi chín triệu",
+   "got": [
+    59000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 312.32989999989513
+  },
+  {
+   "text": "tôi vừa chi mười chín k tiền chợ",
+   "amount": 19000,
+   "voice": "vivos52",
+   "cond": "nói nhanh x1.25",
+   "heard": "tôi vừa chỉ mua chính cả tiền trợ",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 94.85270000004675
+  },
+  {
+   "text": "đóng học phí cho con hai mươi củ vào tuần sau",
+   "amount": 20000000,
+   "voice": "vivos41",
+   "cond": "sạch",
+   "heard": "đó học phí cho còn hai mươi cũ vào tuần sau",
+   "got": [],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 131.3153000010061
+  },
+  {
+   "text": "nạp ba trăm triệu vào ví",
+   "amount": 300000000,
+   "voice": "vivos30",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "nạt ba trăm triệu bao",
+   "got": [
+    300000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 209.72579999943264
+  },
+  {
+   "text": "chuyển bảy trăm năm mươi ngàn",
+   "amount": 750000,
+   "voice": "vivos30",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "chuyển bảy trăm năm mươi ngàn",
+   "got": [
+    750000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 208.28030000120634
+  },
+  {
+   "text": "nếu tôi mua laptop mười bốn củ thì còn bao nhiêu",
+   "amount": 14000000,
+   "voice": "vivos60",
+   "cond": "pink noise SNR 5",
+   "heard": "nếu tụi muốn lập mười bốn thì còn bao nhiêu",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 120.5402999985381
+  },
+  {
+   "text": "trả nợ thẻ tín dụng tám triệu sáu trăm mười nghìn",
+   "amount": 8610000,
+   "voice": "vivos30",
+   "cond": "vang RT60 0.8 s",
+   "heard": "trả nợ tín dụng tám triệu sáu trăm mười nghìn",
+   "got": [
+    8610000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 305.2620000016759
+  },
+  {
+   "text": "ghi lại khoản chi sáu trăm triệu hôm qua",
+   "amount": 600000000,
+   "voice": "vivos30",
+   "cond": "điện thoại 8 kHz",
+   "heard": "là khoảng chỉ sáu trăm triệu hôm qua",
+   "got": [
+    600000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 240.02699999982724
+  },
+  {
+   "text": "chuyển chín trăm bốn mươi nghìn",
+   "amount": 940000,
+   "voice": "vais1000",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "chín trăm bốn mươi nghìn",
+   "got": [
+    940000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 270.65740000398364
+  },
+  {
+   "text": "tôi vừa chi bốn triệu ba trăm nghìn tiền chợ",
+   "amount": 4300000,
+   "voice": "vais1000",
+   "cond": "nói nhanh x1.25",
+   "heard": "tôi vừa chi bốn triệu ba trăm nghìn tiền trợ",
+   "got": [
+    4300000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 244.84289999963949
+  },
+  {
+   "text": "tôi định trả góp tám triệu năm trăm bảy mươi nghìn trong mười hai tháng",
+   "amount": 8570000,
+   "voice": "vais1000",
+   "cond": "sạch",
+   "heard": "tôi định trả góp tám triệu năm trăm bảy mươi nghìn trong mười hai tháng",
+   "got": [
+    8570000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 365.47910000081174
+  },
+  {
+   "text": "sửa xe hết hai triệu sáu",
+   "amount": 2600000,
+   "voice": "vivos41",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "xưa xe hết chuyện xấu",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 94.02440000121715
+  },
+  {
+   "text": "mua quà sinh nhật bảy triệu bốn trăm bảy mươi k cho vợ",
+   "amount": 7470000,
+   "voice": "vivos30",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "vừa qua sinh nhật bốn trăm bảy mươi ca trong ngày",
+   "got": [
+    470000
+   ],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 333.32160000281874
+  },
+  {
+   "text": "mỗi tháng tôi để riêng tám trăm nghìn cho quỹ khẩn cấp",
+   "amount": 800000,
+   "voice": "vivos52",
+   "cond": "pink noise SNR 5",
+   "heard": "một tháng thôi để xin tám trăm nghìn khẩn cấp",
+   "got": [
+    800000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 320.76539999980014
+  },
+  {
+   "text": "mua cái tủ lạnh năm mươi bảy triệu có được không",
+   "amount": 57000000,
+   "voice": "vivos60",
+   "cond": "vang RT60 0.8 s",
+   "heard": "mua cái thu lĩnh năm mười bảy triệu có được không",
+   "got": [
+    57000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 279.10330000304384
+  },
+  {
+   "text": "đổi điện thoại cũ được tám mươi ngàn",
+   "amount": 80000,
+   "voice": "vivos30",
+   "cond": "điện thoại 8 kHz",
+   "heard": "điện thoại cũ được tám mươi ngàn",
+   "got": [
+    80000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 219.42130000388715
+  },
+  {
+   "text": "tôi định trả góp sáu mươi tám ngàn trong mười hai tháng",
+   "amount": 68000,
+   "voice": "vais1000",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "tôi định trả góp sáu mười tám ngàn trong mười hai thắng",
+   "got": [
+    68000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 368.00529999891296
+  },
+  {
+   "text": "biếu bố mẹ mười lăm nghìn dịp tết",
+   "amount": 15000,
+   "voice": "vivos60",
+   "cond": "nói nhanh x1.25",
+   "heard": "biếu bố mẹ mười lăm nghìn dịp tết",
+   "got": [
+    15000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 220.1273999962723
+  },
+  {
+   "text": "trả nợ thẻ tín dụng bốn tỉ",
+   "amount": 4000000000,
+   "voice": "vivos41",
+   "cond": "sạch",
+   "heard": "trả nợ tín dụng bốn tỷ",
+   "got": [
+    4000000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 210.23129999957746
+  },
+  {
+   "text": "sửa xe hết chín triệu",
+   "amount": 9000000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "siêu xe hết chín triệu",
+   "got": [
+    9000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 238.12709999765502
+  },
+  {
+   "text": "trả nợ thẻ tín dụng năm trăm triệu",
+   "amount": 500000000,
+   "voice": "vais1000",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "trả nợ thẻ tín dụng năm trăm triệu",
+   "got": [
+    500000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 236.0952000017278
+  },
+  {
+   "text": "chuyển cho chị lan sáu mươi mốt nghìn nhé",
+   "amount": 61000,
+   "voice": "vivos30",
+   "cond": "pink noise SNR 5",
+   "heard": "hiện thực chỉ đang sáu mươi mốt nghìn nhé",
+   "got": [
+    61000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 241.58629999874393
+  },
+  {
+   "text": "hai trăm mười nghìn",
+   "amount": 210000,
+   "voice": "vivos60",
+   "cond": "vang RT60 0.8 s",
+   "heard": "hà trang",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 71.88640000094892
+  },
+  {
+   "text": "chuyển ba tỷ bảy",
+   "amount": 3700000000,
+   "voice": "vivos41",
+   "cond": "điện thoại 8 kHz",
+   "heard": "chuyên ba thì bảy",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 72.57180000306107
+  },
+  {
+   "text": "đặt cọc hai tỷ bảy trăm củ cho chuyến du lịch",
+   "amount": 2700000000,
+   "voice": "vivos30",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "đặt cọc khi mà chăm cụ cho chuyến du lịch",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 145.3823000047123
+  },
+  {
+   "text": "sửa xe hết hai mươi tám triệu",
+   "amount": 28000000,
+   "voice": "vivos30",
+   "cond": "nói nhanh x1.25",
+   "heard": "sửa xe hết hàng mười tám triệu",
+   "got": [
+    18000000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 206.55519999854732
+  },
+  {
+   "text": "mỗi tháng tôi để riêng ba triệu tám trăm hai mươi nghìn cho quỹ khẩn cấp",
+   "amount": 3820000,
+   "voice": "vivos30",
+   "cond": "sạch",
+   "heard": "mỗi tháng tôi để riêng ba triệu tám trăm hai mươi nghìn cho quỹ wak",
+   "got": [
+    3820000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 396.6091000038432
+  },
+  {
+   "text": "tháng sau tôi có khoản thưởng bảy tỷ",
+   "amount": 7000000000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "tháng sáu tuổi có khoan thừa mai",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 109.57890000281623
+  },
+  {
+   "text": "nạp chín triệu bảy trăm nghìn vào ví",
+   "amount": 9700000,
+   "voice": "vivos41",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "đạt chín triệu bảy trăm nghìn bao bì",
+   "got": [
+    9700000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 274.6015000011539
+  },
+  {
+   "text": "bốn mươi bảy nghìn",
+   "amount": 47000,
+   "voice": "vivos60",
+   "cond": "pink noise SNR 5",
+   "heard": "bốn mươi ba nghìn",
+   "got": [
+    43000
+   ],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 180.77420000190614
+  },
+  {
+   "text": "mua cái tủ lạnh chín củ bảy trăm nghìn có được không",
+   "amount": 9700000,
+   "voice": "vais1000",
+   "cond": "vang RT60 0.8 s",
+   "heard": "mua cái tủ lạnh chín tủ bảy trăm nghìn có được không",
+   "got": [
+    700000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 298.4199999991688
+  },
+  {
+   "text": "sửa xe hết một trăm mười tám triệu",
+   "amount": 118000000,
+   "voice": "vais1000",
+   "cond": "điện thoại 8 kHz",
+   "heard": "sửa xe hết một trăm mười tám triệu",
+   "got": [
+    118000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 222.29670000524493
+  },
+  {
+   "text": "ghi lại khoản chi năm mươi mốt nghìn hôm qua",
+   "amount": 51000,
+   "voice": "vais1000",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "ghi lại khoản chỉ năm mươi mốt nghìn hôm vâng ạ",
+   "got": [
+    51000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 319.3077000032645
+  },
+  {
+   "text": "bảy trăm chín mươi hai k",
+   "amount": 792000,
+   "voice": "vivos52",
+   "cond": "nói nhanh x1.25",
+   "heard": "bảy trăm chín mươi hai ca",
+   "got": [
+    792000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 185.69879999995464
+  },
+  {
+   "text": "nếu tôi mua laptop chín trăm tám mươi nghìn thì còn bao nhiêu",
+   "amount": 980000,
+   "voice": "vais1000",
+   "cond": "sạch",
+   "heard": "nếu tôi mua lặp chín trăm tám mươi nghìn thì còn bao nhiêu",
+   "got": [
+    980000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 320.5132000002777
+  },
+  {
+   "text": "tôi vừa chi bảy trăm triệu tiền chợ",
+   "amount": 700000000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "tôi vừa trị vài trăm triệu chi trả",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 107.08129999693483
+  },
+  {
+   "text": "tám tỉ",
+   "amount": 8000000000,
+   "voice": "vivos30",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "thấy",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 59.55479999829549
+  },
+  {
+   "text": "mua quà sinh nhật ba trăm triệu cho vợ",
+   "amount": 300000000,
+   "voice": "vivos41",
+   "cond": "pink noise SNR 5",
+   "heard": "mùa qua sinh nhật bà trăm triệu chồng vợ",
+   "got": [],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 109.34180000185734
+  },
+  {
+   "text": "nếu tôi mua laptop chín trăm hai mươi k thì còn bao nhiêu",
+   "amount": 920000,
+   "voice": "vivos52",
+   "cond": "vang RT60 0.8 s",
+   "heard": "nếu tội ngộ độc chín trăm hai mươi ra thì còn quá nhiều",
+   "got": [],
+   "flags": [
+    "amount_unit_missing"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 147.11440000246512
+  },
+  {
+   "text": "sửa xe hết bảy mươi lăm triệu tư",
+   "amount": 75400000,
+   "voice": "vivos41",
+   "cond": "điện thoại 8 kHz",
+   "heard": "sứ xe thích bảy mươi lăm triệu thư",
+   "got": [
+    75000000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 237.47890000231564
+  },
+  {
+   "text": "trả nợ thẻ tín dụng hai trăm sáu mươi k",
+   "amount": 260000,
+   "voice": "vivos41",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "trả nợ tín dụng hai trăm sáu mươi ca",
+   "got": [
+    260000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 361.53339999873424
+  },
+  {
+   "text": "nếu tôi mua laptop sáu triệu sáu trăm tám mươi ngàn thì còn bao nhiêu",
+   "amount": 6680000,
+   "voice": "vivos52",
+   "cond": "nói nhanh x1.25",
+   "heard": "nếu tội mổ là sáu triệu sáu trăm tám mười ngàn thì còn bao nhiêu",
+   "got": [
+    6680000,
+    10000
+   ],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 382.8284000046551
+  },
+  {
+   "text": "tiền điện nước tháng này khoảng chín trăm tám mươi triệu",
+   "amount": 980000000,
+   "voice": "vivos60",
+   "cond": "sạch",
+   "heard": "tiền điện nước tháng này khoảng chín trăm tám mươi triệu",
+   "got": [
+    980000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 324.1557000001194
+  },
+  {
+   "text": "nếu tôi mua laptop hai triệu thì còn bao nhiêu",
+   "amount": 2000000,
+   "voice": "vivos52",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "lớn tuổi mua lập hàng triệu thì còn bao nhiêu",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 137.75409999652766
+  },
+  {
+   "text": "đóng học phí cho con mười bảy triệu vào tuần sau",
+   "amount": 17000000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "đóng học phí chọn mười bảy triệu",
+   "got": [
+    17000000
+   ],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": true,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 316.30170000426006
+  },
+  {
+   "text": "nạp năm trăm nghìn vào ví",
+   "amount": 500000,
+   "voice": "vivos41",
+   "cond": "pink noise SNR 5",
+   "heard": "nạp năm trăm nghìn bao ví",
+   "got": [
+    500000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 228.11669999646256
+  },
+  {
+   "text": "tiền điện nước tháng này khoảng hai trăm ba mươi chín nghìn",
+   "amount": 239000,
+   "voice": "vivos30",
+   "cond": "vang RT60 0.8 s",
+   "heard": "tiền điện nước tháng này qua hàng trăm ba mươi chín nghìn",
+   "got": [
+    39000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 322.7834999997867
+  },
+  {
+   "text": "chuyển năm tỷ tám",
+   "amount": 5800000000,
+   "voice": "vivos60",
+   "cond": "điện thoại 8 kHz",
+   "heard": "việt nam thì tám",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 83.0327000003308
+  },
+  {
+   "text": "chuyển cho chị lan chín triệu nhé",
+   "amount": 9000000,
+   "voice": "vivos41",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "thiện cho chi chín triệu nhẹ",
+   "got": [
+    9000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 316.3323000044329
+  },
+  {
+   "text": "mỗi tháng tôi để riêng bốn trăm tám mươi lăm nghìn cho quỹ khẩn cấp",
+   "amount": 485000,
+   "voice": "vivos52",
+   "cond": "nói nhanh x1.25",
+   "heard": "mỗi tháng tôi để riêng bốn trăm tám mươi lăm nghìn quỷ khẩn",
+   "got": [
+    485000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 355.9036000006017
+  },
+  {
+   "text": "tám tỷ",
+   "amount": 8000000000,
+   "voice": "vivos60",
+   "cond": "sạch",
+   "heard": "tám thì",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 61.06690000160597
+  },
+  {
+   "text": "đóng học phí cho con tám triệu hai trăm nghìn vào tuần sau",
+   "amount": 8200000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "học phí cho con tám triệu hai trăm nghìn sáu",
+   "got": [
+    8200600
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 369.48600000323495
+  },
+  {
+   "text": "tôi định trả góp năm trăm bảy mươi triệu trong mười hai tháng",
+   "amount": 570000000,
+   "voice": "vais1000",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "tôi định trả khách năm trăm bảy mươi triệu trong mười hai tháng",
+   "got": [
+    570000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 393.2464000026812
+  },
+  {
+   "text": "nạp bảy trăm nghìn vào ví",
+   "amount": 700000,
+   "voice": "vivos52",
+   "cond": "pink noise SNR 5",
+   "heard": "bảy trăm nghìn vào ví",
+   "got": [
+    700000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 251.87590000132332
+  },
+  {
+   "text": "sửa xe hết một triệu chín trăm nghìn",
+   "amount": 1900000,
+   "voice": "vivos52",
+   "cond": "vang RT60 0.8 s",
+   "heard": "cc một triệu chín trăm nghìn",
+   "got": [
+    1900000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 331.24149999639485
+  },
+  {
+   "text": "năm mươi sáu triệu",
+   "amount": 56000000,
+   "voice": "vivos60",
+   "cond": "điện thoại 8 kHz",
+   "heard": "năm mươi sáu triệu",
+   "got": [
+    56000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 192.62280000111787
+  },
+  {
+   "text": "tôi định trả góp ba củ trong mười hai tháng",
+   "amount": 3000000,
+   "voice": "vivos52",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "tôi định trả góp bà khổ trong mười hai tháng",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 162.50090000539785
+  },
+  {
+   "text": "ghi lại khoản chi bốn trăm triệu hôm qua",
+   "amount": 400000000,
+   "voice": "vivos41",
+   "cond": "nói nhanh x1.25",
+   "heard": "ghi lại khoản trì bốn trăm triệu hôm qua",
+   "got": [
+    400000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 316.84780000068713
+  },
+  {
+   "text": "nếu tôi mua laptop một trăm nghìn thì còn bao nhiêu",
+   "amount": 100000,
+   "voice": "vivos41",
+   "cond": "sạch",
+   "heard": "nếu tội múa lập một trăm nghìn thì còn bao nhiêu",
+   "got": [
+    100000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 408.3069999978761
+  },
+  {
+   "text": "tiền điện nước tháng này khoảng một trăm bốn mươi triệu",
+   "amount": 140000000,
+   "voice": "vivos41",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "tiền điện nước tháng này khoảng một trăm bốn mươi triệu",
+   "got": [
+    140000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 403.60990000044694
+  },
+  {
+   "text": "ghi lại khoản chi bốn trăm ba mươi bảy triệu hôm qua",
+   "amount": 437000000,
+   "voice": "vivos52",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "lời quen chị bốn trăm ba mươi bảy triệu hôm qua",
+   "got": [
+    437000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 360.3445000044303
+  },
+  {
+   "text": "mua cái tủ lạnh ba trăm triệu có được không",
+   "amount": 300000000,
+   "voice": "vais1000",
+   "cond": "pink noise SNR 5",
+   "heard": "mua cái tủ lạnh bà trăm triệu có được không",
+   "got": [],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 116.67650000163121
+  },
+  {
+   "text": "đóng học phí cho con năm triệu rưỡi vào tuần sau",
+   "amount": 5500000,
+   "voice": "vivos41",
+   "cond": "vang RT60 0.8 s",
+   "heard": "đóng học phí cửa vào khu vực",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 125.83679999806918
+  },
+  {
+   "text": "nếu tôi mua laptop bảy tỉ thì còn bao nhiêu",
+   "amount": 7000000000,
+   "voice": "vivos52",
+   "cond": "điện thoại 8 kHz",
+   "heard": "nếu tội mua lập bài thi thì còn bao nhiêu",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 129.02590000157943
+  },
+  {
+   "text": "sửa xe hết ba trăm nghìn",
+   "amount": 300000,
+   "voice": "vais1000",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "sửa xe hết ba trăm",
+   "got": [],
+   "flags": [
+    "amount_unit_missing"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 112.46240000036778
+  },
+  {
+   "text": "mua quà sinh nhật bảy mươi triệu cho vợ",
+   "amount": 70000000,
+   "voice": "vivos60",
+   "cond": "nói nhanh x1.25",
+   "heard": "quà sinh nhật bay mươi triệu chồng",
+   "got": [],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 108.34550000436138
+  },
+  {
+   "text": "ghi lại khoản chi năm triệu rưỡi hôm qua",
+   "amount": 5500000,
+   "voice": "vivos52",
+   "cond": "sạch",
+   "heard": "là quang trì năm triệu rưỡi hôm qua",
+   "got": [
+    5500000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 308.7182000017492
+  },
+  {
+   "text": "tháng sau tôi có khoản thưởng ba tỷ tám trăm củ",
+   "amount": 3800000000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "tháng sau tuổi thương ba thi tám trăm cũ",
+   "got": [],
+   "flags": [
+    "amount_unit_missing",
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 134.4253999995999
+  },
+  {
+   "text": "đặt cọc bốn trăm ngàn cho chuyến du lịch",
+   "amount": 400000,
+   "voice": "vivos30",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "tổng vốn trăm ngàn cho chuyến du lịch",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 110.33339999994496
+  },
+  {
+   "text": "sửa xe hết chín củ bốn trăm k",
+   "amount": 9400000,
+   "voice": "vivos52",
+   "cond": "pink noise SNR 5",
+   "heard": "xưa xe h chín cũ bốn trăm ca",
+   "got": [
+    400000
+   ],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 289.9374999979045
+  },
+  {
+   "text": "khoản vay còn một triệu ba",
+   "amount": 1300000,
+   "voice": "vais1000",
+   "cond": "vang RT60 0.8 s",
+   "heard": "khoản vay toàn bộ triệu bạc",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 77.67020000028424
+  },
+  {
+   "text": "sửa xe hết bốn mươi bảy nghìn",
+   "amount": 47000,
+   "voice": "vivos30",
+   "cond": "điện thoại 8 kHz",
+   "heard": "số xe hết bốn mười ba nghìn",
+   "got": [
+    43000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 230.18210000009276
+  },
+  {
+   "text": "ghi lại khoản chi hai mươi hai ngàn hôm qua",
+   "amount": 22000,
+   "voice": "vais1000",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "lại khoản chỉ hai mươi hai ngàn hôm thua",
+   "got": [
+    22000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 345.9191000001738
+  },
+  {
+   "text": "đặt cọc bốn triệu cho chuyến du lịch",
+   "amount": 4000000,
+   "voice": "vivos60",
+   "cond": "nói nhanh x1.25",
+   "heard": "đặt cọc bốn triệu cho chuyến du lịch",
+   "got": [
+    4000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 234.1242999973474
+  },
+  {
+   "text": "sửa xe hết năm trăm tám mươi triệu",
+   "amount": 580000000,
+   "voice": "vivos60",
+   "cond": "sạch",
+   "heard": "siêu xe hết năm trăm tám mười triệu",
+   "got": [
+    10000000
+   ],
+   "flags": [
+    "amount_unit_missing"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 248.10070000239648
+  },
+  {
+   "text": "chuyển ba tỷ",
+   "amount": 3000000000,
+   "voice": "vivos41",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "chuyện ba thi",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 72.27830000192625
+  },
+  {
+   "text": "nếu tôi mua laptop năm trăm nghìn thì còn bao nhiêu",
+   "amount": 500000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "nếu tồi số lập năm trăm nghìn thì còn bán thì em sẽ được",
+   "got": [
+    500000
+   ],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": true,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 347.2658000027877
+  },
+  {
+   "text": "mua quà sinh nhật bảy củ cho vợ",
+   "amount": 7000000,
+   "voice": "vivos52",
+   "cond": "pink noise SNR 5",
+   "heard": "mùa hoa sinh nhật bay cụ vợ",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 106.61589999654097
+  },
+  {
+   "text": "mỗi tháng tôi để riêng tám trăm nghìn cho quỹ khẩn cấp",
+   "amount": 800000,
+   "voice": "vivos52",
+   "cond": "vang RT60 0.8 s",
+   "heard": "một tháng tôi để đi khám trong tình trạng khẩn cấp",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 127.02120000176365
+  },
+  {
+   "text": "mỗi tháng tôi để riêng hai tỷ cho quỹ khẩn cấp",
+   "amount": 2000000000,
+   "voice": "vivos30",
+   "cond": "điện thoại 8 kHz",
+   "heard": "mỗi tháng tôi để riêng hà cho y phân",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 112.0255999994697
+  },
+  {
+   "text": "ghi lại khoản chi năm triệu hai hôm qua",
+   "amount": 5200000,
+   "voice": "vivos52",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "là khoan trị năm triệu hè hôm qua",
+   "got": [
+    5000000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 374.60299999656854
+  },
+  {
+   "text": "biếu bố mẹ ba mươi sáu nghìn dịp tết",
+   "amount": 36000,
+   "voice": "vivos41",
+   "cond": "nói nhanh x1.25",
+   "heard": "biếu bố mẹ ba mươi sáu nghìn dịp tết",
+   "got": [
+    36000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 238.1018000014592
+  },
+  {
+   "text": "mua cái tủ lạnh tám trăm mười ngàn có được không",
+   "amount": 810000,
+   "voice": "vivos60",
+   "cond": "sạch",
+   "heard": "mùa cá thu lệnh tám trăm mười ngàn không được học",
+   "got": [
+    810000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 300.4044999979669
+  },
+  {
+   "text": "trả nợ thẻ tín dụng bốn triệu hai",
+   "amount": 4200000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "trả nợ theo tín dụng bốn triệu",
+   "got": [
+    4000000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 254.24950000160607
+  },
+  {
+   "text": "nếu tôi mua laptop bốn triệu năm trăm năm mươi nghìn thì còn bao nhiêu",
+   "amount": 4550000,
+   "voice": "vais1000",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "nếu tôi mua lặt bốn triệu năm trăm năm mươi nghìn thì còn bao nhiêu",
+   "got": [
+    4550000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 361.21210000419524
+  },
+  {
+   "text": "nạp sáu mươi tám nghìn vào ví",
+   "amount": 68000,
+   "voice": "vais1000",
+   "cond": "pink noise SNR 5",
+   "heard": "nạp sáu mười tám nghìn vào ví",
+   "got": [
+    68000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 199.2469999968307
+  },
+  {
+   "text": "chuyển cho chị lan sáu củ chín nhé",
+   "amount": 6900000,
+   "voice": "vivos52",
+   "cond": "vang RT60 0.8 s",
+   "heard": "tròn sáu chín nhé",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 101.10929999791551
+  },
+  {
+   "text": "ghi lại khoản chi một trăm triệu hôm qua",
+   "amount": 100000000,
+   "voice": "vais1000",
+   "cond": "điện thoại 8 kHz",
+   "heard": "ghi lại khoản chi một trăm triệu hôm quặn",
+   "got": [
+    100000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 222.25060000346275
+  },
+  {
+   "text": "trả nợ thẻ tín dụng tám tỷ một trăm triệu",
+   "amount": 8100000000,
+   "voice": "vivos52",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "trả nợ đẻ tín dụng tám thì một trăm triệu",
+   "got": [
+    100000000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 357.1656999993138
+  },
+  {
+   "text": "đặt cọc chín mươi triệu cho chuyến du lịch",
+   "amount": 90000000,
+   "voice": "vivos52",
+   "cond": "nói nhanh x1.25",
+   "heard": "đặt cọc chín mươi triệu cho tuyến du lịch",
+   "got": [
+    90000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 218.1057999987388
+  },
+  {
+   "text": "năm tỷ",
+   "amount": 5000000000,
+   "voice": "vais1000",
+   "cond": "sạch",
+   "heard": "năm tỷ",
+   "got": [
+    5000000000
+   ],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": true,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 117.06300000514602
+  },
+  {
+   "text": "tôi định trả góp năm mốt triệu sáu trăm ngàn trong mười hai tháng",
+   "amount": 51600000,
+   "voice": "vivos30",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "tôi định cho góp năm mốt triệu sáu trăm ngàn mười hai tháng",
+   "got": [
+    51600000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 337.78690000326606
+  },
+  {
+   "text": "tiền điện nước tháng này khoảng năm tỉ tám trăm triệu",
+   "amount": 5800000000,
+   "voice": "vivos52",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "tiền điện nước tháng này qua năm thì tám trăm triệu",
+   "got": [
+    800000000
+   ],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 338.1182000011904
+  },
+  {
+   "text": "mua cái tủ lạnh tám mươi triệu có được không",
+   "amount": 80000000,
+   "voice": "vivos52",
+   "cond": "pink noise SNR 5",
+   "heard": "mua cái thu lệnh tám mươi triệu có được không",
+   "got": [
+    80000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 307.5267000021995
+  },
+  {
+   "text": "ghi lại khoản chi hai triệu năm trăm ba mươi ngàn hôm qua",
+   "amount": 2530000,
+   "voice": "vivos30",
+   "cond": "vang RT60 0.8 s",
+   "heard": "là quảng trị hai triệu năm trăm ba mươi ngàn hôm qua",
+   "got": [
+    2530000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 313.7304000047152
+  },
+  {
+   "text": "mỗi tháng tôi để riêng chín lăm củ cho quỹ khẩn cấp",
+   "amount": 95000000,
+   "voice": "vivos52",
+   "cond": "điện thoại 8 kHz",
+   "heard": "một tháng phổi để riêng chín lăm cụ chọc quỳ khùng mất",
+   "got": [],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 118.34249999810709
+  },
+  {
+   "text": "nếu tôi mua laptop sáu tỉ thì còn bao nhiêu",
+   "amount": 6000000000,
+   "voice": "vivos60",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "nếu tuổi lập lớp sáu thì thì con bỏ nhiều",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 178.94499999965774
+  },
+  {
+   "text": "biếu bố mẹ năm trăm ba mươi nghìn dịp tết",
+   "amount": 530000,
+   "voice": "vais1000",
+   "cond": "nói nhanh x1.25",
+   "heard": "bướu bố mẹ năm trăm ba mươi nghìn dịch tích",
+   "got": [
+    530000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 240.22330000298098
+  },
+  {
+   "text": "ghi lại khoản chi sáu mươi k hôm qua",
+   "amount": 60000,
+   "voice": "vivos30",
+   "cond": "sạch",
+   "heard": "lạc quan chị sáu mườ cả hôm qua",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 97.95789999770932
+  },
+  {
+   "text": "đóng học phí cho con mười củ vào tuần sau",
+   "amount": 10000000,
+   "voice": "vivos41",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "học tí chờ mười cụ vào tuần sau",
+   "got": [],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 122.79169999965234
+  },
+  {
+   "text": "chuyển một trăm triệu",
+   "amount": 100000000,
+   "voice": "vivos30",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "chuyển sang trăm triệu",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 76.83499999984633
+  },
+  {
+   "text": "sửa xe hết năm tỷ tư",
+   "amount": 5400000000,
+   "voice": "vais1000",
+   "cond": "pink noise SNR 5",
+   "heard": "sửa xe hết năm tỉ tự",
+   "got": [
+    5000000000
+   ],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 173.66480000055162
+  },
+  {
+   "text": "biếu bố mẹ năm củ tám trăm nghìn dịp tết",
+   "amount": 5800000,
+   "voice": "vivos30",
+   "cond": "vang RT60 0.8 s",
+   "heard": "bố mẹ năm tám trăm là dịp tết",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 111.1151000004611
+  },
+  {
+   "text": "tháng sau tôi có khoản thưởng mười sáu k",
+   "amount": 16000,
+   "voice": "vivos41",
+   "cond": "điện thoại 8 kHz",
+   "heard": "sâu tự cống khoang thường mười sáu ca",
+   "got": [
+    16000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 277.0645000055083
+  },
+  {
+   "text": "mỗi tháng tôi để riêng chín mươi hai ngàn cho quỹ khẩn cấp",
+   "amount": 92000,
+   "voice": "vivos41",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "mô tản tội để viên chín mươi hài cho quỹ phân cấp",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 158.32879999652505
+  },
+  {
+   "text": "đóng học phí cho con hai mươi mốt k vào tuần sau",
+   "amount": 21000,
+   "voice": "vivos60",
+   "cond": "nói nhanh x1.25",
+   "heard": "học phí cho con hai mươi mất cả vào tuần sau",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 131.92740000522463
+  },
+  {
+   "text": "đặt cọc chín trăm ba mươi ngàn cho chuyến du lịch",
+   "amount": 930000,
+   "voice": "vivos52",
+   "cond": "sạch",
+   "heard": "đặt cọc chín trăm ba mươi ngàn cho chuyến du lịch",
+   "got": [
+    930000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 263.7153000032413
+  },
+  {
+   "text": "tôi vừa chi bảy mươi củ tiền chợ",
+   "amount": 70000000,
+   "voice": "vivos60",
+   "cond": "người thật nói chen SNR 5",
+   "heard": "tôi vừa trị bảy mươi của phiên chợ",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 107.80330000125105
+  },
+  {
+   "text": "nạp bốn củ vào ví",
+   "amount": 4000000,
+   "voice": "vais1000",
+   "cond": "người thật nói chen SNR 0",
+   "heard": "đạt bốn tủ ví",
+   "got": [],
+   "flags": [],
+   "correct": false,
+   "asked": false,
+   "silent_wrong": true,
+   "ms": 76.63110000430606
+  },
+  {
+   "text": "đóng học phí cho con chín mươi k vào tuần sau",
+   "amount": 90000,
+   "voice": "vivos41",
+   "cond": "pink noise SNR 5",
+   "heard": "đóng học phí cho con chín mươi cả vào tuần sáu",
+   "got": [],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 122.37939999613445
+  },
+  {
+   "text": "nạp bảy trăm triệu vào ví",
+   "amount": 700000000,
+   "voice": "vivos30",
+   "cond": "vang RT60 0.8 s",
+   "heard": "đạt bảy trăm triệu bao bì",
+   "got": [
+    700000000
+   ],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": true,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 203.6770999984583
+  },
+  {
+   "text": "chuyển cho chị lan năm trăm triệu nhé",
+   "amount": 500000000,
+   "voice": "vivos52",
+   "cond": "điện thoại 8 kHz",
+   "heard": "cho chị lan năm trăm triệu nhé",
+   "got": [
+    500000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 237.36300000018673
+  },
+  {
+   "text": "sửa xe hết một tỷ hai trăm triệu",
+   "amount": 1200000000,
+   "voice": "vivos30",
+   "cond": "ngắt 1.2 s ở chỗ ngẫu nhiên",
+   "heard": "xe hết một thì hai trăm triệu",
+   "got": [
+    200000000
+   ],
+   "flags": [
+    "amount_uncertain"
+   ],
+   "correct": false,
+   "asked": true,
+   "silent_wrong": false,
+   "ms": 321.96380000095814
+  },
+  {
+   "text": "đặt cọc năm triệu cho chuyến du lịch",
+   "amount": 5000000,
+   "voice": "vivos30",
+   "cond": "nói nhanh x1.25",
+   "heard": "đặt cọc năm triệu cho chuyến du lịch",
+   "got": [
+    5000000
+   ],
+   "flags": [],
+   "correct": true,
+   "asked": false,
+   "silent_wrong": false,
+   "ms": 217.2437999979593
+  }
+ ]
+}

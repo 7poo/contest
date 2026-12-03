@@ -95,7 +95,13 @@ def test_planner_operations_and_field_allowlists_are_explicit():
 
     assert planner["read_only"] is True
     assert planner["identity_fields"] == []
-    assert planner["operations"] == ["count", "list", "metric", "forecast"]
+    assert planner["operations"] == [
+        "count",
+        "list",
+        "metric",
+        "forecast",
+        "top_counterparties",
+    ]
     assert set(planner["fields"]) == {
         "operation",
         "start_date",
@@ -106,6 +112,7 @@ def test_planner_operations_and_field_allowlists_are_explicit():
         "group_by",
         "metric",
         "limit",
+        "order_by",
     }
     assert planner["fields"]["category"]["values"] == sorted(_LEDGER_CATEGORIES)
     assert planner["fields"]["direction"]["values"] == ["expense", "income"]
@@ -170,7 +177,7 @@ def test_metric_planner_constraints_match_registry_filters_and_groupings():
     assert constraints["actual_expense"]["group_by"] == ["date", "category", "month"]
     assert constraints["total_income"]["filters"] == []
     assert constraints["total_income"]["group_by"] == ["month"]
-    assert constraints["net_cashflow"]["group_by"] == []
+    assert constraints["net_cashflow"]["group_by"] == ["month"]
     assert all(item["metric_version"] == "v2" for item in constraints.values())
     assert "returns null" in semantic_catalog()["measures"]["savings_rate"]["rule"]
 
@@ -348,10 +355,37 @@ def test_bill_lifecycle_future_proposal_is_not_advertised_as_available():
 def test_planner_projection_contains_query_vocabulary_only():
     planner = semantic_planner_catalog()
 
-    assert planner["operations"] == ["count", "list", "metric", "forecast"]
+    assert planner["operations"] == [
+        "count",
+        "list",
+        "metric",
+        "forecast",
+        "top_counterparties",
+    ]
     assert "transaction_type" in planner["fields"]
     assert "workflow_outputs" not in planner
     assert "future_proposals" not in planner
     assert "nodes" not in planner
     assert "domains" not in planner
     assert planner["identity_fields"] == []
+
+
+def test_counterparty_is_a_dimension_and_only_the_ranking_operation_reaches_it():
+    catalog = semantic_catalog()
+    dimension = catalog["dimensions"]["counterparty"]
+    planner = catalog["capabilities"]["planner"]
+
+    assert dimension["physical_column"] is False
+    assert "group_by" not in planner["operation_fields"]["top_counterparties"]["allowed_fields"]
+    assert planner["operation_fields"]["top_counterparties"]["allowed_fields"] == [
+        "operation",
+        "start_date",
+        "end_date",
+        "direction",
+        "category",
+        "limit",
+    ]
+    assert "counterparty" not in planner["fields"]["group_by"]["values"]
+    assert planner["fields"]["order_by"]["values"] == ["date_desc", "amount_desc"]
+    assert "order_by" in planner["operation_fields"]["list"]["allowed_fields"]
+    assert "order_by" not in planner["operation_fields"]["count"]["allowed_fields"]

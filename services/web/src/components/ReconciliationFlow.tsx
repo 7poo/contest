@@ -339,7 +339,7 @@ export default function ReconciliationFlow({ token, session, profile, refetch }:
         return;
       }
       if (!isReceipt(response) || response.draft_id !== attempted.draft.draft_id) {
-        setError("Máy chủ trả về biên nhận không hợp lệ. Có thể thử lại cùng mã xác nhận.");
+        setError("Chưa nhận được xác nhận hợp lệ. Bạn có thể thử lại an toàn.");
         return;
       }
       removePending(startedSessionId);
@@ -358,7 +358,7 @@ export default function ReconciliationFlow({ token, session, profile, refetch }:
         );
         refetch();
       } else {
-        setError("Chưa nhận được biên nhận. Bạn có thể thử lại; cùng mã xác nhận sẽ tránh ghi trùng.");
+        setError("Chưa nhận được xác nhận. Bạn có thể thử lại mà không ghi trùng giao dịch.");
       }
     } finally {
       if (contextRef.current.sessionId === startedSessionId) setConfirming(false);
@@ -373,9 +373,7 @@ export default function ReconciliationFlow({ token, session, profile, refetch }:
 
   return (
     <section className="panel workspace-card reconciliation-flow" aria-label="Đối soát giao dịch">
-      <details>
-        <summary>Đối soát giao dịch trong dữ liệu demo</summary>
-        <p>Thêm các dòng thu chi cho một ngày lịch sử, xem tác động dự kiến rồi xác nhận để lưu vào sổ giao dịch.</p>
+      <div>
         {!pendingIsCurrent ? (
           <>
             {!hasHistoryRange ? (
@@ -477,7 +475,7 @@ export default function ReconciliationFlow({ token, session, profile, refetch }:
             <p>{receipt.transaction_count} giao dịch đã được thêm. Dữ liệu hồ sơ đang được tải lại.</p>
           </div>
         )}
-      </details>
+      </div>
     </section>
   );
 }
@@ -525,7 +523,7 @@ function ReconciliationPreviewCard({ draft, entries, confirming, retry, error, o
       <div className="bill-actions">
         <button type="button" className="button-secondary" disabled={confirming} onClick={onCancel}>Hủy bản xem trước</button>
         <button type="button" disabled={confirming} aria-busy={confirming} onClick={onConfirm}>
-          {confirming ? "Đang xác nhận…" : retry ? "Thử lại cùng mã xác nhận" : "Xác nhận đối soát"}
+          {confirming ? "Đang xác nhận…" : retry ? "Thử xác nhận lại" : "Xác nhận đối soát"}
         </button>
       </div>
     </div>

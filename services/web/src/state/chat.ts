@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../api";
+import { ChatImageError } from "../api/conversations";
 import type { AgentTurnResponse, Profile, Session, UiEventEnvelope } from "../api";
 import type { MicDemoController } from "../voice/useMicDemo";
 import { selectVoiceAdapter } from "../voice/selectAdapter";
@@ -24,13 +25,6 @@ export interface ChatMessage {
   text: string;
 }
 
-export interface Suggestion {
-  id: string;
-  label: string;
-  icon: string;
-  horizon: "30_days" | "3_months" | "next_year_end";
-}
-
 interface WorkflowCursor {
   session_id: string;
   snapshot_id: string;
@@ -41,6 +35,7 @@ interface WorkflowCursor {
 
 const WORKFLOW_STORAGE_KEY = "fintwin.agent.workflow";
 const TURN_STILL_PROCESSING_DETAIL = "agent turn is still processing; retry with the same request_id";
+const CONVERSATION_STORAGE_KEY = "fintwin.active.conversation";
 
 function realtimeVoiceEnabled(): boolean {
   const configured = (import.meta.env.VITE_FINTWIN_REALTIME_ENABLED as string | undefined) ?? "";
@@ -137,20 +132,19 @@ function writeWorkflowCursor(cursor: WorkflowCursor | null): void {
   }
 }
 
-/** The same text gateway serves suggestion chips and free-text questions. */
-export const SUGGESTIONS: Suggestion[] = [
-  { id: "month", label: "Mức chi an toàn 30 ngày tới", icon: "📅", horizon: "30_days" },
-  { id: "quarter", label: "An toàn trong 3 tháng tới", icon: "📊", horizon: "3_months" },
-  { id: "year", label: "Mức chi an toàn đến hết năm sau", icon: "🧭", horizon: "next_year_end" },
-];
-
 export interface ChatState {
   messages: ChatMessage[];
+  conversationId: string | null;
+  conversations: { id: string; title: string }[];
+  newConversation: () => void;
+  openConversation: (id: string) => Promise<void>;
+  deleteConversation: (id: string) => Promise<boolean>;
   events: UiEventEnvelope[];
   busy: boolean;
   error: string;
-  askSuggestion: (suggestion: Suggestion, asOf: string) => Promise<void>;
   askFreeText: (text: string) => Promise<void>;
+  addLocalExchange: (userText: string, assistantText: string) => void;
+  askWithImage: (text: string, image: File) => Promise<boolean>;
   /** Start a click-to-talk capture. Returns true if typed text was sent by fallback. */
   startVoiceTurn: (text: string) => Promise<boolean>;
   /** Commit the active audio turn and submit its final transcript through /agent/turns. */
@@ -158,6 +152,11 @@ export interface ChatState {
   stopSpeech: () => void;
   callAvailable: boolean;
   callActive: boolean;
+  callConnecting: boolean;
+  callMuted: boolean;
+  callAutomatic: boolean;
+  toggleCallMic: () => void;
+  endCall: () => void;
   toggleCall: () => void;
   sendCallUtterance: () => void;
   /** Honest "voice fell back to text" indicator for the mic button's status line; null once there is nothing to report. */
@@ -184,12 +183,15 @@ const FALLBACK_NOTICE: Record<FallbackReason, string> = {
 const CALL_NO_MIC_SIGNAL = "Chưa thấy tín hiệu từ mic. Hãy nói thử và kiểm tra mic đang chọn trong trình duyệt.";
 
 function errorMessage(cause: unknown): string {
+  if (cause instanceof ChatImageError) return cause.message;
   if (!(cause instanceof ApiError)) return "Không gửi được câu hỏi. Kiểm tra kết nối rồi thử lại.";
   switch (cause.code) {
     case "unauthorized":
       return "Phiên đã hết hạn. Hãy tạo phiên demo mới.";
     case "invalid":
       return "Yêu cầu chưa hợp lệ hoặc còn thiếu thông tin. Hãy diễn đạt rõ hơn rồi thử lại.";
+    case "api_version_mismatch":
+      return "Máy chủ API đang chạy phiên bản cũ. Hãy khởi động lại API từ mã nguồn hiện tại, rồi tải lại trang.";
     case "conflict":
       return "Hồ sơ đã thay đổi. Hãy tải lại dữ liệu rồi hỏi lại.";
     case "rate_limited":
@@ -217,6 +219,9 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
   const snapshotId = profile?.snapshot_id ?? null;
   const profileVersion = profile?.version ?? null;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [conversations, setConversations] = useState<{ id: string; title: string }[]>([]);
+  const conversationRef = useRef<string | null>(null);
   const [eventState, setEventState] = useState<EventReducerState>(() =>
     createEventReducerState(sessionId, snapshotId),
   );
@@ -224,12 +229,15 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
   const [error, setError] = useState("");
   const [voiceFallbackNotice, setVoiceFallbackNotice] = useState<string | null>(null);
   const [callActive, setCallActive] = useState(false);
+  const [callConnecting, setCallConnecting] = useState(false);
+  const [callMuted, setCallMuted] = useState(false);
+  const [callAutomatic, setCallAutomatic] = useState(false);
   const [activeProfileVersion, setActiveProfileVersion] = useState<number | null>(profileVersion);
   const eventStateRef = useRef(eventState);
   const contextRef = useRef({ sessionId, snapshotId, version: profileVersion });
   const controllerRef = useRef<AbortController | null>(null);
   const [speechPlayer] = useState(() => new StreamingSpeechPlayer());
-  const callRef = useRef<{ close: () => void; send: () => void } | null>(null);
+  const callRef = useRef<{ close: () => void; send: () => void; toggleMic: () => void } | null>(null);
   const voiceStartControllerRef = useRef<AbortController | null>(null);
   const activeVoiceRef = useRef<{
     adapter: VoiceProviderAdapter;
@@ -258,10 +266,10 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
       activeVoice.unsubscribe();
       activeVoice.adapter.disconnect();
     }
-    voice.setMicrophoneStream(null);
+
     voice.setListening(false);
     voice.setProcessing(false);
-  }, [stopSpeech, voice.setListening, voice.setMicrophoneStream, voice.setProcessing]);
+  }, [stopSpeech, voice.setListening, voice.setProcessing]);
 
   useEffect(() => {
     window.addEventListener("pagehide", stopActiveVoice);
@@ -286,6 +294,33 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
     setActiveProfileVersion(profileVersion);
     if (!sessionId || !snapshotId) writeWorkflowCursor(null);
     setMessages([]);
+    conversationRef.current = null;
+    setConversationId(null);
+    setConversations([]);
+    if (session) {
+      const key = `${CONVERSATION_STORAGE_KEY}.${session.session_id}`;
+      const savedId = sessionStorage.getItem(key);
+      if (savedId) {
+        conversationRef.current = savedId;
+        setConversationId(savedId);
+        void api.getConversation(session.token, savedId).then((saved) => {
+          if (contextRef.current.sessionId === session.session_id && conversationRef.current === savedId) {
+            setMessages(saved.messages ?? []);
+          }
+        }).catch(() => {
+          if (conversationRef.current === savedId) {
+            conversationRef.current = null;
+            setConversationId(null);
+            sessionStorage.removeItem(key);
+          }
+        });
+      }
+      void api.listConversations(session.token).then((saved) => {
+        if (contextRef.current.sessionId === session.session_id) {
+          setConversations(saved.conversations.map((item) => ({ id: item.id, title: item.title || "Cuộc trò chuyện" })));
+        }
+      }).catch(() => undefined);
+    }
     setBusy(false);
     setError("");
     setVoiceFallbackNotice(null);
@@ -305,7 +340,7 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
         signal: AbortSignal,
         requestId: string,
       ) => Promise<AgentTurnResponse>,
-      options: { allowEmpty?: boolean; speakAcceptedResponse?: boolean } = {},
+      options: { allowEmpty?: boolean; speakAcceptedResponse?: boolean; onAccepted?: () => void; onError?: (message: string) => void } = {},
     ) => {
       if ((!inputText && !options.allowEmpty) || !session || !profile) return;
       if (inputText.length > 2000) {
@@ -403,11 +438,12 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
           ...previous,
           { id: crypto.randomUUID(), role: "assistant", text: accepted.assistant_text ?? "" },
         ]);
+        options.onAccepted?.();
         if (options.speakAcceptedResponse && accepted.assistant_text) {
           const text = accepted.assistant_text;
           if (localVoiceEnabled()) {
             let startedPlayback = false;
-            void speechPlayer.play(turnContext.token, {
+            await speechPlayer.play(turnContext.token, {
               turn_id: response.turn_id,
               snapshot_id: turnContext.snapshotId,
             }, () => {
@@ -448,6 +484,7 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
             setVoiceFallbackNotice(FALLBACK_NOTICE[cause.reason]);
           } else {
             setError(errorMessage(cause));
+            options.onError?.(errorMessage(cause));
           }
         }
       } finally {
@@ -462,8 +499,8 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
   );
 
   const submitText = useCallback(
-    (rawText: string) => {
-      const inputText = rawText.trim();
+    (rawText: string, image?: File, onAccepted?: () => void) => {
+      const inputText = image ? `[Ảnh đính kèm] ${rawText.trim() || "Bạn đọc ảnh này giúp mình nhé."}` : rawText.trim();
       stopActiveVoice();
       return runTurn(inputText, (turnContext, signal, requestId) => {
         const cursor = workflowRef.current;
@@ -473,12 +510,31 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
           cursor.base_version === turnContext.version
             ? { workflow_id: cursor.workflow_id, workflow_revision: cursor.workflow_revision }
             : {};
-        return api.postAgentTurn(
-          turnContext.token,
-          { input_text: inputText, snapshot_id: turnContext.snapshotId, request_id: requestId, ...workflowFields },
-          signal,
-        );
-      });
+        const send = async () => {
+          let id = conversationRef.current;
+          if (!id) {
+            const created = await api.createConversation(turnContext.token);
+            id = created.id;
+            if (signal.aborted) return Promise.reject(new DOMException("Aborted", "AbortError"));
+            conversationRef.current = id;
+            setConversationId(id);
+            sessionStorage.setItem(`${CONVERSATION_STORAGE_KEY}.${turnContext.sessionId}`, id);
+          }
+          const attachment = image ? await api.uploadConversationImage(
+            turnContext.token, id, turnContext.snapshotId, await image.arrayBuffer(), signal,
+          ) : null;
+          if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+          const response = await api.postConversationTurn(
+            turnContext.token, id,
+            { input_text: inputText, snapshot_id: turnContext.snapshotId, request_id: requestId,
+              ...(attachment ? { attachment_id: attachment.attachment_id } : {}), ...workflowFields }, signal,
+          );
+          const saved = await api.listConversations(turnContext.token);
+          setConversations(saved.conversations.map((item) => ({ id: item.id, title: item.title || "Cuộc trò chuyện" })));
+          return response;
+        };
+        return send();
+      }, { onAccepted });
     },
     [runTurn, stopActiveVoice],
   );
@@ -505,7 +561,7 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
         workflowId: currentCursor?.workflow_id,
         workflowRevision: currentCursor?.workflow_revision,
         signal: connectController.signal,
-        onMicrophoneStream: voice.setMicrophoneStream,
+
       };
 
       voice.setProcessing(true);
@@ -574,7 +630,7 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
           } else if (event.type === "turn.interrupted") {
             activeVoice.unsubscribe();
             activeVoiceRef.current = null;
-            voice.setMicrophoneStream(null);
+
             voice.setListening(false);
             voice.setProcessing(false);
             setVoiceFallbackNotice(FALLBACK_NOTICE.provider_disconnected);
@@ -585,7 +641,7 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
       } catch (cause) {
         if (voiceStartControllerRef.current === connectController) voiceStartControllerRef.current = null;
         if (connectController.signal.aborted) return false;
-        voice.setMicrophoneStream(null);
+
         voice.setProcessing(false);
         const reason =
           cause instanceof Error && cause.name === "NotAllowedError"
@@ -618,7 +674,7 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
       if (activeVoiceRef.current === activeVoice) activeVoiceRef.current = null;
       activeVoice.unsubscribe();
       activeVoice.adapter.disconnect();
-      voice.setMicrophoneStream(null);
+
       voice.setListening(false);
       voice.setProcessing(false);
     }
@@ -634,6 +690,8 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
     stopActiveVoice();
     const lifetime = new AbortController();
     let capture: Awaited<ReturnType<typeof openMicCapture>> | undefined;
+    let microphoneStream: MediaStream | null = null;
+    let muted = false;
     let microphoneSignal = false;
     let signalCheck: number | undefined;
     const close = () => {
@@ -648,20 +706,33 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
       stopSpeech();
       voice.setProcessing(false);
       voice.setListening(false);
-      voice.setMicrophoneStream(null);
+
       setCallActive(false);
+      setCallConnecting(false);
+      setCallMuted(false);
+      setCallAutomatic(false);
     };
     const endpoint = new VoiceEndpoint({
-      silenceMs: 700,
-      speechStartMs: 64,
-      onSpeechStart: () => {
+      silenceMs: 500,
+      speechStartMs: 160,
+      speechProbability: 0.65,
+      continueProbability: 0.4,
+      requireSpeechModel: true,
+      onDetectionMode: (mode) => {
         if (lifetime.signal.aborted) return;
+        setCallAutomatic(mode === "speech");
+        setVoiceFallbackNotice(mode === "loading" ? "Đang chuẩn bị nhận diện giọng nói…"
+          : mode === "manual" ? "Chưa bật được nhận diện giọng nói. Nói xong bấm Gửi ngay; tự gửi đang tắt để tránh nhận nhầm tiếng nền."
+          : null);
+      },
+      onSpeechStart: () => {
+        if (lifetime.signal.aborted || muted) return;
         controllerRef.current?.abort();
         stopSpeech();
         voice.setListening(true);
       },
       onUtterance: (pcm: ArrayBuffer) => {
-        if (lifetime.signal.aborted) return;
+        if (lifetime.signal.aborted || muted) return;
         void runTurn("", async (context, signal, requestId) => {
           const transcript = await transcribeVoice(context.token, pcm, signal);
           if (signal.aborted || lifetime.signal.aborted) throw new DOMException("Aborted", "AbortError");
@@ -673,13 +744,31 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
             cursor.base_version === context.version
               ? { workflow_id: cursor.workflow_id, workflow_revision: cursor.workflow_revision }
               : {};
-          return api.postAgentTurn(context.token, {
+          let id = conversationRef.current;
+          if (!id) {
+            const created = await api.createConversation(context.token);
+            if (signal.aborted || lifetime.signal.aborted) throw new DOMException("Aborted", "AbortError");
+            id = created.id;
+            conversationRef.current = id;
+            setConversationId(id);
+            sessionStorage.setItem(`${CONVERSATION_STORAGE_KEY}.${context.sessionId}`, id);
+          }
+          const result = await api.postConversationTurn(context.token, id, {
             input_text: transcript,
             snapshot_id: context.snapshotId,
             request_id: requestId,
             ...workflowFields,
           }, signal);
-        }, { allowEmpty: true, speakAcceptedResponse: true }).then(() => {
+          if (!signal.aborted && !lifetime.signal.aborted) {
+            const saved = await api.listConversations(context.token);
+            if (!signal.aborted && !lifetime.signal.aborted && contextRef.current.sessionId === context.sessionId) {
+              setConversations(saved.conversations.map((item) => ({ id: item.id, title: item.title || "Cuộc trò chuyện" })));
+            }
+          }
+          return result;
+        }, { allowEmpty: true, speakAcceptedResponse: true,
+          onError: (message) => { if (!lifetime.signal.aborted) setVoiceFallbackNotice(message); },
+        }).then(() => {
           if (!lifetime.signal.aborted) voice.setListening(true);
         });
       },
@@ -688,16 +777,29 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
     callRef.current = {
       close,
       send: () => {
-        if (!endpoint.finish()) setVoiceFallbackNotice(CALL_NO_MIC_SIGNAL);
+        if (!muted && !endpoint.finish()) setVoiceFallbackNotice(CALL_NO_MIC_SIGNAL);
+      },
+      toggleMic: () => {
+        if (!capture || lifetime.signal.aborted) return;
+        muted = !muted;
+        for (const track of microphoneStream?.getAudioTracks() ?? []) track.enabled = !muted;
+        endpoint.discard();
+        setCallMuted(muted);
+        window.clearTimeout(signalCheck);
+        setVoiceFallbackNotice(null);
       },
     };
-    void endpoint.enableSilero(lifetime.signal);
     setVoiceFallbackNotice(null);
     setCallActive(true);
+    setCallConnecting(true);
+    setCallMuted(false);
+    setCallAutomatic(false);
     voice.setProcessing(true);
+    void endpoint.enableSilero(lifetime.signal);
     void openMicCapture({
       signal: lifetime.signal,
       onAudio: (samples, sampleRate) => {
+        if (muted || lifetime.signal.aborted) return;
         if (!microphoneSignal && samples.some((sample) => Math.abs(sample) >= 0.005)) {
           microphoneSignal = true;
           window.clearTimeout(signalCheck);
@@ -705,14 +807,19 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
         }
         endpoint.push(samples, sampleRate);
       },
-      onMicrophoneStream: voice.setMicrophoneStream,
-      onEnded: close,
+      onMicrophoneStream: (stream) => { microphoneStream = stream; },
+      onEnded: () => {
+        if (lifetime.signal.aborted) return;
+        close();
+        setVoiceFallbackNotice("Mic đã ngắt kết nối. Kiểm tra thiết bị rồi bấm gọi lại.");
+      },
     }).then((handle) => {
       if (lifetime.signal.aborted) {
         handle.close();
         return;
       }
       capture = handle;
+      setCallConnecting(false);
       voice.setListening(true);
       if (!microphoneSignal) {
         signalCheck = window.setTimeout(() => {
@@ -736,18 +843,68 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
   }, [session, profile, busy, speechPlayer, stopActiveVoice, stopSpeech, voice, runTurn]);
 
   const sendCallUtterance = useCallback(() => callRef.current?.send(), []);
-
-  const askSuggestion = useCallback(
-    (suggestion: Suggestion, asOf: string) => {
-      let horizonDate: string;
-      if (suggestion.horizon === "30_days") horizonDate = addDays(asOf, 30);
-      else if (suggestion.horizon === "3_months") horizonDate = addMonths(asOf, 3);
-      else horizonDate = `${Number(asOf.slice(0, 4)) + 1}-12-31`;
-      return submitText(`Mức chi an toàn đến ngày ${horizonDate}.`);
-    },
-    [submitText],
-  );
+  const toggleCallMic = useCallback(() => callRef.current?.toggleMic(), []);
+  const endCall = useCallback(() => callRef.current?.close(), []);
   const askFreeText = useCallback((text: string) => submitText(text), [submitText]);
+  /** Hiển thị một cặp hỏi/đáp chỉ ở giao diện (chuyển tiền mô phỏng); không gửi server. */
+  const addLocalExchange = useCallback((userText: string, assistantText: string) => {
+    setMessages((previous) => [
+      ...previous,
+      { id: crypto.randomUUID(), role: "user", text: userText },
+      { id: crypto.randomUUID(), role: "assistant", text: assistantText },
+    ]);
+  }, []);
+  const askWithImage = useCallback(async (text: string, image: File) => {
+    let accepted = false;
+    await submitText(text, image, () => { accepted = true; });
+    return accepted;
+  }, [submitText]);
+
+  const newConversation = useCallback(() => {
+    controllerRef.current?.abort();
+    stopActiveVoice();
+    conversationRef.current = null;
+    setConversationId(null);
+    setMessages([]);
+    setError("");
+    if (sessionId) sessionStorage.removeItem(`${CONVERSATION_STORAGE_KEY}.${sessionId}`);
+    const next = createEventReducerState(sessionId, snapshotId);
+    eventStateRef.current = next;
+    setEventState(next);
+    workflowRef.current = null;
+    writeWorkflowCursor(null);
+  }, [sessionId, snapshotId, stopActiveVoice]);
+
+  const openConversation = useCallback(async (id: string) => {
+    if (!session) return;
+    controllerRef.current?.abort();
+    stopActiveVoice();
+    const saved = await api.getConversation(session.token, id);
+    conversationRef.current = id;
+    setConversationId(id);
+    setMessages(saved.messages ?? []);
+    setError("");
+    sessionStorage.setItem(`${CONVERSATION_STORAGE_KEY}.${session.session_id}`, id);
+    const next = createEventReducerState(sessionId, snapshotId);
+    eventStateRef.current = next;
+    setEventState(next);
+    workflowRef.current = null;
+    writeWorkflowCursor(null);
+  }, [session, sessionId, snapshotId, stopActiveVoice]);
+
+  const deleteConversation = useCallback(async (id: string): Promise<boolean> => {
+    if (!session || busy) return false;
+    const owner = session.session_id;
+    try {
+      await api.deleteConversation(session.token, id);
+      if (contextRef.current.sessionId !== owner) return true;
+      setConversations((items) => items.filter((item) => item.id !== id));
+      if (conversationRef.current === id) newConversation();
+      return true;
+    } catch {
+      return false;
+    }
+  }, [session, busy, newConversation]);
 
   const clearWorkspace = useCallback(() => {
     stopActiveVoice();
@@ -771,16 +928,27 @@ export function useAgentChat(profile: Profile | null, session: Session | null, v
     activeProfileVersion === profileVersion;
   return {
     messages: contextMatches ? messages : [],
+    conversationId,
+    conversations,
+    newConversation,
+    openConversation,
+    deleteConversation,
     events: contextMatches ? eventState.events : [],
     busy: contextMatches && busy,
     error,
-    askSuggestion,
     askFreeText,
+    addLocalExchange,
+    askWithImage,
     startVoiceTurn,
     stopVoiceTurn,
     stopSpeech,
     callAvailable: duplexVoiceEnabled(),
     callActive,
+    callConnecting,
+    callMuted,
+    callAutomatic,
+    toggleCallMic,
+    endCall,
     toggleCall,
     sendCallUtterance,
     voiceFallbackNotice,

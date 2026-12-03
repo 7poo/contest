@@ -13,8 +13,9 @@ from typing import Any
 
 from ..db_schema import SUPPORTED_LEDGER_TRANSACTION_TYPES
 from . import registry as _registry
+from .definitions import structured_catalog
 
-_PLANNER_OPERATIONS = ("count", "list", "metric", "forecast")
+_PLANNER_OPERATIONS = ("count", "list", "metric", "forecast", "top_counterparties")
 _COUNT_GROUPINGS = ("date", "category", "month")
 _METRIC_GROUPING_CANDIDATES = ("date", "category", "month")
 _PROBE_PERIOD = "2026-01-01:2026-01-31"
@@ -127,6 +128,26 @@ def semantic_catalog() -> dict[str, Any]:
                 "field": "transaction_date",
                 "type": "derived_calendar_month",
                 "key_format": "YYYY-MM",
+            },
+            "counterparty": {
+                "field": "ledger_counterparties.alias",
+                "type": "pseudonymous_alias",
+                "physical_column": False,
+                "values": "fictional aliases (landlord, employer, merchant, family member...)",
+                "kinds": [
+                    "person",
+                    "merchant",
+                    "utility",
+                    "bank",
+                    "employer",
+                    "client",
+                    "institution",
+                ],
+                "description": (
+                    "Who received (expense) or paid (income) a seed-ledger movement, attached "
+                    "through a sidecar so the ledger grain is unchanged. Internal transfers and "
+                    "refunds have none. Queryable only through operation='top_counterparties'."
+                ),
             },
         },
         "source_lineage": {
@@ -249,6 +270,11 @@ def semantic_catalog() -> dict[str, Any]:
                 "horizon": "next complete calendar month",
             },
             {"id": "bill_split", "kind": "sidecar", "table": "ledger_bill_splits"},
+            {
+                "id": "counterparty",
+                "kind": "sidecar_dimension",
+                "tables": ["ledger_counterparties", "ledger_transaction_counterparties"],
+            },
         ],
         "edge_semantics": {
             "physical_join": "join_keys name executable table join columns.",
@@ -316,6 +342,16 @@ def semantic_catalog() -> dict[str, Any]:
                 "predicted_net_rule": "predicted_income_vnd - predicted_expense_vnd",
             },
             {
+                "from": "counterparty",
+                "to": "ledger_transaction",
+                "edge_type": "physical_join",
+                "relation": "received_or_paid",
+                "join_keys": [
+                    "ledger_transaction_counterparties.transaction_id=ledger_transactions.id",
+                    "ledger_transaction_counterparties.counterparty_id=ledger_counterparties.id",
+                ],
+            },
+            {
                 "from": "bill_split",
                 "to": "ledger_transaction",
                 "edge_type": "physical_join",
@@ -366,6 +402,11 @@ def semantic_catalog() -> dict[str, Any]:
                     },
                     "metric": {"type": "enum", "values": metrics},
                     "limit": {"type": "integer", "minimum": 1, "maximum": 20},
+                    "order_by": {
+                        "type": "enum",
+                        "values": ["date_desc", "amount_desc"],
+                        "description": "list only; date_desc is newest first, amount_desc is largest first.",
+                    },
                 },
                 "operation_fields": {
                     "count": {
@@ -391,7 +432,13 @@ def semantic_catalog() -> dict[str, Any]:
                     },
                     "list": {
                         "required": ["operation", "start_date", "end_date"],
-                        "optional": ["category", "direction", "transaction_type", "limit"],
+                        "optional": [
+                            "category",
+                            "direction",
+                            "transaction_type",
+                            "limit",
+                            "order_by",
+                        ],
                         "allowed_fields": [
                             "operation",
                             "start_date",
@@ -400,6 +447,7 @@ def semantic_catalog() -> dict[str, Any]:
                             "direction",
                             "transaction_type",
                             "limit",
+                            "order_by",
                         ],
                         "filters": [
                             "start_date",
@@ -427,6 +475,24 @@ def semantic_catalog() -> dict[str, Any]:
                         "optional": [],
                         "allowed_fields": ["operation"],
                     },
+                    "top_counterparties": {
+                        "required": ["operation", "start_date", "end_date"],
+                        "optional": ["direction", "category", "limit"],
+                        "allowed_fields": [
+                            "operation",
+                            "start_date",
+                            "end_date",
+                            "direction",
+                            "category",
+                            "limit",
+                        ],
+                        "filters": ["start_date", "end_date", "direction", "category"],
+                        "description": (
+                            "Rank counterparties by gross amount in the period. direction "
+                            "'expense' (default) is who money went to; 'income' is who paid "
+                            "the user. Use it for 'who did I pay/transfer the most to'."
+                        ),
+                    },
                 },
                 "metric_constraints": metric_constraints,
                 "aliases": {
@@ -435,6 +501,8 @@ def semantic_catalog() -> dict[str, Any]:
                         "liệt kê": "list",
                         "tính chỉ số": "metric",
                         "dự báo": "forecast",
+                        "chuyển/trả nhiều nhất cho ai": "top_counterparties",
+                        "xếp hạng người nhận": "top_counterparties",
                     },
                     "category": {
                         "lương": "salary",
@@ -495,6 +563,9 @@ def semantic_catalog() -> dict[str, Any]:
     planner["aliases"]["transaction_type"] = dict(
         sorted(planner["aliases"]["transaction_type"].items())
     )
+    # AC6: the structured-query vocabulary is generated from definitions.py, the same objects the
+    # semantic compiler computes from, so this description cannot drift from the arithmetic.
+    catalog["structured_query"] = structured_catalog()
     catalog["domains"] = {
         "ledger": {
             "description": (

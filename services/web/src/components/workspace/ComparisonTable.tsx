@@ -42,16 +42,10 @@ function assumptionsText(option: CompareOptionsEventOption): string {
       typeof a.total_fees_vnd === "number" ? `phí trả góp ${vnd(a.total_fees_vnd)}` : null,
       typeof a.first_due_date === "string" ? `kỳ đầu ${a.first_due_date}` : null,
     ].filter((part): part is string => part !== null);
-    return (
-      (parts.length > 0 ? parts.join(", ") : "không có giả định bổ sung") +
-      " — nguồn: /tools/simulate-purchase"
-    );
+    return parts.length > 0 ? parts.join(", ") : "không có giả định bổ sung";
   }
   const goalCount = Array.isArray(a.goal_ids) ? a.goal_ids.length : null;
-  return (
-    (goalCount !== null ? `tối ưu ${goalCount} mục tiêu trong hồ sơ hiện tại` : "tối ưu mục tiêu trong hồ sơ hiện tại") +
-    " — nguồn: /tools/optimize-goals"
-  );
+  return goalCount !== null ? `tối ưu ${goalCount} mục tiêu trong hồ sơ hiện tại` : "tối ưu mục tiêu trong hồ sơ hiện tại";
 }
 
 function forecastProvenanceText(option: CompareOptionsEventOption): string | null {
@@ -62,7 +56,7 @@ function forecastProvenanceText(option: CompareOptionsEventOption): string | nul
     rawForecast.history_scope === "seed_plus_confirmed_reconciliation"
       ? "Có thêm các dòng đối soát đã xác nhận trong kỳ dữ liệu."
       : rawForecast.history_scope === "seed_only"
-        ? "Kỳ dữ liệu chỉ gồm lịch sử seed."
+        ? "Kỳ dữ liệu chỉ gồm lịch sử giao dịch mẫu."
         : "";
   return `Dữ liệu dự báo là tổng hợp, lấy đến ${rawForecast.cutoff}. Phương pháp dùng trung vị của ba tháng đầy đủ gần nhất (${trainingMonths}); kết quả chưa được hiệu chỉnh bằng dữ liệu thực.${historyScope ? ` ${historyScope}` : ""}`;
 }
@@ -84,7 +78,7 @@ export default function ComparisonTable({ payload }: ComparisonTableProps) {
       <div className="panel workspace-card" role="alert">
         <p className="warning">
           <span aria-hidden="true">⚠ </span>
-          Dữ liệu ui.comparison không hợp lệ, đã bị bỏ qua.
+          Không thể hiển thị kết quả so sánh. Vui lòng thử lại.
         </p>
       </div>
     );
@@ -144,7 +138,7 @@ export default function ComparisonTable({ payload }: ComparisonTableProps) {
                     {planning && planned && stress ? (
                       <>
                         <div>Lịch dự kiến: {planned.reserve_shortfall_vnd > 0 ? "thiếu " + vnd(planned.reserve_shortfall_vnd) : "đủ dự phòng"}</div>
-                        <div>Stress: {stress.reserve_shortfall_vnd > 0
+                        <div>Kịch bản thận trọng: {stress.reserve_shortfall_vnd > 0
                           ? "thiếu " + vnd(stress.reserve_shortfall_vnd) + " ngày " + stress.minimum_balance_date
                           : "đủ dự phòng"}</div>
                         {!planning.draft_eligible && <div>Chưa thể tạo bản nháp</div>}
@@ -154,7 +148,9 @@ export default function ComparisonTable({ payload }: ComparisonTableProps) {
                         ? `Thiếu ${vnd(purchase.reserve_shortfall_vnd)}`
                         : "Không"
                       : violatesReserve
-                        ? (optimization as OptimizationOptionResult).reason ?? "Không khả thi"
+                        ? (optimization as OptimizationOptionResult).reason?.startsWith("projected cashflow already breaches the reserve floor")
+                          ? "Dòng tiền dự kiến đã thấp hơn sàn dự phòng trước khi phân bổ mục tiêu."
+                          : "Không khả thi với điều kiện hiện tại"
                         : "Không"}
                   </td>
                   <td>
@@ -191,7 +187,7 @@ export default function ComparisonTable({ payload }: ComparisonTableProps) {
         </p>
       )}
       <p>
-        <small>{payload.assumptions_note}</small>
+        <small>Kết quả dựa trên điều kiện và giả định của từng phương án.</small>
       </p>
     </div>
   );

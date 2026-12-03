@@ -79,7 +79,7 @@ export default function CashflowChart({ snapshotId, reserveVnd, series }: Cashfl
       </div>
       <table id={tableId} className="cashflow-table" aria-label="Bảng số liệu dòng tiền theo ngày">
         <caption className="visually-hidden">
-          Bảng số liệu dòng tiền theo ngày — cùng số với biểu đồ phía trên, snapshot {snapshotId}
+          Bảng số liệu dòng tiền theo ngày — cùng số với biểu đồ phía trên
         </caption>
         <thead>
           <tr>

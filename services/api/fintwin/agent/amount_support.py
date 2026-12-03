@@ -161,6 +161,21 @@ def supported_fee_amount(text: str) -> int | None:
     return next(iter(fee_values)) if len(fee_values) == 1 else None
 
 
+def mentioned_amounts(text: str) -> frozenset[int]:
+    """Every explicit money amount the text states, fee amounts and an explicit zero fee included.
+
+    Used only to check that a model-supplied amount was really said by the user; it never picks
+    an amount. Ranges and approximate amounts are kept because the user did say each number,
+    and the tool still needs the exact figure to be one of them.
+    """
+    mentions = _merge_compound_mentions(text, _digit_mentions(text) + _word_mentions(text))
+    amounts = {mention.amount for mention in mentions}
+    fee = supported_fee_amount(text)
+    if fee is not None:
+        amounts.add(fee)
+    return frozenset(amounts)
+
+
 def _digit_mentions(text: str) -> list[_Mention]:
     folded = fold_text(text)
     mentions: list[_Mention] = []

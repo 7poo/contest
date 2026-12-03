@@ -1,0 +1,10 @@
+[
+  {"id":"month-01","profile":"standard","text":"trong năm nay tháng nào tôi chi nhiều nhất","expect":{"type":"metric","metric":"actual_expense","period":"2026-01-01:2026-10-31","group_by":"month","answer_contains":["bằng nhau","18,000,000 VND mỗi tháng","01/2026, 02/2026","09/2026, 10/2026","phần còn lại"],"answer_excludes":["nhà ở","Nhiều nhất là:"]}},
+  {"id":"month-02","profile":"standard","text":"Năm 2026 tháng nào chi ít nhất?","expect":{"type":"metric","metric":"actual_expense","period":"2026-01-01:2026-10-31","group_by":"month","answer_contains":["bằng nhau","thấp nhất"]}},
+  {"id":"month-03","profile":"standard","text":"Tháng nào tôi chi ăn uống nhiều nhất năm nay?","expect":{"type":"metric","metric":"actual_expense","period":"2026-01-01:2026-10-31","category":"food","group_by":"month","answer_contains":["bằng nhau","ăn uống"]}},
+  {"id":"month-04","profile":"standard","text":"Tháng nào thu nhập cao nhất năm nay?","expect":{"type":"metric","metric":"total_income","period":"2026-01-01:2026-10-31","group_by":"month","answer_contains":["bằng nhau","20,000,000 VND mỗi tháng"]}},
+  {"id":"month-05","profile":"standard","text":"Trong sáu tháng vừa qua, tháng nào tiêu tốn nhiều tiền nhất vậy?","expect":{"type":"metric","metric":"actual_expense","period":"2026-05-01:2026-10-31","group_by":"month","answer_contains":["bằng nhau","05/2026, 06/2026"]}},
+  {"id":"month-06","profile":"standard","text":"So các tháng của năm nay thì lúc nào tiền tiêu đạt đỉnh?","expect":{"type":"metric","metric":"actual_expense","period":"2026-01-01:2026-10-31","group_by":"month","answer_contains":["bằng nhau"]}},
+  {"id":"month-07","profile":"standard","text":"Tháng nào tôi chi nhiều nhất?","expect":{"type":"clarify","must_mention":["năm nào"]}},
+  {"id":"month-08","profile":"standard","text":"Tháng trước tôi tiêu vào đâu nhiều nhất?","expect":{"type":"metric","metric":"actual_expense","period":"2026-10-01:2026-10-31","group_by":"category","breakdown":true,"answer_contains":["nhà ở"],"answer_excludes":["bằng nhau"]}}
+]
