@@ -106,6 +106,8 @@ class LlmUnderstanding(_Strict):
     month_to: str | None = Field(default=None, pattern=_ISO_MONTH)
     compare_previous: bool = False
     breakdown: bool = False
+    group_by: Literal["month", "category"] | None = None
+    ranking: Literal["max", "min"] | None = None
     options: list[Literal["cash", "installment", "defer"]] | None = Field(default=None, max_length=3)
     defer_date: str | None = Field(default=None, pattern=_ISO_DATE)
     ui_action: Literal["bill_split", "reconciliation", "profile_edit", "money_transfer"] | None = None
@@ -143,6 +145,8 @@ Trả về JSON với đúng các khóa sau (khóa không dùng thì để null 
 | "lifestyle" | "medical" | "shopping" | null,
  "compare_previous": false,
  "breakdown": false,
+ "group_by": "month" | "category" | null,
+ "ranking": "max" | "min" | null,
  "options": null | ["cash" | "installment" | "defer", ...],
  "defer_date": "YYYY-MM-DD" | null,
  "ui_action": "bill_split" | "reconciliation" | "profile_edit" | "money_transfer" | null,
@@ -170,7 +174,14 @@ giải trí/du lịch/ăn chơi = lifestyle, thuốc/khám bệnh = medical, qu�
 với "expense". "compare_previous" true khi hỏi so với kỳ trước/tăng hay giảm; khi đó "month" là \
 tháng được hỏi (tháng sau trong hai tháng được so), "month_to" null, ví dụ "tháng trước so với tháng \
 trước đó" → month = calendar.last_month. "breakdown" true khi \
-hỏi tiêu vào đâu/khoản nào nhiều nhất/theo danh mục.
+hỏi tiêu vào đâu/khoản nào nhiều nhất/theo danh mục. "group_by" chọn chiều nhóm: \
+"month" khi hỏi theo tháng/tháng nào; "category" khi hỏi theo danh mục/khoản nào. \
+"ranking" là "max" khi tìm tháng nhiều nhất/cao nhất, "min" khi tìm tháng ít nhất/thấp nhất, \
+null khi chỉ liệt kê. Ví dụ "trong năm nay tháng nào tôi chi nhiều nhất" → metric="expense", \
+group_by="month", ranking="max", breakdown=false, month=tháng 1, month_to=calendar.last_month. \
+"Tháng nào tốn tiền ăn nhất năm nay" vẫn group_by="month", category="food", ranking="max". \
+Không thay nhóm tháng bằng danh mục. Thiếu năm/khoảng tháng thì để month=null và hỏi lại. \
+Chỉ dùng ranking cùng group_by="month". Nhóm tháng hiện hỗ trợ expense và income.
 - "balance_forecast": hỏi số dư DỰ KIẾN/dự báo vào một ngày tương lai. "horizon_date" là ngày đó.
 - "spending_forecast": hỏi dự báo/dự kiến thu chi của một tháng. "month" là tháng đó.
 - "profile": muốn xem lại hồ sơ: số dư, quỹ dự trữ, các mục tiêu, khoản thu chi định kỳ.
@@ -401,7 +412,13 @@ def _metric_intent(understanding: LlmUnderstanding, *, as_of: date) -> TextInten
         if first <= last <= current and first >= current - _PAST_WINDOW:
             start = first
             end = date(last.year, last.month, monthrange(last.year, last.month)[1])
-    breakdown = understanding.breakdown and metric == "actual_expense" and understanding.category is None
+    group_by = understanding.group_by
+    breakdown = (
+        (understanding.breakdown or group_by == "category")
+        and group_by != "month"
+        and metric == "actual_expense"
+        and understanding.category is None
+    )
     return TextIntent(
         kind="metric",
         metric=MetricArguments(
@@ -409,8 +426,10 @@ def _metric_intent(understanding: LlmUnderstanding, *, as_of: date) -> TextInten
             period_start=start,
             period_end=end,
             category=understanding.category if metric == "actual_expense" else None,
-            compare_previous=understanding.compare_previous and not breakdown,
+            compare_previous=understanding.compare_previous and not breakdown and group_by is None,
             breakdown=breakdown,
+            group_by=group_by,
+            ranking=understanding.ranking,
         ),
     )
 
@@ -554,6 +573,17 @@ def merge_with_rules(rule_intent: TextIntent, llm_intent: TextIntent, text: str 
         return llm_intent if llm_intent.period else rule_intent
     if rule_intent.kind == "metric":
         assert llm_intent.metric is not None
+        if rule_intent.metric is not None and rule_intent.metric.group_by == "month":
+            # An explicit monthly question must not lose its dimension during the merge.
+            if llm_intent.metric.group_by != "month":
+                return rule_intent
+            if rule_intent.metric.period_start is not None:
+                return replace(llm_intent, metric=replace(
+                    llm_intent.metric,
+                    period_start=rule_intent.metric.period_start,
+                    period_end=rule_intent.metric.period_end,
+                    ranking=rule_intent.metric.ranking or llm_intent.metric.ranking,
+                ))
         return llm_intent if llm_intent.metric.period_start is not None else rule_intent
     # summary: the rule intent was unusable only because of an invalid horizon.
     # Without a model-resolved date keep the clarification; never fall back to as_of.

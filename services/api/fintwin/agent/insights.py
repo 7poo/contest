@@ -109,7 +109,7 @@ _CATEGORY_WORDS: tuple[tuple[str, str], ...] = (
     ("quan ao", "shopping"),
 )
 
-_QUESTION = re.compile(r"bao nhieu|nhieu nhat|nhu the nao|ra sao|vao dau|vao gi|the nao")
+_QUESTION = re.compile(r"bao nhieu|nhieu nhat|thang nao|nhu the nao|ra sao|vao dau|vao gi|the nao")
 _MONEY = re.compile(r"\d[\d.,]*\s*(?:trieu|tr|cu|k|nghin|ngan|ty|ti|vnd|dong|d)(?![a-z])")
 # A purchase being described: payment wording such as "chuyển khoản một lần"
 # is then the payment method, not a transfer request.
@@ -379,19 +379,37 @@ def parse_insight_intent(text: str, *, as_of: date) -> TextIntent | None:
     compare = bool(_COMPARE_PREVIOUS.search(folded))
     period_text = _COMPARE_PREVIOUS.sub(" ", folded)
     period = _period(period_text, as_of=as_of)
-    if period is None:
+    # Preserve the requested dimension independently of the metric/category.
+    monthly = bool(re.search(r"thang nao|(?:theo|tung|moi) thang", folded))
+    ranking = None
+    if monthly:
+        if re.search(r"(?:nhieu|cao|lon|ton(?: tien)?) nhat", folded):
+            ranking = "max"
+        elif re.search(r"(?:it|thap|nho) nhat", folded):
+            ranking = "min"
+        years = {int(year) for year in re.findall(r"\bnam (20\d{2})\b", folded)}
+        if "nam nay" in folded:
+            years.add(as_of.year)
+        if "nam truoc" in folded:
+            years.add(as_of.year - 1)
+        if len(years) == 1 and period is None:
+            year = years.pop()
+            period = (date(year, 1, 1), date(year, 12, 31))
+    if period is None and not monthly:
         return None
     category = _category(folded) if metric == "actual_expense" else None
-    breakdown = metric == "actual_expense" and category is None and bool(_BREAKDOWN.search(folded))
+    breakdown = not monthly and metric == "actual_expense" and category is None and bool(_BREAKDOWN.search(folded))
     return TextIntent(
         kind="metric",
         metric=MetricArguments(
             metric=metric,
-            period_start=period[0],
-            period_end=period[1],
+            period_start=period[0] if period else None,
+            period_end=period[1] if period else None,
             category=category,
-            compare_previous=compare and not breakdown,
+            compare_previous=compare and not breakdown and not monthly,
             breakdown=breakdown,
+            group_by="month" if monthly else None,
+            ranking=ranking,
         ),
     )
 
@@ -623,6 +641,30 @@ def metric_answer_text(
 ) -> str:
     assert arguments.period_start is not None and arguments.period_end is not None
     label = period_label(arguments.period_start, arguments.period_end)
+    if arguments.group_by == "month":
+        if not groups:
+            return f"Chưa có dữ liệu theo tháng trong {label} để so sánh."
+        if arguments.ranking:
+            extreme = (max if arguments.ranking == "max" else min)(amount for _, amount in groups)
+            winners = [key for key, amount in groups if amount == extreme]
+            months = ", ".join(f"{key[5:7]}/{key[:4]}" for key in winners)
+            rank_label = "cao nhất" if arguments.ranking == "max" else "thấp nhất"
+            if len(winners) == len(groups) and len(groups) > 1:
+                answer = (
+                    f"Các tháng {months} đều có {metric_subject(arguments)} bằng nhau: "
+                    f"{_value_text(arguments.metric, extreme)} mỗi tháng; không có một tháng {rank_label} riêng."
+                )
+            else:
+                answer = (
+                    f"Tháng {months} có {metric_subject(arguments)} {rank_label}: "
+                    f"{_value_text(arguments.metric, extreme)}"
+                    + (" mỗi tháng (đồng hạng)." if len(winners) > 1 else ".")
+                )
+        else:
+            answer = f"{metric_subject(arguments).capitalize()} theo tháng: " + "; ".join(
+                f"{key[5:7]}/{key[:4]}: {_value_text(arguments.metric, amount)}" for key, amount in groups
+            ) + "."
+        return f"Trong {label}, {answer[0].lower() + answer[1:]} Đây là dữ liệu giao dịch tổng hợp mô phỏng."
     text = (
         f"Trong {label}, {metric_subject(arguments)} ghi nhận trong dữ liệu giao dịch tổng hợp "
         f"mô phỏng là {_value_text(arguments.metric, value)}."

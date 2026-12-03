@@ -21,6 +21,7 @@ export type ApiErrorCode =
   | "not_found" // 404 — object missing or not owned by this session
   | "conflict" // 409 — stale version/snapshot, replayed idempotency key for another draft
   | "invalid" // 422 — malformed/incomplete input
+  | "api_version_mismatch" // backend does not recognize the turn idempotency field
   | "rate_limited" // 429 — quota/rate limit
   | "server_error" // 5xx
   | "network_error" // fetch itself failed (offline, CORS, DNS, refused)
@@ -70,7 +71,7 @@ export function onUnauthorized(handler: (() => void) | null): void {
 }
 
 export interface RequestOptions {
-  method?: "GET" | "POST" | "PATCH";
+  method?: "GET" | "POST" | "PATCH" | "DELETE";
   token?: string;
   body?: unknown;
   /** Binary body sent as-is (e.g. a WAV for /voice/transcribe); excludes `body`. */
@@ -114,6 +115,22 @@ async function parseDetail(response: Response): Promise<string | undefined> {
     // Body wasn't JSON or had no detail field; fall through with no detail.
   }
   return undefined;
+}
+
+async function rejectsRequestId(response: Response): Promise<boolean> {
+  try {
+    const data: unknown = await response.clone().json();
+    if (!data || typeof data !== "object" || !("detail" in data)) return false;
+    const detail = (data as { detail: unknown }).detail;
+    return Array.isArray(detail) && detail.some((issue: unknown) => {
+      if (!issue || typeof issue !== "object") return false;
+      const { type, loc } = issue as { type?: unknown; loc?: unknown };
+      return type === "extra_forbidden" && Array.isArray(loc) && loc.length === 2 &&
+        loc[0] === "body" && loc[1] === "request_id";
+    });
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -171,7 +188,8 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   }
 
   if (!response.ok) {
-    const code = codeForStatus(response.status);
+    const code = response.status === 422 && /^\/conversations\/[^/]+\/turns$/.test(path) &&
+      await rejectsRequestId(response) ? "api_version_mismatch" : codeForStatus(response.status);
     if (code === "unauthorized") unauthorizedHandler?.();
     const detail = await parseDetail(response);
     let retryAfterMs: number | undefined;

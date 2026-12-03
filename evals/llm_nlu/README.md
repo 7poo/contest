@@ -1,5 +1,7 @@
 # Đánh giá LLM fallback của `/agent/turns`
 
+Hồi quy nhóm tháng: `uv run --frozen --extra dev --env-file .env python -X utf8 evals/llm_nlu/run.py --cases evals/llm_nlu/cases_monthly_ranking.json --repeats 1`. Bộ này kiểm chiều `group_by`, kỳ có dữ liệu, danh mục lọc, kết quả đồng hạng, câu thiếu kỳ và việc giữ nhóm category cho câu hỏi phù hợp. Runner chỉ ghi lời gọi tool thành công để lần thử kỳ ngoài coverage không bị chấm nhầm thành so sánh hai kỳ; `answer_contains`/`answer_excludes` kiểm phần trả lời người dùng thấy. Ngày 03/12/2026: 8/8 qua với model thật, một lần chạy; không phải bằng chứng ổn định trên mọi paraphrase. Xem `results/cases_monthly_ranking-20261203-131109.md`.
+
 Bộ này đo phần suy luận (luật + DeepSeek) qua route thật, trên dữ liệu giả lập, theo kết quả người dùng thấy. Nó không đo giọng nói.
 
 ## Chạy

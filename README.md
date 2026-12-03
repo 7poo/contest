@@ -1,5 +1,7 @@
 # FinTwin Live
 
+**Cài đặt từ đầu:** xem [Dependency và hướng dẫn local/voice/Docker](docs/installation.md) — phiên bản công cụ, cấu hình key/DB, CPU/GPU, cổng, build, kiểm tra và xử lý lỗi. Docker text/ảnh gồm web + API + PostgreSQL; voice hiện dùng worker riêng trên host.
+
 FinTwin Live là trợ lý hoạch định tài chính trên dữ liệu giả lập. Workspace React cho phép hỏi chi tiêu, mô phỏng mua hàng và so phương án cho mục tiêu có sẵn. FastAPI tính số tiền bằng VND nguyên, kiểm sàn dự phòng và chỉ lưu kế hoạch sau khi người dùng bấm xác nhận.
 
 | Phần | Trạng thái |
@@ -80,9 +82,9 @@ Cài [worker và model](services/voice_call/README.md#worker-audio-riêng-cho-ap
 .\scripts\start-voice-local.ps1
 ```
 
-Mở http://127.0.0.1:5174/. Nút **Nói** bắt đầu hoặc chốt một lượt nói. Giao diện hiện không có nút mở cuộc gọi liên tục thử nghiệm. Script tải model khi cần và làm nóng bằng một câu giả lập trước khi báo sẵn sàng. Dùng `-TtsEngine turbo-fp32` nếu không có CUDA hoặc `-SkipWarmup` để bỏ qua bước làm nóng. API và worker chạy trên loopback, với DB demo riêng trong thư mục tạm. [Kế hoạch và bảng nghiệm thu](docs/voice-implementation-plan.md)
+Mở http://127.0.0.1:5174/. Nút mic bắt đầu hoặc chốt một lượt nói; nút điện thoại mở bảng trò chuyện liên tục khi local/duplex bật. Cần tải model STT/VAD trước; script làm nóng bằng một câu giả lập trước khi báo sẵn sàng, VieNeu có thể tải TTS ở lần dùng đầu. Dùng `-TtsEngine turbo-fp32` nếu không có CUDA hoặc `-SkipWarmup` để bỏ qua bước làm nóng. API và worker chạy trên loopback, với DB demo riêng trong thư mục tạm. [Hướng dẫn cài](docs/installation.md#4-cài-voice-worker-trên-windows) · [Kế hoạch nghiệm thu](docs/voice-implementation-plan.md)
 
-Khi triển khai qua HTTPS, API kết nối worker trên mạng nội bộ. Với Nginx, mount riêng bản Silero đã tải vào `/usr/share/nginx/html/voice-models/silero_vad.onnx` ở chế độ chỉ đọc. Trình duyệt kiểm hash của model và xử lý phát hiện tiếng nói tại thiết bị. Khi thiếu model, trình duyệt dùng phát hiện theo mức âm lượng. Độ chính xác và hiện tượng vọng âm cần kiểm trên từng thiết bị.
+Khi triển khai qua HTTPS, API kết nối worker trên mạng nội bộ. Dockerfile.web tự đóng gói Silero đã kiểm size/hash khi `VITE_FINTWIN_LOCAL_VOICE_ENABLED=1`; đổi cờ phải rebuild. Dev server dùng model trong `services/voice_call/models`. Khi thiếu/lỗi model, cuộc gọi liên tục chuyển sang bấm Gửi ngay, không tự gửi dựa vào tiếng động lớn. Độ chính xác và vọng âm cần kiểm trên thiết bị thật.
 
 ## Bật LLM DeepSeek cho câu tự nhiên
 
@@ -93,6 +95,16 @@ uv run --frozen --env-file .env uvicorn fintwin.app:app --host 127.0.0.1 --port 
 ```
 
 Khi bật LLM, DeepSeek phân loại lượt mới trước khi mở workflow hoạch định; parser vẫn là phương án dự phòng nếu model không khả dụng hoặc không hiểu. Lời chào, tra cứu, một số lượt tiếp nối và workflow đang mở có cách xử lý riêng. Server kiểm tra dữ kiện rồi dùng tool tài chính để tính. Docker Compose truyền các biến `FINTWIN_LLM_*` từ `.env` vào container API lúc chạy. [Hợp đồng v0.9](docs/api-contract.md#v09--llm-fallback-cho-câu-tự-nhiên-deepseek-đã-triển-khai)
+
+### Trò chuyện giọng nói liên tục trên bản local
+
+Nút **mic** thu một câu và bấm lần nữa để gửi; nút **điện thoại / Gọi trực tiếp** mở chế độ nghe liên tục khi local voice và duplex được bật. Bấm gọi sẽ hiện bảng “Đang mở mic” và xin quyền trình duyệt nếu cần. Chỉ khi capture sẵn sàng mới hiện “Đang nghe bạn”. Nói rồi ngừng một nhịp để gửi tự động, hoặc bấm **Gửi ngay**. Sau bước chép lời và xử lý câu hỏi, bảng hiện “FinTwin đang trả lời” khi audio thực sự phát; phát xong trở về nghe. Nội dung đi vào cùng cuộc trò chuyện hiện hành, gồm cả ngữ cảnh ảnh. Có thể nói để ngắt hoặc bấm **Dừng đọc**. **Tắt mic** ngừng thu tiếng nhưng vẫn nghe trả lời; **Kết thúc** đóng mic, dừng audio và trả lại ô nhập. Phiên tự kết thúc sau 5 phút. UI luôn cho hủy trong lúc mở mic và báo rõ khi mic bị chặn/ngắt. Đây là vòng STT → agent → TTS từng câu. Chất lượng nghe/ngắt cần nghiệm thu trên mic thật và HTTPS.
+
+Khi tiếng nền lớn, bản local chỉ tự gửi/ngắt lời khi bộ nhận diện giọng nói sẵn sàng. Tắt/bật mic giữ bộ nhận diện đã tải. Nếu nhận diện không tải được hoặc quá tải, bảng gọi hướng dẫn **nói xong bấm Gửi ngay** thay vì tự gửi theo độ lớn tiếng động. Trình duyệt vẫn được yêu cầu giảm ồn/khử vọng, local capture có lọc ù trầm; chưa có khả năng tách riêng chủ giọng giữa nhiều người nói. Dùng tai nghe giúp giảm việc loa trả lời lọt lại vào mic; hiệu quả thực tế cần kiểm trên thiết bị đang dùng.
+
+### Gửi ảnh ngay trong chat
+
+Nhấn **+ (Thêm ảnh)** cạnh ô nhập, chọn ảnh tối đa 5 MB, nhập câu hỏi rồi nhấn **Gửi**. Có thể gửi ảnh không kèm chữ để trợ lý đọc nội dung. Ảnh được xem trước và có thể bỏ trước khi gửi; khi lỗi, ảnh vẫn được giữ để thử lại. Server dùng Vision đọc chữ/mô tả, sau đó trợ lý trả lời và dùng công cụ tính khi cần. Ví dụ gửi ảnh hóa đơn rồi hỏi “Tổng trên ảnh là bao nhiêu?”, tiếp tục “Hai món là gì?”. Nội dung đọc được giữ trong đúng cuộc trò chuyện qua reload; ảnh mới thay ngữ cảnh ảnh cũ sau khi gửi thành công. Ứng dụng không lưu file ảnh, chỉ lưu nội dung trích xuất chưa xác nhận; xóa cuộc trò chuyện sẽ xóa nội dung này. Số đọc từ ảnh chưa trở thành giao dịch hay thay đổi hồ sơ. Tính năng cần key DeepSeek ở backend; cờ core toàn hệ thống vẫn giữ nguyên.
 
 ### Agent core gọi tool (thử nghiệm)
 

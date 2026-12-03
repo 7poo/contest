@@ -8,7 +8,9 @@ from fintwin import bill_vision
 from fintwin.app import create_app
 from PIL import Image
 
-PNG = b"\x89PNG\r\n\x1a\nexample"
+_png = io.BytesIO()
+Image.new("RGB", (24, 18), "white").save(_png, format="PNG")
+PNG = _png.getvalue()
 
 
 def test_read_image_requires_session_and_valid_image(tmp_path, monkeypatch):
@@ -98,5 +100,19 @@ def test_converted_images_reject_invalid_and_oversized_dimensions():
         bill_vision.normalize_image(b"not an image")
     image = io.BytesIO()
     Image.new("RGB", (8193, 1), "white").save(image, format="BMP")
+    with pytest.raises(bill_vision.InvalidImage, match="kích thước"):
+        bill_vision.normalize_image(image.getvalue())
+
+
+@pytest.mark.parametrize("data", [b"\x89PNG\r\n\x1a\nfake", b"\xff\xd8\xfffake", b"GIF89afake", PNG[:24]])
+def test_recognized_signature_is_not_sufficient_to_accept_an_image(data):
+    with pytest.raises(bill_vision.InvalidImage):
+        bill_vision.normalize_image(data)
+
+
+@pytest.mark.parametrize("image_format", ["PNG", "JPEG", "GIF", "WEBP"])
+def test_native_formats_also_enforce_dimension_limit(image_format):
+    image = io.BytesIO()
+    Image.new("RGB", (8193, 1), "white").save(image, format=image_format)
     with pytest.raises(bill_vision.InvalidImage, match="kích thước"):
         bill_vision.normalize_image(image.getvalue())

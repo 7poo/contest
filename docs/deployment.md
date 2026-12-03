@@ -1,5 +1,7 @@
 # Triển khai FinTwin Live qua HTTPS
 
+Nếu cần dependency hoặc các bước cài từ đầu trước khi deploy, xem [hướng dẫn local/voice/Docker](installation.md). Compose chạy web/API/PostgreSQL; worker audio chạy riêng. Dockerfile.web đóng gói Silero có kiểm hash khi bật local voice; không cần mount model thủ công trong cấu hình này.
+
 Hướng dẫn này chạy toàn bộ web React, API FastAPI, PostgreSQL, migration Alembic và Caddy trên một máy Linux có Docker Compose. Caddy nhận HTTPS công khai và proxy tới Nginx trong container web; Nginx chuyển `/api/*` tới FastAPI. API và PostgreSQL không mở cổng ra mạng công cộng.
 
 Đây là bản demo trên dữ liệu tài chính tổng hợp. Không dùng để nhận dữ liệu tài chính cá nhân thật hoặc thay hệ thống đã có sao lưu, giám sát, xác thực người dùng và kiểm thử bảo mật. Chỉ chạy một API instance vì một phần giới hạn tốc độ và trạng thái hội thoại đang nằm trong bộ nhớ của tiến trình.

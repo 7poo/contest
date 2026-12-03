@@ -64,6 +64,7 @@ from .agent.conversation_frame import (
 )
 from .agent.core import ContextInfo, run_agent_core
 from .agent.facts import Fact, FactSet, render
+from .agent.image_context import image_facts, image_fallback
 from .agent.input_guard import InputRejected
 from .agent.input_guard import clean as clean_agent_input
 from .agent.insights import (
@@ -489,7 +490,7 @@ class AgentTurnRequest(BaseModel):
 
 
 class ConversationTurnRequest(AgentTurnRequest):
-    pass
+    attachment_id: str | None = Field(default=None, min_length=1, max_length=36, strict=True)
 
 
 class CompareOptionsRequest(BaseModel):
@@ -4190,6 +4191,14 @@ def create_app(
                 period_end=date.fromisoformat(end_text),
             )
         fallback_note = ""
+        if arguments is not None:
+            if arguments.ranking is not None and arguments.group_by != "month":
+                return "Bạn muốn so sánh theo tháng nào, trong năm hay khoảng tháng nào?"
+            if arguments.group_by == "month":
+                if arguments.metric not in ("actual_expense", "total_income"):
+                    return "Mình hiện chỉ so sánh các tháng theo chi tiêu thực tế hoặc thu nhập. Bạn muốn xem loại nào?"
+                if arguments.period_start is None or arguments.period_end is None:
+                    return "Bạn muốn so sánh các tháng trong năm nào hoặc khoảng tháng nào?"
         if (
             (arguments is None or arguments.period_start is None or arguments.period_end is None)
             and not intent.invalid_fields
@@ -4222,6 +4231,8 @@ def create_app(
             return _read_registry_metric(session, profile, call)
 
         def run_query() -> Any:
+            if arguments.group_by == "month":
+                return query(arguments.period_start, arguments.period_end, group_by="month")
             if arguments.breakdown:
                 return query(arguments.period_start, arguments.period_end, group_by="category")
             return query(arguments.period_start, arguments.period_end)
@@ -4230,18 +4241,37 @@ def create_app(
             try:
                 result = run_query()
             except LedgerPeriodNotCovered as exc:
-                # A period after the newest data (this month, a future month) uses that newest month.
-                if exc.requested_start <= exc.covered_end:
-                    raise
-                latest = month_bounds(exc.covered_end.year, exc.covered_end.month)
-                if latest[1] > exc.covered_end:
-                    latest = _previous_month_bounds(latest[0])
-                fallback_note = (
-                    f"Dữ liệu mình có chỉ đến {exc.covered_end.strftime('%d/%m/%Y')} nên mình lấy tháng gần nhất "
-                    f"({period_label(*latest)}). "
-                )
-                arguments = replace(arguments, period_start=latest[0], period_end=latest[1])
-                result = run_query()
+                if arguments.group_by == "month":
+                    # Rank only complete covered months inside the requested period.
+                    first = month_bounds(exc.covered_start.year, exc.covered_start.month)[0]
+                    if first < exc.covered_start:
+                        first = month_bounds(first.year, first.month)[1] + timedelta(days=1)
+                    last = month_bounds(exc.covered_end.year, exc.covered_end.month)[1]
+                    if last > exc.covered_end:
+                        last = month_bounds(last.year, last.month)[0] - timedelta(days=1)
+                    start = max(arguments.period_start, first)
+                    end = min(arguments.period_end, last)
+                    if start > end:
+                        raise
+                    fallback_note = (
+                        f"Mình chỉ xét các tháng trọn vẹn có dữ liệu trong {period_label(start, end)}; "
+                        "phần còn lại của kỳ bạn hỏi chưa có đủ dữ liệu. "
+                    )
+                    arguments = replace(arguments, period_start=start, period_end=end)
+                    result = run_query()
+                else:
+                    # Keep the existing latest-month fallback for scalar/category questions only.
+                    if exc.requested_start <= exc.covered_end:
+                        raise
+                    latest = month_bounds(exc.covered_end.year, exc.covered_end.month)
+                    if latest[1] > exc.covered_end:
+                        latest = _previous_month_bounds(latest[0])
+                    fallback_note = (
+                        f"Dữ liệu mình có chỉ đến {exc.covered_end.strftime('%d/%m/%Y')} nên mình lấy tháng gần nhất "
+                        f"({period_label(*latest)}). "
+                    )
+                    arguments = replace(arguments, period_start=latest[0], period_end=latest[1])
+                    result = run_query()
         except StaleReadSnapshot as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except LedgerDatasetNotFound:
@@ -4259,7 +4289,7 @@ def create_app(
             return "Không thể đọc dữ liệu giao dịch tổng hợp cho kỳ này."
         previous = None
         extra_text = ""
-        if arguments.compare_previous:
+        if arguments.compare_previous and arguments.group_by is None:
             prev_start, prev_end = previous_period(arguments.period_start, arguments.period_end)
             try:
                 prev_result = query(prev_start, prev_end)
@@ -4274,7 +4304,7 @@ def create_app(
                 previous = (prev_start, prev_end, prev_result.value)
         groups = (
             [(group.key, group.value) for group in result.groups]
-            if arguments.breakdown and result.groups is not None
+            if (arguments.breakdown or arguments.group_by == "month") and result.groups is not None
             else None
         )
         return fallback_note + metric_answer_text(arguments, result.value, previous=previous, groups=groups) + extra_text
@@ -4978,9 +5008,11 @@ def create_app(
         profile: dict[str, Any],
         turn_id: int,
         context_key: str,
+        image_document: dict[str, Any] | None = None,
     ) -> dict[str, Any] | None:
         """Answer with the tool-calling core, or ``None`` so the typed flows handle the turn."""
-        if body.workflow_id is not None or not _core_enabled():
+        image_ready = image_document is not None and agent_core_client is not None and _core_registry() is not None
+        if body.workflow_id is not None or not (_core_enabled() or image_ready):
             return None
         registry = _core_registry()
         snapshot_id, base_version = profile["snapshot_id"], profile["version"]
@@ -5030,6 +5062,7 @@ def create_app(
                 as_of=as_of,
                 show_values=os.environ.get("FINTWIN_AGENT_SHOW_VALUES", "1").strip().lower()
                 not in {"0", "false", "no", "off"},
+                initial_facts=image_facts(image_document) if image_document is not None else (),
             )
         except InputRejected as exc:
             raise HTTPException(status_code=422, detail=f"input_text rejected: {exc.reason}") from exc
@@ -5635,11 +5668,53 @@ def create_app(
         shown_options.clear(memory_key)
         return Response(status_code=204)
 
+    @app.post("/conversations/{conversation_id}/image")
+    async def upload_conversation_image(
+        conversation_id: str, snapshot_id: str, request: Request,
+        session: Annotated[Row, Depends(current_session)],
+    ):
+        with db() as connection:
+            _owned_conversation(connection, session.id, conversation_id)
+            profile = _load_profile(connection, session.id)
+        if snapshot_id != profile["snapshot_id"]:
+            raise HTTPException(409, "snapshot_id is stale")
+        if not os.environ.get("FINTWIN_DEEPSEEK_API_KEY", "").strip():
+            raise HTTPException(503, "DeepSeek chưa được cấu hình.")
+        if not bill_vision_limiter.allow(str(session.id)) or not llm_call_limiter.allow("global"):
+            raise HTTPException(429, "Vui lòng thử lại sau.")
+        data = bytearray()
+        async for chunk in request.stream():
+            data.extend(chunk)
+            if len(data) > bill_vision.MAX_IMAGE_BYTES:
+                raise HTTPException(413, "Ảnh tối đa 5 MB.")
+        try:
+            image, mime = await run_in_threadpool(bill_vision.normalize_image, bytes(data))
+            document = await run_in_threadpool(bill_vision.read_document, image, mime)
+        except bill_vision.InvalidImage as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except bill_vision.VisionUnavailable as exc:
+            raise HTTPException(502, str(exc)) from exc
+        attachment_id = str(uuid.uuid4())
+        with engine.begin() as connection:
+            current = connection.execute(select(conversations).where(
+                conversations.c.id == conversation_id, conversations.c.session_id == session.id,
+            ).with_for_update()).first()
+            if current is None:
+                raise HTTPException(404, "conversation not found")
+            _assert_planning_pin(connection, session_id=session.id,
+                                 snapshot_id=snapshot_id, base_version=profile["version"])
+            state = dict(current.state_json)
+            state["pending_image"] = {"id": attachment_id, "document": document}
+            connection.execute(conversations.update().where(
+                conversations.c.id == conversation_id, conversations.c.session_id == session.id,
+            ).values(state_json=state))
+        return {"attachment_id": attachment_id, "text": document["text"]}
+
     def _conversation_turn_once(
         conversation_id: str, body: ConversationTurnRequest, session: Row,
     ) -> dict[str, Any]:
         with db() as connection:
-            _owned_conversation(connection, session.id, conversation_id)
+            conversation = _owned_conversation(connection, session.id, conversation_id)
             profile = _load_profile(connection, session.id)
             count = connection.execute(
                 select(func.count()).select_from(conversation_messages).where(
@@ -5654,6 +5729,13 @@ def create_app(
 
         as_of = date.fromisoformat(profile["as_of"])
         memory_key = _agent_memory_key(session.id, conversation_id)
+        image_context = conversation.state_json.get("active_image")
+        if body.attachment_id is not None:
+            pending = conversation.state_json.get("pending_image")
+            candidates = [item for item in (pending, image_context) if item and item["id"] == body.attachment_id]
+            if not candidates:
+                raise HTTPException(409, "attachment_id is stale or not owned by this conversation")
+            image_context = candidates[0]
         insight_intent = parse_insight_intent(body.input_text, as_of=as_of)
         candidate_intent = insight_intent or parse_text_intent(body.input_text, as_of=as_of)
         active_frame = purchase_frames.get(
@@ -5677,7 +5759,22 @@ def create_app(
             and candidate_intent.kind in {"unknown", "greeting"}
             and insight_intent is None
         )
-        if social_turn:
+        if image_context is not None:
+            if not agent_turn_limiter.allow(session.id):
+                raise HTTPException(429, "too many agent turns; slow down")
+            result = _agent_core_turn(
+                body, session, profile, _next_turn_id(session.id), memory_key,
+                image_document=image_context["document"],
+            )
+            if result is None:
+                result = {
+                    "schema_version": 1, "session_id": session.id, "turn_id": _next_turn_id(session.id),
+                    "snapshot_id": profile["snapshot_id"],
+                    "assistant_text": image_fallback(image_context["document"]), "events": [],
+                    "workflow_id": None, "workflow_revision": None, "workflow": None,
+                }
+            _assert_agent_result_current(session.id, profile, body, result)
+        elif social_turn:
             with db() as connection:
                 recent = connection.execute(
                     select(conversation_messages.c.role, conversation_messages.c.text)
@@ -5748,6 +5845,10 @@ def create_app(
             if sequence >= 198:
                 raise HTTPException(status_code=429, detail="conversation is full; start a new one")
             current_state = dict(current.state_json)
+            if image_context is not None:
+                current_state["active_image"] = image_context
+                if current_state.get("pending_image", {}).get("id") == image_context["id"]:
+                    current_state.pop("pending_image", None)
             if sequence == 0:
                 current_state["title"] = body.input_text[:48]
             connection.execute(

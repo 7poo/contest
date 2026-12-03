@@ -41,34 +41,49 @@ const PROFILE_BODY = {
 
 const PLANS_BODY = { plans: [] };
 
-it("shows bill splitting in a classic session and opens the image flow after creating an expanded session", async () => {
-  const fetchMock = vi.fn(async (url: string, options?: RequestInit) => {
-    if (url.endsWith("/demo/session")) {
-      const body = JSON.parse(String(options?.body));
-      return { ok: true, json: async () => ({ session_id: body.ledger_variant, snapshot_id: "snap1", version: 1, token: "secret", ledger_variant: body.ledger_variant }) };
-    }
+it("shows the image failure reason and keeps the file and question for a successful retry", async () => {
+  let uploads = 0;
+  const fetchMock = vi.fn(async (url: string) => {
+    if (url.endsWith("/demo/session")) return { ok: true, json: async () => ({ session_id: "s1", token: "secret", snapshot_id: "snap1", version: 1 }) };
     if (url.endsWith("/profile")) return { ok: true, json: async () => PROFILE_BODY };
     if (url.endsWith("/plans")) return { ok: true, json: async () => PLANS_BODY };
-    return { ok: true, json: async () => ({ snapshot_id: "snap1", version: 1, expenses: [] }) };
+    if (url.includes("/image?snapshot_id=")) {
+      uploads++;
+      if (uploads === 1) return new Response(JSON.stringify({ detail: "Máy chủ không kết nối được DeepSeek. Hãy thử lại." }), { status: 502 });
+      return { ok: true, json: async () => ({ attachment_id: "image1", text: "Ảnh thử" }) };
+    }
+    if (url.endsWith("/turns")) return { ok: true, json: async () => ({ schema_version: 1, session_id: "s1", snapshot_id: "snap1", turn_id: 1, assistant_text: "Mình đã đọc được nội dung ảnh.", events: [] }) };
+    throw new Error("Unexpected path");
   });
-  vi.stubGlobal("fetch", fetchMock);
+  stubConversationFetch(fetchMock);
   const user = userEvent.setup();
   render(<App />);
   await user.click(screen.getByRole("button", { name: "Tạo phiên demo" }));
-  await screen.findByRole("button", { name: "Mở tiện ích" });
-  await user.type(screen.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" }), "Câu hỏi đang viết");
-  await user.click(screen.getByRole("button", { name: "Mở tiện ích" }));
-  await user.click(screen.getByRole("button", { name: "Chia hóa đơn" }));
-  expect(screen.queryByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" })).toBeNull();
-  expect(screen.getByText(/chuyển khỏi cuộc trò chuyện hiện tại/)).toBeTruthy();
-  await user.click(screen.getByRole("button", { name: /Trở lại trò chuyện/ }));
-  expect((screen.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" }) as HTMLTextAreaElement).value).toBe("Câu hỏi đang viết");
-  await user.click(screen.getByRole("button", { name: "Mở tiện ích" }));
-  await user.click(screen.getByRole("button", { name: "Chia hóa đơn" }));
-  await user.click(screen.getByRole("button", { name: "Tạo phiên demo chia hóa đơn" }));
-  const imageInput = await screen.findByLabelText(/Ảnh hóa đơn/);
-  expect((imageInput as HTMLInputElement).disabled).toBe(false);
+  await screen.findByRole("button", { name: "Thêm ảnh" });
+  const image = new File(["image"], "anh.png", { type: "image/png" });
+  Object.defineProperty(image, "arrayBuffer", { value: async () => new ArrayBuffer(5) });
+  await user.upload(screen.getByLabelText("Chọn ảnh cho cuộc trò chuyện"), image);
+  await user.type(screen.getByRole("textbox"), "Đọc ảnh giúp tôi");
+  await user.click(screen.getByRole("button", { name: "Gửi" }));
+  expect(await screen.findByText(/Chưa đọc được ảnh: Máy chủ không kết nối được DeepSeek/)).toBeTruthy();
+  expect(screen.getByText("anh.png")).toBeTruthy();
+  expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("Đọc ảnh giúp tôi");
+  await user.click(screen.getByRole("button", { name: "Gửi" }));
+  expect(await screen.findByText("Mình đã đọc được nội dung ảnh.")).toBeTruthy();
+  expect(screen.queryByText("anh.png")).toBeNull();
 });
+
+function stubConversationFetch(fetchMock: ReturnType<typeof vi.fn>) {
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+    if (url.endsWith("/conversations") && (!init?.method || init.method === "GET")) {
+      return Promise.resolve({ ok: true, json: async () => ({ conversations: [] }) });
+    }
+    if (url.endsWith("/conversations") && init?.method === "POST") {
+      return Promise.resolve({ ok: true, json: async () => ({ id: "chat1", messages: [] }) });
+    }
+    return (fetchMock as unknown as typeof fetch)(url, init);
+  });
+}
 
 it("offers a retry when the profile request fails, then shows the greeting", async () => {
   const fetchMock = vi
@@ -84,7 +99,7 @@ it("offers a retry when the profile request fails, then shows the greeting", asy
     // Retry: both succeed.
     .mockResolvedValueOnce({ ok: true, json: async () => PROFILE_BODY })
     .mockResolvedValueOnce({ ok: true, json: async () => PLANS_BODY });
-  vi.stubGlobal("fetch", fetchMock);
+  stubConversationFetch(fetchMock);
   const user = userEvent.setup();
   render(<App />);
 
@@ -114,7 +129,7 @@ it("creates a session from the selected synthetic person's financial profile", a
     })
     .mockResolvedValueOnce({ ok: true, json: async () => PROFILE_BODY })
     .mockResolvedValueOnce({ ok: true, json: async () => PLANS_BODY });
-  vi.stubGlobal("fetch", fetchMock);
+  stubConversationFetch(fetchMock);
   const user = userEvent.setup();
   render(<App />);
 
@@ -139,7 +154,7 @@ it("keeps raw profile editing, ledger history, and QA controls off the active wo
     })
     .mockResolvedValueOnce({ ok: true, json: async () => PROFILE_BODY })
     .mockResolvedValueOnce({ ok: true, json: async () => PLANS_BODY });
-  vi.stubGlobal("fetch", fetchMock);
+  stubConversationFetch(fetchMock);
   const user = userEvent.setup();
   render(<App />);
 
@@ -152,7 +167,26 @@ it("keeps raw profile editing, ledger history, and QA controls off the active wo
   expect(screen.queryByText("Dữ liệu demo")).toBeNull();
 });
 
-it("routes a suggestion through /agent/turns and renders only the server text and accepted workspace event", async () => {
+it("selects a utility from the sheet and displays its output in chat", async () => {
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ session_id: "s1", snapshot_id: "snap1", version: 1, token: "secret" }) })
+    .mockResolvedValueOnce({ ok: true, json: async () => PROFILE_BODY })
+    .mockResolvedValueOnce({ ok: true, json: async () => PLANS_BODY });
+  stubConversationFetch(fetchMock);
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole("button", { name: "Tạo phiên demo" }));
+  await screen.findByText("Chào bạn, mình có thể giúp gì về tài chính hôm nay?");
+  await user.click(screen.getByRole("button", { name: "Mở tiện ích" }));
+  const dialog = screen.getByRole("dialog", { name: "Lịch sử hoạt động" });
+  expect(dialog.textContent).toContain("Thu chi");
+  expect(dialog.textContent).not.toContain("Xu hướng thu chi theo tháng");
+  await user.click(screen.getByRole("button", { name: "Thu chi" }));
+  expect(screen.queryByRole("dialog", { name: "Lịch sử hoạt động" })).toBeNull();
+  expect(screen.getByText("Xu hướng thu chi theo tháng")).toBeTruthy();
+});
+
+it("routes a question through the conversation and renders only the server text and accepted workspace event", async () => {
   const agentTurnBody = {
     schema_version: 1,
     session_id: "s1",
@@ -193,14 +227,15 @@ it("routes a suggestion through /agent/turns and renders only the server text an
     .mockResolvedValueOnce({ ok: true, json: async () => PROFILE_BODY })
     .mockResolvedValueOnce({ ok: true, json: async () => PLANS_BODY })
     .mockResolvedValueOnce({ ok: true, json: async () => agentTurnBody });
-  vi.stubGlobal("fetch", fetchMock);
+  stubConversationFetch(fetchMock);
   const user = userEvent.setup();
   render(<App />);
 
   await user.click(screen.getByRole("button", { name: "Tạo phiên demo" }));
   await screen.findByText("Chào bạn, mình có thể giúp gì về tài chính hôm nay?");
 
-  await user.click(screen.getByRole("button", { name: /Lập ngân sách/ }));
+  await user.type(screen.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" }), "Mức chi an toàn đến ngày 2026-12-28.");
+  await user.click(screen.getByRole("button", { name: "Gửi" }));
 
   expect(await screen.findByText(agentTurnBody.assistant_text)).toBeTruthy();
   await waitFor(() => expect(screen.getByText("12.000.000 đ")).toBeTruthy());
@@ -209,11 +244,11 @@ it("routes a suggestion through /agent/turns and renders only the server text an
   expect(screen.getByText("15.000.000 đ")).toBeTruthy();
 
   const [, , , safeSpendCall] = fetchMock.mock.calls as Array<[string, RequestInit]>;
-  expect(safeSpendCall[0]).toContain("/agent/turns");
+  expect(safeSpendCall[0]).toContain("/conversations/chat1/turns");
   expect(safeSpendCall[1]?.headers).toMatchObject({ Authorization: "Bearer secret" });
   const safeSpendBody = JSON.parse(String(safeSpendCall[1]?.body));
   expect(safeSpendBody).toMatchObject({
-    input_text: "Giúp tôi lập ngân sách chi tiêu tháng này",
+    input_text: "Mức chi an toàn đến ngày 2026-12-28.",
     snapshot_id: "snap1",
   });
   expect(safeSpendBody.request_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
@@ -316,7 +351,7 @@ it("keeps a current comparison through a side read and hides it after a stale-wo
       headers: new Headers(),
       clone: () => ({ json: async () => ({ detail: "workflow revision changed" }) }),
     });
-  vi.stubGlobal("fetch", fetchMock);
+  stubConversationFetch(fetchMock);
   const user = userEvent.setup();
   render(<App />);
 
@@ -375,13 +410,14 @@ it("lets a new text turn interrupt a slow request and ignores the old response w
     .mockResolvedValueOnce({ ok: true, json: async () => PLANS_BODY })
     .mockImplementationOnce(() => firstRequest)
     .mockResolvedValueOnce(response(2, "Đây là câu trả lời mới."));
-  vi.stubGlobal("fetch", fetchMock);
+  stubConversationFetch(fetchMock);
   const user = userEvent.setup();
   render(<App />);
 
   await user.click(screen.getByRole("button", { name: "Tạo phiên demo" }));
   await screen.findByText("Chào bạn, mình có thể giúp gì về tài chính hôm nay?");
-  await user.click(screen.getByRole("button", { name: /Lập ngân sách/ }));
+  await user.type(screen.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" }), "Mức chi an toàn đến ngày 2026-12-28.");
+  await user.click(screen.getByRole("button", { name: "Gửi" }));
   const input = screen.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" });
   await user.type(input, "Mình muốn hỏi lại");
   await user.click(screen.getByRole("button", { name: "Ngắt và gửi" }));
@@ -415,13 +451,14 @@ it("does not display assistant text or components from a malformed response enve
         events: [],
       }),
     });
-  vi.stubGlobal("fetch", fetchMock);
+  stubConversationFetch(fetchMock);
   const user = userEvent.setup();
   render(<App />);
 
   await user.click(screen.getByRole("button", { name: "Tạo phiên demo" }));
   await screen.findByText("Chào bạn, mình có thể giúp gì về tài chính hôm nay?");
-  await user.click(screen.getByRole("button", { name: /Lập ngân sách/ }));
+  await user.type(screen.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" }), "Mức chi an toàn đến ngày 2026-12-28.");
+  await user.click(screen.getByRole("button", { name: "Gửi" }));
 
   expect(await screen.findByText("Không nhận được phản hồi hợp lệ từ trợ lý. Hãy thử lại.")).toBeTruthy();
   expect(screen.queryByText("Phản hồi sai phiên.")).toBeNull();
@@ -490,7 +527,7 @@ it("shows an agent-created draft preview and waits for an explicit idempotent co
     .mockResolvedValueOnce({ ok: true, json: async () => receipt })
     .mockResolvedValueOnce({ ok: true, json: async () => PROFILE_BODY })
     .mockResolvedValueOnce({ ok: true, json: async () => PLANS_BODY });
-  vi.stubGlobal("fetch", fetchMock);
+  stubConversationFetch(fetchMock);
   const user = userEvent.setup();
   render(<App />);
 
@@ -585,7 +622,7 @@ it("keeps the confirmation receipt visible while the committed plan refetch is i
     .mockResolvedValueOnce({ ok: true, json: async () => receipt })
     .mockImplementationOnce(() => profileRefreshStarted)
     .mockImplementationOnce(() => plansRefreshStarted);
-  vi.stubGlobal("fetch", fetchMock);
+  stubConversationFetch(fetchMock);
   const user = userEvent.setup();
   render(<App />);
 
@@ -629,7 +666,7 @@ const agentTurnBodyFor = (text: string) => ({
 });
 
 async function renderReadySession(fetchMock: ReturnType<typeof vi.fn>) {
-  vi.stubGlobal("fetch", fetchMock);
+  stubConversationFetch(fetchMock);
   const user = userEvent.setup();
   render(<App />);
   await user.click(screen.getByRole("button", { name: "Tạo phiên demo" }));
@@ -745,4 +782,33 @@ it("mic press with nothing typed reports the honest fallback reason but sends no
     ),
   );
   expect(fetchMock).toHaveBeenCalledTimes(3);
+});
+
+it("shows bill splitting in a classic session and opens the image flow after creating an expanded session", async () => {
+  const fetchMock = vi.fn(async (url: string, options?: RequestInit) => {
+    if (url.endsWith("/demo/session")) {
+      const body = JSON.parse(String(options?.body));
+      return { ok: true, json: async () => ({ session_id: body.ledger_variant, snapshot_id: "snap1", version: 1, token: "secret", ledger_variant: body.ledger_variant }) };
+    }
+    if (url.endsWith("/profile")) return { ok: true, json: async () => PROFILE_BODY };
+    if (url.endsWith("/plans")) return { ok: true, json: async () => PLANS_BODY };
+    return { ok: true, json: async () => ({ snapshot_id: "snap1", version: 1, expenses: [] }) };
+  });
+  stubConversationFetch(fetchMock);
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole("button", { name: "Tạo phiên demo" }));
+  await screen.findByRole("button", { name: "Mở tiện ích" });
+  await user.type(screen.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" }), "Câu hỏi đang viết");
+  await user.click(screen.getByRole("button", { name: "Mở tiện ích" }));
+  await user.click(screen.getByRole("button", { name: "Chia hóa đơn" }));
+  expect(screen.queryByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" })).toBeNull();
+  expect(screen.getByText(/chuyển khỏi cuộc trò chuyện hiện tại/)).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: /Trở lại trò chuyện/ }));
+  expect((screen.getByRole("textbox", { name: "Nhập câu hỏi cho trợ lý" }) as HTMLTextAreaElement).value).toBe("Câu hỏi đang viết");
+  await user.click(screen.getByRole("button", { name: "Mở tiện ích" }));
+  await user.click(screen.getByRole("button", { name: "Chia hóa đơn" }));
+  await user.click(screen.getByRole("button", { name: "Tạo phiên demo chia hóa đơn" }));
+  const imageInput = await screen.findByLabelText(/Ảnh hóa đơn/);
+  expect((imageInput as HTMLInputElement).disabled).toBe(false);
 });

@@ -139,6 +139,8 @@ class MetricArguments:
     category: str | None = None
     compare_previous: bool = False
     breakdown: bool = False
+    group_by: Literal["month", "category"] | None = None
+    ranking: Literal["max", "min"] | None = None
 
 
 @dataclass(frozen=True)

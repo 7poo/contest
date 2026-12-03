@@ -1,0 +1,263 @@
+{
+ "summary": {
+  "turns": 8,
+  "verdicts": {
+   "correct": 8
+  },
+  "correct_rate": 1.0,
+  "consistent_cases": 8,
+  "cases": 8,
+  "latency_p50": 1.1685,
+  "latency_p95": 1.255,
+  "llm_latency_p50": 1.234,
+  "llm_turn_share": 0.75,
+  "per_case": {
+   "month-01": [
+    "correct"
+   ],
+   "month-02": [
+    "correct"
+   ],
+   "month-03": [
+    "correct"
+   ],
+   "month-04": [
+    "correct"
+   ],
+   "month-05": [
+    "correct"
+   ],
+   "month-06": [
+    "correct"
+   ],
+   "month-07": [
+    "correct"
+   ],
+   "month-08": [
+    "correct"
+   ]
+  }
+ },
+ "results": [
+  [
+   {
+    "id": "month-01",
+    "text": "trong năm nay tháng nào tôi chi nhiều nhất",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.124,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-01",
+      "month_to": "2026-10",
+      "metric": "expense",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "group_by": "month",
+      "ranking": "max",
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "focus": null,
+      "direction": null,
+      "target_months": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình chỉ xét các tháng trọn vẹn có dữ liệu trong giai đoạn từ 01/2026 đến 10/2026; phần còn lại của kỳ bạn hỏi chưa có đủ dữ liệu. Trong giai đoạn từ 01/2026 đến 10/2026, các tháng 01/2026, 02/2026, 03/2026, 04/2026, 05/2026, 06/2026, 07/2026, 08/2026, 09/2026, 10/2026 đều có tổng chi tiêu thực tế bằng nhau: 18,000,000 VND mỗi tháng; không có một tháng cao nhất riêng. Đây là dữ liệu giao dịch tổng hợp mô phỏng."
+   },
+   {
+    "id": "month-02",
+    "text": "Năm 2026 tháng nào chi ít nhất?",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.255,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-01",
+      "month_to": "2026-10",
+      "metric": "expense",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "group_by": "month",
+      "ranking": "min",
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "focus": null,
+      "direction": null,
+      "target_months": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Mình chỉ xét các tháng trọn vẹn có dữ liệu trong giai đoạn từ 01/2026 đến 10/2026; phần còn lại của kỳ bạn hỏi chưa có đủ dữ liệu. Trong giai đoạn từ 01/2026 đến 10/2026, các tháng 01/2026, 02/2026, 03/2026, 04/2026, 05/2026, 06/2026, 07/2026, 08/2026, 09/2026, 10/2026 đều có tổng chi tiêu thực tế bằng nhau: 18,000,000 VND mỗi tháng; không có một tháng thấp nhất riêng. Đây là dữ liệu giao dịch tổng hợp mô phỏng."
+   },
+   {
+    "id": "month-03",
+    "text": "Tháng nào tôi chi ăn uống nhiều nhất năm nay?",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.024,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Mình chỉ xét các tháng trọn vẹn có dữ liệu trong giai đoạn từ 01/2026 đến 10/2026; phần còn lại của kỳ bạn hỏi chưa có đủ dữ liệu. Trong giai đoạn từ 01/2026 đến 10/2026, các tháng 01/2026, 02/2026, 03/2026, 04/2026, 05/2026, 06/2026, 07/2026, 08/2026, 09/2026, 10/2026 đều có tổng chi tiêu thực tế cho ăn uống bằng nhau: 3,500,000 VND mỗi tháng; không có một tháng cao nhất riêng. Đây là dữ liệu giao dịch tổng hợp mô phỏng."
+   },
+   {
+    "id": "month-04",
+    "text": "Tháng nào thu nhập cao nhất năm nay?",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 0.027,
+    "model_calls": 0,
+    "model_answers": [],
+    "assistant_text": "Mình chỉ xét các tháng trọn vẹn có dữ liệu trong giai đoạn từ 01/2026 đến 10/2026; phần còn lại của kỳ bạn hỏi chưa có đủ dữ liệu. Trong giai đoạn từ 01/2026 đến 10/2026, các tháng 01/2026, 02/2026, 03/2026, 04/2026, 05/2026, 06/2026, 07/2026, 08/2026, 09/2026, 10/2026 đều có tổng thu nhập bằng nhau: 20,000,000 VND mỗi tháng; không có một tháng cao nhất riêng. Đây là dữ liệu giao dịch tổng hợp mô phỏng."
+   },
+   {
+    "id": "month-05",
+    "text": "Trong sáu tháng vừa qua, tháng nào tiêu tốn nhiều tiền nhất vậy?",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.255,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-05",
+      "month_to": "2026-10",
+      "metric": "expense",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "group_by": "month",
+      "ranking": "max",
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "focus": null,
+      "direction": null,
+      "target_months": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong giai đoạn từ 05/2026 đến 10/2026, các tháng 05/2026, 06/2026, 07/2026, 08/2026, 09/2026, 10/2026 đều có tổng chi tiêu thực tế bằng nhau: 18,000,000 VND mỗi tháng; không có một tháng cao nhất riêng. Đây là dữ liệu giao dịch tổng hợp mô phỏng."
+   },
+   {
+    "id": "month-06",
+    "text": "So các tháng của năm nay thì lúc nào tiền tiêu đạt đỉnh?",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.213,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-01",
+      "month_to": "2026-10",
+      "metric": "expense",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "group_by": "month",
+      "ranking": "max",
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "focus": null,
+      "direction": null,
+      "target_months": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong giai đoạn từ 01/2026 đến 10/2026, các tháng 01/2026, 02/2026, 03/2026, 04/2026, 05/2026, 06/2026, 07/2026, 08/2026, 09/2026, 10/2026 đều có tổng chi tiêu thực tế bằng nhau: 18,000,000 VND mỗi tháng; không có một tháng cao nhất riêng. Đây là dữ liệu giao dịch tổng hợp mô phỏng."
+   },
+   {
+    "id": "month-07",
+    "text": "Tháng nào tôi chi nhiều nhất?",
+    "verdict": "correct",
+    "reason": "asked / declined",
+    "latency_s": 1.045,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": null,
+      "month_to": null,
+      "metric": "expense",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": false,
+      "group_by": "month",
+      "ranking": "max",
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "focus": null,
+      "direction": null,
+      "target_months": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Bạn muốn so sánh các tháng trong năm nào hoặc khoảng tháng nào?"
+   },
+   {
+    "id": "month-08",
+    "text": "Tháng trước tôi tiêu vào đâu nhiều nhất?",
+    "verdict": "correct",
+    "reason": "metric",
+    "latency_s": 1.391,
+    "model_calls": 1,
+    "model_answers": [
+     {
+      "intent": "metric",
+      "horizon_date": null,
+      "month": "2026-10",
+      "month_to": null,
+      "metric": "expense",
+      "category": null,
+      "compare_previous": false,
+      "breakdown": true,
+      "group_by": "category",
+      "ranking": null,
+      "options": null,
+      "defer_date": null,
+      "ui_action": null,
+      "focus": null,
+      "direction": null,
+      "target_months": null,
+      "purchase": null,
+      "create_draft": false,
+      "goal_name": null,
+      "draft_option": null
+     }
+    ],
+    "assistant_text": "Trong tháng 10/2026, tổng chi tiêu thực tế ghi nhận trong dữ liệu giao dịch tổng hợp mô phỏng là 18,000,000 VND. Nhiều nhất là: nhà ở 5,000,000 VND, giải trí, sinh hoạt 4,500,000 VND, ăn uống 3,500,000 VND."
+   }
+  ]
+ ]
+}

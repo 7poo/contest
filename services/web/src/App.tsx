@@ -7,6 +7,7 @@ import TranscriptView from "./components/TranscriptView";
 import WorkspaceArea, { type ChatTool } from "./components/workspace/WorkspaceArea";
 import InputBar from "./components/InputBar";
 import UtilitySheet from "./components/UtilitySheet";
+import DemoTransferCard, { DemoSplitCard, demoTransferEnabled, parseDemoSplit, parseDemoTransfer, type DemoTransfer } from "./components/DemoTransferCard";
 import { useSession } from "./state/session";
 import { useAgentChat } from "./state/chat";
 import { useMicDemo } from "./voice/useMicDemo";
@@ -26,6 +27,7 @@ export default function App() {
   const chat = useAgentChat(profile, session, voice);
   const [utilityOpen, setUtilityOpen] = useState(false);
   const [selectedTool, setSelectedTool] = useState<ChatTool | null>(null);
+  const [composerRevision, setComposerRevision] = useState(0);
   const toolOutputRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const openBillAfterSessionRef = useRef(false);
@@ -42,12 +44,35 @@ export default function App() {
   }, [session?.session_id]);
 
   function selectTool(tool: ChatTool) {
+    chat.endCall();
     setSelectedTool(tool);
     setUtilityOpen(false);
     requestAnimationFrame(() => {
       contentRef.current?.scrollTo?.({ top: 0 });
       toolOutputRef.current?.querySelector<HTMLElement>(".tool-page-head h1")?.focus({ preventScroll: true });
     });
+  }
+
+  const [demoTransfer, setDemoTransfer] = useState<DemoTransfer | null>(null);
+  const [demoSplit, setDemoSplit] = useState<ReturnType<typeof parseDemoSplit>>(null);
+  useEffect(() => { setDemoTransfer(null); setDemoSplit(null); }, [session?.session_id, chat.conversationId]);
+
+  function submitText(text: string) {
+    const split = demoTransferEnabled() ? parseDemoSplit(text, session?.profile_id) : null;
+    setDemoSplit(split);
+    if (split) {
+      setDemoTransfer(null);
+      chat.addLocalExchange(text, "Mình chia đều giúp bạn, phần từng người ở thẻ bên dưới.");
+      return;
+    }
+    const parsed = demoTransferEnabled() ? parseDemoTransfer(text, session?.profile_id) : null;
+    if (!parsed) {
+      setDemoTransfer(null);
+      void chat.askFreeText(text);
+      return;
+    }
+    chat.addLocalExchange(text, `Mình đã soạn lệnh chuyển cho ${parsed.recipient}. Bạn kiểm tra rồi bấm Xác nhận trên màn hình nhé.`);
+    setDemoTransfer({ id: crypto.randomUUID(), ...parsed });
   }
 
   function closeTool() {
@@ -80,6 +105,8 @@ export default function App() {
               <GreetingScreen onAsk={(prompt) => void chat.askFreeText(prompt)} />
             )}
             <TranscriptView messages={chat.messages} />
+            {demoSplit && <DemoSplitCard split={demoSplit} />}
+            {demoTransfer && <DemoTransferCard key={demoTransfer.id} transfer={demoTransfer} />}
             {chat.error && (
               <p role="alert" className="error">
                 {chat.error}
@@ -128,6 +155,12 @@ export default function App() {
           <>
             <UtilitySheet
               open={utilityOpen}
+              conversations={chat.conversations}
+              activeId={chat.conversationId}
+              onNewConversation={() => { chat.newConversation(); setComposerRevision((value) => value + 1); closeUtility(); }}
+              onOpenConversation={(id) => { void chat.openConversation(id); setComposerRevision((value) => value + 1); closeUtility(); setSelectedTool(null); }}
+              onDeleteConversation={chat.deleteConversation}
+              busy={chat.busy}
               onClose={closeUtility}
             >
               <div className="utility-tool-actions">
@@ -137,14 +170,21 @@ export default function App() {
               </div>
             </UtilitySheet>
             <div hidden={selectedTool !== null}><InputBar
+              key={`${session?.session_id}:${composerRevision}`}
               voice={voice}
               busy={chat.busy}
               disabled={false}
-              onSubmitText={(text) => void chat.askFreeText(text)}
+              onSubmitText={submitText}
+              onSubmitImage={(text, image) => chat.askWithImage(text, image)}
               onStartVoice={chat.startVoiceTurn}
               onStopVoice={chat.stopVoiceTurn}
               onStopSpeech={chat.stopSpeech}
+              callAvailable={chat.callAvailable}
               callActive={chat.callActive}
+              callConnecting={chat.callConnecting}
+              callMuted={chat.callMuted}
+              callAutomatic={chat.callAutomatic}
+              onToggleCallMic={chat.toggleCallMic}
               onToggleCall={chat.toggleCall}
               onSendCallUtterance={chat.sendCallUtterance}
               voiceFallbackNotice={chat.voiceFallbackNotice}
