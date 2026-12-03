@@ -48,3 +48,11 @@ deploy/railway/redeploy.sh                               # lần đầu và sau 
 - Tunnel đổi URL khi cloudflared chạy lại, nên API phải redeploy (khoảng 1–2 phút). Phiên lưu trong Postgres vẫn còn, nhưng mất ngữ cảnh hội thoại đang giữ trong bộ nhớ.
 - API giữ một số trạng thái trong bộ nhớ (replay, frame mua sắm, lượt đọc). Chỉ chạy **1 replica và 1 tiến trình uvicorn**.
 - Môi trường Railway phải là dual-stack, tức project tạo sau 16/10/2025, vì API và nginx chỉ nghe IPv4.
+- **Ổ Postgres chỉ 500 MB và không tăng được** (gói Hobby, đã thử dashboard và API ngày 03/12/2026).
+  - Mỗi phiên demo sinh khoảng 1.500 dòng giao dịch (`services/api/fintwin/seed.py`), nên đừng chạy eval hay load test lớn lên bản thật.
+  - `setup.sh` đã giới hạn WAL (`max_wal_size=96MB`), vì mặc định 1 GB là thứ làm đầy ổ.
+  - Xem dung lượng: `railway volume list --json` (trường `currentSizeMB`).
+- **Nếu ổ đầy**, Postgres báo "No space left on device" và crash liên tục; tạo phiên sẽ bị treo.
+  - Xóa service Postgres cùng ổ của nó: `railway service delete --service Postgres --yes`, rồi `railway volume delete --volume <tên ổ> --yes`.
+  - Chạy `deploy/railway/setup.sh` để tạo lại Postgres và nối lại biến, rồi `deploy/railway/redeploy.sh --skip-build --only api` để chạy migration. Mất khoảng 10 phút.
+  - Chỉ mất các phiên demo cũ; dữ liệu demo được sinh lại cho mỗi phiên mới.
