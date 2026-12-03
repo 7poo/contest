@@ -82,21 +82,35 @@ def forecast_cashflow_handler(arguments: BaseModel, context: ToolContext) -> Too
     series = result.series
     end = series[-1]
     lowest = min(series, key=lambda point: (point.median_vnd, point.date))
+    h_iso = horizon.isoformat()
+    sim = {"source": "forecast", "scope": "all"}
     facts = [
-        ToolFact(f"số dư dự kiến ngày {vn_date(horizon)}", "money_vnd", end.median_vnd),
-        ToolFact(f"số dư dự kiến thấp nhất đến ngày {vn_date(horizon)}", "money_vnd", lowest.median_vnd),
+        ToolFact(
+            f"số dư dự kiến ngày {vn_date(horizon)}", "money_vnd", end.median_vnd,
+            role="balance", metric="forecast_balance", period=h_iso, **sim,  # type: ignore[arg-type]
+        ),
+        ToolFact(
+            f"số dư dự kiến thấp nhất đến ngày {vn_date(horizon)}", "money_vnd", lowest.median_vnd,
+            role="balance", metric="forecast_min_balance", period=h_iso, **sim,  # type: ignore[arg-type]
+        ),
         ToolFact("ngày số dư dự kiến thấp nhất", "date", lowest.date),
         ToolFact(
             f"số dư ở kịch bản xấu (ước lượng thấp) ngày {vn_date(horizon)}",
             "money_vnd",
             end.p10_vnd,
+            role="balance", metric="forecast_p10_balance", period=h_iso, **sim,  # type: ignore[arg-type]
         ),
     ]
     below = next((point for point in series if point.median_vnd < snapshot.reserve_vnd), None)
     if below is not None:
         facts.append(ToolFact("ngày đầu tiên số dư dự kiến xuống dưới quỹ dự phòng", "date", below.date))
         deepest = snapshot.reserve_vnd - lowest.median_vnd
-        facts.append(ToolFact("mức thiếu so với quỹ dự phòng ở thời điểm thấp nhất", "money_vnd", deepest))
+        facts.append(
+            ToolFact(
+                "mức thiếu so với quỹ dự phòng ở thời điểm thấp nhất", "money_vnd", deepest,
+                role="reserve", metric="reserve_shortfall", period=h_iso, **sim,  # type: ignore[arg-type]
+            )
+        )
     return ToolOutcome("ok", tuple(facts))
 
 
@@ -163,8 +177,13 @@ def _purchase_facts(result: dict[str, Any], horizon: date, prefix: str) -> list[
     until = vn_date(horizon)
     lowest_point = min(result["series"], key=lambda point: (point["balance_vnd"], point["date"]))
     shortfall = result["reserve_shortfall_vnd"]
+    h_iso = horizon.isoformat()
+    sim = {"source": "simulation", "scope": "all"}
     facts = [
-        ToolFact(f"số dư thấp nhất đến ngày {until} nếu {scope}", "money_vnd", result["minimum_balance_vnd"]),
+        ToolFact(
+            f"số dư thấp nhất đến ngày {until} nếu {scope}", "money_vnd", result["minimum_balance_vnd"],
+            role="balance", metric="simulated_min_balance", period=h_iso, **sim,  # type: ignore[arg-type]
+        ),
         ToolFact(
             f"ngày số dư thấp nhất nếu {scope}", "date", date.fromisoformat(lowest_point["date"])
         ),
@@ -175,11 +194,31 @@ def _purchase_facts(result: dict[str, Any], horizon: date, prefix: str) -> list[
         ),
     ]
     if shortfall > 0:
-        facts.append(ToolFact(f"mức thiếu so với quỹ dự phòng nếu {scope}", "money_vnd", shortfall))
-    facts.append(ToolFact(f"tổng số tiền phải trả nếu {scope}", "money_vnd", result["total_cost_vnd"]))
-    facts.append(ToolFact(f"tổng phí nếu {scope}", "money_vnd", result["fees_vnd"]))
+        facts.append(
+            ToolFact(
+                f"mức thiếu so với quỹ dự phòng nếu {scope}", "money_vnd", shortfall,
+                role="reserve", metric="reserve_shortfall", period=h_iso, **sim,  # type: ignore[arg-type]
+            )
+        )
+    facts.append(
+        ToolFact(
+            f"tổng số tiền phải trả nếu {scope}", "money_vnd", result["total_cost_vnd"],
+            role="payment", metric="total_cost", period=h_iso, **sim,  # type: ignore[arg-type]
+        )
+    )
+    facts.append(
+        ToolFact(
+            f"tổng phí nếu {scope}", "money_vnd", result["fees_vnd"],
+            role="fee", metric="total_fees", period=h_iso, **sim,  # type: ignore[arg-type]
+        )
+    )
     if result["payment_type"] == "installment":
-        facts.append(ToolFact(f"tiền trả mỗi kỳ đầu nếu {scope}", "money_vnd", result["schedule"][0]["amount_vnd"]))
+        facts.append(
+            ToolFact(
+                f"tiền trả mỗi kỳ đầu nếu {scope}", "money_vnd", result["schedule"][0]["amount_vnd"],
+                role="payment", metric="installment_amount", period=h_iso, **sim,  # type: ignore[arg-type]
+            )
+        )
         facts.append(ToolFact(f"số kỳ trả nếu {scope}", "count", len(result["schedule"])))
     return facts
 
@@ -289,19 +328,33 @@ def _goal_facts(brief: dict[str, Any], arguments: GoalFundingArguments) -> list[
     capacity = brief["monthly_capacity_vnd"]
     facts.append(
         ToolFact(
-            "khả năng để dành mỗi tháng (thu trừ chi, trừ khoản nợ chưa ghi sổ, lấy mức thấp hơn của dự báo)"
-            if capacity >= 0
-            else "mức chi vượt thu mỗi tháng (sau khoản nợ chưa ghi sổ)",
+            "khả năng để dành mỗi tháng (thu trừ chi, trừ khoản nợ chưa ghi sổ, lấy mức thấp hơn của dự báo; âm là thiếu hụt)",
             "money_vnd",
-            abs(capacity),
+            capacity,
+            role="net_cashflow", metric="monthly_capacity", scope="all", source="simulation",
         )
     )
-    facts.append(ToolFact("tiền nhàn rỗi hiện có ngoài quỹ dự phòng", "money_vnd", brief["free_cash_vnd"]))
-    facts.append(ToolFact("số tiền còn phải gom thêm cho mục tiêu", "money_vnd", brief["need_more_vnd"]))
+    facts.append(
+        ToolFact(
+            "tiền nhàn rỗi hiện có ngoài quỹ dự phòng", "money_vnd", brief["free_cash_vnd"],
+            role="balance", metric="free_cash", scope="all", source="profile_declared",
+        )
+    )
+    facts.append(
+        ToolFact(
+            "số tiền còn phải gom thêm cho mục tiêu", "money_vnd", brief["need_more_vnd"],
+            role="goal_amount", metric="goal_need_more", scope="goal", source="simulation",
+        )
+    )
     if brief["months_at_capacity"] is not None:
         facts.append(ToolFact("số tháng gom đủ nếu để dành đều theo khả năng hiện tại", "count", brief["months_at_capacity"]))
     if brief["reserve_gap_vnd"] > 0:
-        facts.append(ToolFact("số tiền quỹ dự phòng còn thiếu", "money_vnd", brief["reserve_gap_vnd"]))
+        facts.append(
+            ToolFact(
+                "số tiền quỹ dự phòng còn thiếu", "money_vnd", brief["reserve_gap_vnd"],
+                role="reserve", metric="reserve_gap", scope="all", source="profile_declared",
+            )
+        )
         if brief["months_reserve_and_goal"] is not None:
             facts.append(
                 ToolFact(
@@ -312,9 +365,17 @@ def _goal_facts(brief: dict[str, Any], arguments: GoalFundingArguments) -> list[
             )
     if brief["target_months"] is not None:
         facts.append(ToolFact("số tháng mong muốn để đạt mục tiêu", "count", brief["target_months"]))
-        facts.append(ToolFact("số tiền cần để dành mỗi tháng để kịp hạn", "money_vnd", brief["required_per_month_vnd"]))
         facts.append(
-            ToolFact("số tiền còn thiếu mỗi tháng so với khả năng hiện tại", "money_vnd", brief["gap_per_month_vnd"])
+            ToolFact(
+                "số tiền cần để dành mỗi tháng để kịp hạn", "money_vnd", brief["required_per_month_vnd"],
+                role="goal_amount", metric="required_per_month", scope="goal", source="simulation",
+            )
+        )
+        facts.append(
+            ToolFact(
+                "số tiền còn thiếu mỗi tháng so với khả năng hiện tại", "money_vnd", brief["gap_per_month_vnd"],
+                role="goal_amount", metric="gap_per_month", scope="goal", source="simulation",
+            )
         )
         facts.append(
             ToolFact(
@@ -329,6 +390,7 @@ def _goal_facts(brief: dict[str, Any], arguments: GoalFundingArguments) -> list[
                 "số tiền cắt giảm mỗi tháng nếu bớt một nửa giải trí và mua sắm",
                 "money_vnd",
                 brief["trim_per_month_vnd"],
+                role="other", metric="trim_per_month", scope="all", source="simulation",
             )
         )
         if brief["months_with_trim"] is not None:
@@ -412,14 +474,42 @@ def simulate_scenario_handler(arguments: BaseModel, context: ToolContext) -> Too
     )
     keys = [row[0] for row in series]
     span = window_text(keys)
+    code = keys[0] if len(keys) == 1 else f"{keys[0]}..{keys[-1]}"
     facts = [
-        ToolFact(f"thu nhập trung bình mỗi tháng trước điều chỉnh ({span})", "money_vnd", result.income_before_vnd),
-        ToolFact(f"chi tiêu trung bình mỗi tháng trước điều chỉnh ({span})", "money_vnd", result.expense_before_vnd),
-        _surplus_fact("trước", span, result.surplus_before_vnd),
-        ToolFact("thu nhập mỗi tháng sau điều chỉnh", "money_vnd", result.income_after_vnd),
-        ToolFact("chi tiêu mỗi tháng sau điều chỉnh", "money_vnd", result.expense_after_vnd),
-        _surplus_fact("sau", span, result.surplus_after_vnd),
+        ToolFact(
+            f"thu nhập trung bình mỗi tháng trước điều chỉnh ({span})", "money_vnd", result.income_before_vnd,
+            role="income", metric="total_income", period=code, scope="all", source="ledger",
+        ),
+        ToolFact(
+            f"chi tiêu trung bình mỗi tháng trước điều chỉnh ({span})", "money_vnd", result.expense_before_vnd,
+            role="expense", metric="actual_expense", period=code, scope="all", source="ledger",
+        ),
+        _surplus_fact("trước", span, result.surplus_before_vnd, code),
+        ToolFact(
+            "thu nhập mỗi tháng sau điều chỉnh", "money_vnd", result.income_after_vnd,
+            role="income", metric="scenario_income", scope="all", source="simulation",
+        ),
+        ToolFact(
+            "chi tiêu mỗi tháng sau điều chỉnh", "money_vnd", result.expense_after_vnd,
+            role="expense", metric="scenario_expense", scope="all", source="simulation",
+        ),
+        _surplus_fact("sau", span, result.surplus_after_vnd, None),
     ]
+    # Signed server-computed changes (after minus before), so "giảm/tăng" has a fact to rest on.
+    facts.extend(
+        [
+            ToolFact(
+                "thay đổi chi tiêu mỗi tháng do điều chỉnh (sau trừ trước, âm là giảm)", "money_vnd",
+                result.expense_after_vnd - result.expense_before_vnd,
+                role="change", metric="scenario_expense", period=code, scope="all", source="simulation",
+            ),
+            ToolFact(
+                "thay đổi dòng tiền ròng mỗi tháng do điều chỉnh (sau trừ trước, âm là giảm)", "money_vnd",
+                result.surplus_after_vnd - result.surplus_before_vnd,
+                role="change", metric="scenario_net_cashflow", period=code, scope="all", source="simulation",
+            ),
+        ]
+    )
     note = None if months == arguments.months_basis else "fewer_months_than_requested"
     if result.target_vnd is not None:
         if result.months_to_target_before is not None:
@@ -431,13 +521,17 @@ def simulate_scenario_handler(arguments: BaseModel, context: ToolContext) -> Too
     return ToolOutcome("ok", tuple(facts), note)
 
 
-def _surplus_fact(when: str, span: str, surplus: int) -> ToolFact:
-    if surplus >= 0:
-        return ToolFact(f"thặng dư mỗi tháng {when} điều chỉnh" + (f" ({span})" if when == "trước" else ""), "money_vnd", surplus)
+def _surplus_fact(when: str, span: str, surplus: int, code: str | None) -> ToolFact:
+    """Signed monthly surplus; a negative value means a monthly shortfall and stays negative."""
     return ToolFact(
-        f"mức chi vượt thu mỗi tháng {when} điều chỉnh" + (f" ({span})" if when == "trước" else ""),
+        f"thặng dư/thiếu hụt mỗi tháng {when} điều chỉnh" + (f" ({span})" if when == "trước" else "") + " (âm là thiếu)",
         "money_vnd",
-        -surplus,
+        surplus,
+        role="net_cashflow",
+        metric="net_cashflow" if code else "scenario_net_cashflow",
+        period=code,
+        scope="all",
+        source="ledger" if code else "simulation",
     )
 
 

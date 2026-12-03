@@ -23,7 +23,7 @@ from ..read_tools import (
     ReadContextError,
     StaleReadSnapshot,
 )
-from . import compute, read, simulate
+from . import compute, control, read, simulate
 from ._support import snapshot_is_current
 from .base import ToolContext, ToolOutcome, ToolSpec
 from .simulate import MoneyExtractor
@@ -107,7 +107,7 @@ class ToolRegistry:
             return ToolOutcome("invalid_arguments", note=_validation_note(exc))
         except (ValueError, TypeError):
             return ToolOutcome("invalid_arguments", note="invalid_value")
-        if spec.kind == "simulate" and not self._amounts_supported(spec, parsed, context):
+        if (spec.kind == "simulate" or spec.name in self._money) and not self._amounts_supported(spec, parsed, context):
             return ToolOutcome("invalid_arguments", note="unsupported_amount")
         if not snapshot_is_current(context):
             return ToolOutcome("error", note="stale_snapshot")
@@ -143,6 +143,7 @@ class ToolRegistry:
 def default_registry() -> ToolRegistry:
     """The v1 tool set: three read tools, the forecast and what-if tools, compute and handoff."""
     registry = ToolRegistry()
-    for spec in (*read.SPECS, *simulate.SPECS, *compute.SPECS):
-        registry.register(spec, money_arguments=simulate.MONEY_ARGUMENTS.get(spec.name))
+    money_arguments = {**simulate.MONEY_ARGUMENTS, "handoff": control.handoff_money_arguments}
+    for spec in (*read.SPECS, *simulate.SPECS, *compute.SPECS, *control.SPECS):
+        registry.register(spec, money_arguments=money_arguments.get(spec.name))
     return registry

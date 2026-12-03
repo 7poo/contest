@@ -66,14 +66,21 @@ def profile_facts(context: dict[str, Any], *, snapshot_id: str, turn_id: int) ->
     net_worth = assessment["net_worth_vnd"]
     facts = [
         Fact(
-            "f1",
-            "tài sản ròng" if net_worth >= 0 else "mức nợ vượt tài sản",
-            "money_vnd",
-            abs(net_worth),
+            "f1", "tài sản ròng", "money_vnd", net_worth,
+            role="net_worth", metric="net_worth", scope="all", source="profile_declared",
         ),
-        Fact("f2", "tổng dư nợ", "money_vnd", assessment["total_debt_vnd"]),
-        Fact("f3", "thu nhập trung bình mỗi tháng", "money_vnd", assessment["monthly_income_basis_vnd"]),
-        Fact("f4", "chi tiêu trung bình mỗi tháng", "money_vnd", assessment["monthly_expense_basis_vnd"]),
+        Fact(
+            "f2", "tổng dư nợ", "money_vnd", assessment["total_debt_vnd"],
+            role="debt", metric="total_debt", scope="all", source="profile_declared",
+        ),
+        Fact(
+            "f3", "thu nhập trung bình mỗi tháng", "money_vnd", assessment["monthly_income_basis_vnd"],
+            role="income", metric="total_income", scope="all",
+        ),
+        Fact(
+            "f4", "chi tiêu trung bình mỗi tháng", "money_vnd", assessment["monthly_expense_basis_vnd"],
+            role="expense", metric="actual_expense", scope="all",
+        ),
     ]
     covered = _months_text(assessment["reserve_months_covered"])
     if covered is not None:
@@ -92,6 +99,7 @@ def profile_facts(context: dict[str, Any], *, snapshot_id: str, turn_id: int) ->
             "số tiền quỹ dự phòng tham khảo",
             "money_vnd",
             assessment["reserve_target_vnd"],
+            role="reserve", metric="reserve_target", scope="all", source="profile_declared",
         )
     )
     if assessment["reserve_gap_vnd"] > 0:
@@ -101,6 +109,7 @@ def profile_facts(context: dict[str, Any], *, snapshot_id: str, turn_id: int) ->
                 "số tiền quỹ dự phòng còn thiếu",
                 "money_vnd",
                 assessment["reserve_gap_vnd"],
+                role="reserve", metric="reserve_gap", scope="all", source="profile_declared",
             )
         )
     return FactSet(snapshot_id, turn_id, facts)

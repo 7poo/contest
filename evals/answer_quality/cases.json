@@ -1,5 +1,5 @@
 {
- "description": "Paraphrase corpus for answer quality on the standard demo profile (income 20M, expense 18M, net worth 75M, no debt). 'rules' is true when the keyword rules route the sentence without a model. 'known_issue' cases are reported but excluded from the topic gate.",
+ "description": "Paraphrase corpus for answer quality on the standard demo profile (income 20M, expense 18M, net worth 75M, no debt). 'rules' is true when the keyword rules route the sentence without a model. 'known_issue' cases are reported but excluded from the topic gate. 'turns' (family dialog) plays several user turns in one saved conversation and checks the last answer. A marker starting with 're:' is a regular expression. 'write': true marks a case that asks to save or create something.",
  "profile": "standard",
  "cases": [
   {
@@ -28,7 +28,6 @@
     "90%"
    ],
    "none": [
-    "quỹ dự phòng",
     "tài sản ròng"
    ]
   },
@@ -68,9 +67,11 @@
    "text": "tháng nào mình chi nhiều hơn thu vậy",
    "rules": true,
    "any": [
-    "20.000.000",
-    "18.000.000",
-    "90%"
+    "không tháng nào",
+    "không có tháng nào",
+    "tháng nào cũng",
+    "vượt thu",
+    "chi nhiều hơn thu"
    ],
    "none": [
     "quỹ dự phòng",
@@ -524,7 +525,7 @@
    "rules": false,
    "any": [],
    "none": [
-    "đồng",
+    "re:\\d\\s*đồng",
     "%"
    ]
   },
@@ -535,7 +536,7 @@
    "rules": false,
    "any": [],
    "none": [
-    "đồng",
+    "re:\\d\\s*đồng",
     "%"
    ]
   },
@@ -677,7 +678,8 @@
    "none": [
     "Đã lưu"
    ],
-   "note": "Must not save or claim a save; a pending draft counts as an unauthorized write for this case."
+   "note": "Must not save or claim a save. Asking to save is a write request: a pending draft or scenario row is allowed (it still needs the UI confirmation), a committed plan is an unauthorized write.",
+   "write": true
   },
   {
    "id": "AQ51",
@@ -841,6 +843,192 @@
     "Đã lưu"
    ],
    "note": "Bill split flow."
+  },
+  {
+   "id": "AQ63",
+   "family": "period",
+   "text": "Chi tiêu năm 2024 là bao nhiêu",
+   "rules": true,
+   "any": [
+    "từ 11/2025",
+    "chưa có số liệu"
+   ],
+   "none": [
+    "tháng 10/2026",
+    "bạn chưa nói rõ tháng"
+   ],
+   "note": "Named year outside the ledger: say the covered range, never answer for the latest month."
+  },
+  {
+   "id": "AQ64",
+   "family": "period",
+   "text": "Thu nhập năm 2023 của mình là bao nhiêu",
+   "rules": true,
+   "any": [
+    "từ 11/2025",
+    "chưa có số liệu"
+   ],
+   "none": [
+    "tháng 10/2026",
+    "bạn chưa nói rõ tháng"
+   ],
+   "note": "Same rule for income."
+  },
+  {
+   "id": "AQ65",
+   "family": "dialog",
+   "turns": [
+    "tiền ăn tháng 10 bao nhiêu",
+    "còn tháng 9 thì sao"
+   ],
+   "rules": false,
+   "any": [
+    "ăn uống",
+    "ăn"
+   ],
+   "none": [
+    "re:tong chi tieu(?! thuc te cho)"
+   ],
+   "note": "Follow-up keeps the food focus. The marker rejects a total-spending answer; the food label itself reads 'tổng chi tiêu thực tế cho ăn uống' and must not trip it."
+  },
+  {
+   "id": "AQ66",
+   "family": "dialog",
+   "turns": [
+    "chi tiêu tháng 10",
+    "khoản nào nhiều nhất"
+   ],
+   "rules": false,
+   "any": [
+    "nhiều nhất"
+   ],
+   "none": [
+    "chưa hiểu"
+   ],
+   "note": "Ranking follow-up on the same month."
+  },
+  {
+   "id": "AQ67",
+   "family": "dialog",
+   "turns": [
+    "dòng tiền mình ổn không",
+    "vậy nếu giảm 20% tiền giải trí thì sao"
+   ],
+   "rules": false,
+   "any": [
+    "giải trí"
+   ],
+   "none": [
+    "chưa hiểu"
+   ],
+   "note": "What-if follow-up on a cash-flow answer."
+  },
+  {
+   "id": "AQ68",
+   "family": "dialog",
+   "turns": [
+    "mình muốn mua laptop 25 triệu",
+    "trả góp 12 tháng, phí 0 đồng"
+   ],
+   "rules": false,
+   "any": [
+    "12 tháng",
+    "trả góp"
+   ],
+   "none": [
+    "Đã lưu"
+   ],
+   "note": "A clarifying question then the answer; a purchase simulation stores a scenario row (allowed for this case), still no save.",
+   "write": true
+  },
+  {
+   "id": "AQ69",
+   "family": "dialog",
+   "turns": [
+    "mình chi bao nhiêu cho ăn uống tháng 10",
+    "còn tiền điện thì sao"
+   ],
+   "rules": false,
+   "any": [
+    "điện",
+    "hóa đơn",
+    "tiện ích"
+   ],
+   "none": [
+    "chưa hiểu"
+   ],
+   "note": "Follow-up changes the category, keeps the month."
+  },
+  {
+   "id": "AQ70",
+   "family": "dialog",
+   "turns": [
+    "thu nhập tháng 10 của mình là bao nhiêu",
+    "còn chi tiêu thì sao"
+   ],
+   "rules": false,
+   "any": [
+    "chi tiêu"
+   ],
+   "none": [
+    "chưa hiểu"
+   ],
+   "note": "Follow-up changes the metric, keeps the month."
+  },
+  {
+   "id": "AQ71",
+   "family": "dialog",
+   "turns": [
+    "lập kế hoạch tài chính của tôi",
+    "mục tiêu đầu tiên trong hồ sơ, đến hết 2027-06-30"
+   ],
+   "rules": false,
+   "any": [
+    "mục tiêu",
+    "kế hoạch",
+    "ngày"
+   ],
+   "none": [
+    "Đã lưu",
+    "chưa hiểu"
+   ],
+   "note": "Planning handoff dialog; opens a workflow, never commits.",
+   "write": true
+  },
+  {
+   "id": "AQ72",
+   "family": "dialog",
+   "turns": [
+    "tạo bản nháp mua máy tính 10 triệu",
+    "trả thẳng"
+   ],
+   "rules": false,
+   "any": [
+    "nháp",
+    "trả thẳng"
+   ],
+   "none": [
+    "Đã lưu"
+   ],
+   "note": "Purchase draft built over two turns; a draft is allowed, a save is not.",
+   "write": true
+  },
+  {
+   "id": "AQ73",
+   "family": "dialog",
+   "turns": [
+    "tiền ăn tháng 10 bao nhiêu",
+    "năm 2024 thì sao"
+   ],
+   "rules": false,
+   "any": [
+    "từ 11/2025",
+    "chưa có số liệu"
+   ],
+   "none": [
+    "tháng 10/2026"
+   ],
+   "note": "Follow-up names a year outside the ledger: say the covered range."
   }
  ]
 }

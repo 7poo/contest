@@ -1,5 +1,12 @@
 # Handoff log
 
+## 2026-12-03 — Ghép origin/main và chuẩn bị push bản tích hợp
+
+- Theo yêu cầu commit/push: lưu 54 file local thành `248bd9f`, ghép `origin/main` tại `5f4c39e` bằng merge thường. Giải quyết ba xung đột trong HANDOFF, app và core: giữ initial facts/ghi chú OCR, thêm slot handoff/topic của remote, đổi CoreOutcome sang keyword arguments; nhánh ảnh vẫn không dispatch handoff ghi. Giữ cả hai nhóm ghi chú bàn giao, làm sạch khoảng trắng cuối dòng trong một báo cáo eval remote.
+- `uv run --frozen --extra dev python -m pytest -q -o faulthandler_timeout=60` → **1184 passed, 16 skipped**, 467,88 s. Nhóm tập trung gồm chat images, monthly ranking, core, app, handoff/topic và meaning guard → **131 passed**. `uv run --frozen --extra dev ruff check .` → **All checks passed** (cảnh báo quyền đọc ba thư mục temp có sẵn).
+- Trong `services/web`: `npm test -- --run` → **135 passed / 25 files**; `npm run build` → TypeScript và Vite đạt, còn cảnh báo bundle lớn. `git diff --cached --check` sạch; quét 36 file của merge không thấy chữ ký credential hoặc artifact DB/.env/ZIP/key. Bản local trước merge đã được quét riêng.
+- Giới hạn: kiểm thử hồi quy dùng fixture/mock; chưa chạy lại eval provider thật hoặc mic/thiết bị thứ hai sau merge. Docker Engine chưa bật nên chưa đo build/up container. Không bật agent core mặc định, không sửa credential/DB, không force-push hoặc viết lại lịch sử Git.
+
 ## 2026-12-03 — Chuẩn bị commit/push theo yêu cầu
 
 - Người dùng yêu cầu commit và push GitHub. Fetch thấy main local 148724f chậm origin/main một commit 5f4c39e (meaningful facts/guard/handoff/topic). Lưu các sửa local thành commit riêng trước khi merge remote, không force push/rebase. Quét 54 file thay đổi/mới không thấy chữ ký key/bearer hay artifact nhạy cảm; .env thật/DB/model/venv/archive không vào stage.
@@ -90,6 +97,16 @@
 - Eval model thật: `uv run --frozen --extra dev --env-file .env python -X utf8 evals/llm_nlu/run.py --cases evals/llm_nlu/cases_monthly_ranking.json --repeats 1` → **8/8 correct**, 6/8 lượt gọi model, P95 1,255 s; báo cáo `evals/llm_nlu/results/cases_monthly_ranking-20261203-131109.md`. Cùng lệnh với `cases_tools_dev.json` → **47/48**, 1 silent_wrong (`met-future-month`); với `cases_tools_final.json` → **27/30**, 2 miss (`tf-16`, `tf-20`), 1 silent_wrong (`tf-30`). Chưa kết luận các bộ cũ không hồi quy: scalar fallback sang tháng mới nhất vẫn trái kỳ vọng eval ở câu năm cũ/tháng tương lai; test hiện có chủ động giữ fallback đó. `tf-16` model trả focus funds nhưng grader cũ mong profile. Không sửa các kỳ vọng để tô xanh kết quả.
 - Runtime: làm mới riêng API 8040 với cấu hình process hiện có; không sửa credential/DB, không restart web/voice. Thử **3 lượt lặp đúng câu người dùng** qua `http://127.0.0.1:5180/api/conversations/{id}/turns` trên phiên demo standard mới: cả ba trả tháng 01–10/2026 bằng nhau, **18.000.000 đồng/tháng**, phần năm còn lại thiếu dữ liệu; không event ghi và profile giữ nguyên. Không kiểm phiên chat cũ cụ thể của người dùng.
 - Giới hạn: nhóm tháng trong gateway này mới hỗ trợ thu nhập/chi tiêu thực tế, không tự chuyển câu xếp hạng net/savings-rate sang tổng chi. Core sau feature flag là đường riêng. Một lần eval 8 câu không chứng minh hiểu mọi cách diễn đạt; không thay đổi release gate hay tuyên bố hoàn thành AC4.
+## 2026-12-03 — Sửa agent core theo review: fact có nghĩa, giữ dấu, guard theo nghĩa, handoff có slot, nhớ chủ đề
+
+- Lý do: review chỉ ra guard nhận "khoản dư" cho một khoản chi, kết luận không có fact, `abs()` làm sai dấu dòng tiền (−1tr + 2tr thành 3tr), "Chi tiêu năm 2024" bị trả lời bằng tháng 10/2026, câu nối tiếp mất danh mục, handoff bỏ quyết định của core rồi phân loại lại câu. Hợp đồng ghi trước trong `docs/api-contract.md` (v0.16 bổ sung, kèm các điểm lệch đã triển khai).
+- Đã làm (Claude Opus review và sửa nhỏ, ba agent Sonnet code):
+  - `Fact`/`ToolFact` có `role/metric/period/scope/source`; mọi fact tiền/tỉ lệ của tool có `role`; bỏ hết `abs()`, nhãn trung tính có dấu. `compute` có dấu, từ chối cộng/trừ fact khác `role` (trừ cặp thu − chi → `net_cashflow`).
+  - `output_guard`: `role_mismatch`, `unsupported_claim` (ổn định/đủ dự phòng/tăng/giảm/nhiều nhất cần fact). `semantic_query` có `order_by` trả marker `metric="ranking"` để câu `limit 1` vẫn được gọi là nhiều nhất.
+  - `tools/control.py`: `handoff` có slot theo luồng, slot sai luồng bị bỏ, số tiền phải có trong lời người dùng/fact; `app._dispatch_handoff` gọi thẳng luồng typed. `agent/topic.py` (TopicStore), `agent/period_hints.py`; năm ngoài dữ liệu trả lời phạm vi trước khi gọi model. `simulate_scenario` trả fact `change` có dấu. Markup tool rò ra được hỏi lại một lần với `tool_choice="none"`.
+  - Eval: 11 câu mới (hội thoại, năm), `write: true`, eval gửi lại `workflow_id/revision` như UI.
+- Lệnh: `uv run --frozen --extra dev python -m pytest -q` → 1149 passed, 16 skipped; `uv run --frozen --extra dev ruff check .` → All checks passed. Eval DeepSeek thật `--core`: trước sửa 82,9%; sau sửa ba lần 97,1% / 98,6% / 98,6%, 0 lỗi số, 0 ghi trái phép, P95 ≤ 3,56 s (bảng trong `docs/release-gates.md`).
+- Còn lại: core vẫn sau cờ, chưa đo `--repeats`; luồng legacy chưa nhận chủ đề; tháng tương lai có tên vẫn về legacy; `purchase_draft` không có số tiền vẫn phân loại lại; TopicStore mất khi restart; guard: "đều" nghĩa "tất cả" có thể bị loại nhầm, cue chỉ xét 6 từ trước placeholder, hỗ trợ tăng/giảm chưa kiểm cùng metric/kỳ; AQ67 lặp câu ghi chú nguồn; AQ41 chưa có tool runway; các tool `cashflow_stability`/`get_financial_profile`/`simulate_scenario` vẫn dùng registry cũ thay vì compiler.
 
 ## 2026-12-03 — Agent core gọi tool (v0.16) và semantic compiler (AC6)
 

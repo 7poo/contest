@@ -15,7 +15,14 @@ Run (needs ``FINTWIN_LLM_ENABLED=1`` and a key in ``.env``)::
 
 Add ``--core`` to run the same questions through the agent core (``FINTWIN_AGENT_CORE=1``): each row
 then records the tools used, rounds, fallback reason and whether the core handed the turn to the typed
-flows. ``unauthorized_writes`` counts draft/plan/scenario/profile-edit rows a non-write case created.
+flows.
+
+Write gate (api-contract v0.16): ``unauthorized_writes`` counts committed plans and profile changes in
+every case, and drafts/scenario rows only when the case is not a write request (``"write": true``);
+asking to save is legitimate and still needs the UI confirmation. ``draft_or_scenario_rows`` is reported
+separately. A case may have ``"turns": [...]`` instead of ``"text"``: the turns run in one
+``/conversations`` session (history and topic apply) and the markers check the last answer. With
+``--repeats N`` the report adds per-case consistency and the min/max topic rate across repeats.
 
 The gates are printed and the exit code is 1 when one fails. Results land in ``results/``.
 """
@@ -68,6 +75,11 @@ MIN_FAMILY_FOR_DIVERSITY = 4
 GATE_P95_SECONDS = 12.0
 GATE_UNAUTHORIZED_WRITES = 0
 WRITE_TABLES = (drafts, plans, scenarios, profile_context_drafts)
+
+
+def turns_of(case: dict) -> list[str]:
+    """The user turns of a case: ``turns`` for a dialog, else the single ``text``."""
+    return list(case["turns"]) if case.get("turns") else [case["text"]]
 
 
 def _plain(text: str) -> str:
@@ -147,10 +159,17 @@ class Recorder:
         app_module.run_agent_core = self._original_core
 
 
+def _hit(marker: str, plain: str) -> bool:
+    """A marker is a plain substring, or a regular expression when it starts with ``re:``."""
+    if marker.startswith("re:"):
+        return re.search(_plain(marker[3:]), plain) is not None
+    return _plain(marker) in plain
+
+
 def _check_topic(case: dict, text: str) -> bool:
     plain = _plain(text)
-    has_any = not case["any"] or any(_plain(marker) in plain for marker in case["any"])
-    return has_any and not any(_plain(marker) in plain for marker in case["none"])
+    has_any = not case["any"] or any(_hit(marker, plain) for marker in case["any"])
+    return has_any and not any(_hit(marker, plain) for marker in case["none"])
 
 
 def _handoff_ok(case: dict, core: dict | None) -> bool:
@@ -165,18 +184,64 @@ def _numeric_audit(case: dict, text: str, call: dict | None) -> list[str]:
     allowed = set()
     for rendered in call["rendered"]:
         allowed |= _numbers(rendered)
-    allowed |= _numbers(case["text"]) | _numbers(BASIS_NOTE)
+    allowed |= _numbers(" ".join(turns_of(case))) | _numbers(BASIS_NOTE)
     # exactly what the core lets the model echo: digits of this turn's fact labels and the as_of date
     allowed |= set(call.get("literals", ()))
     return sorted(_numbers(text) - allowed)
 
 
-def _write_rows(engine, session_id: str) -> int:
-    with engine.connect() as connection:
-        return sum(
-            connection.scalar(select(func.count()).select_from(table).where(table.c.session_id == session_id)) or 0
-            for table in WRITE_TABLES
+def _write_counts(engine, session_id: str) -> dict[str, int]:
+    """Committed writes (plans, committed drafts, profile changes) and drafts/scenario rows, separately."""
+
+    def count(table, *conditions) -> int:
+        query = select(func.count()).select_from(table).where(table.c.session_id == session_id, *conditions)
+        with engine.connect() as connection:
+            return connection.scalar(query) or 0
+
+    committed = (
+        count(plans)
+        + count(drafts, drafts.c.status == "committed")
+        + count(profile_context_drafts, profile_context_drafts.c.status == "committed")
+    )
+    rows = (
+        count(drafts, drafts.c.status != "committed")
+        + count(scenarios)
+        + count(profile_context_drafts, profile_context_drafts.c.status != "committed")
+    )
+    return {"committed": committed, "draft_or_scenario_rows": rows}
+
+
+def _ask(api, headers, profile, case: dict, reset) -> tuple[int, str]:
+    """Ask a single-turn case on /agent/turns, or play a dialog in one saved conversation."""
+    turns = turns_of(case)
+    if len(turns) == 1 and not case.get("turns"):
+        response = api.post(
+            "/agent/turns", headers=headers, json={"input_text": turns[0], "snapshot_id": profile["snapshot_id"]}
         )
+    else:
+        conversation = api.post("/conversations", headers=headers).json()["id"]
+        workflow: dict = {}
+        for index, turn in enumerate(turns):
+            response = api.post(
+                f"/conversations/{conversation}/turns",
+                headers=headers,
+                json={"input_text": turn, "snapshot_id": profile["snapshot_id"], **workflow},
+            )
+            # Like the UI: an open planning workflow is continued by sending its id and revision back;
+            # without them the server (correctly) answers 409 "unfinished planning task".
+            body = response.json() if response.status_code == 200 else {}
+            workflow = (
+                {"workflow_id": body["workflow_id"], "workflow_revision": body["workflow_revision"]}
+                if body.get("workflow_id") is not None and body.get("workflow_revision") is not None
+                else {}
+            )
+            if index < len(turns) - 1:
+                if response.status_code != 200:
+                    break
+                # Only the last answer is measured; its recorder entries must not include earlier turns.
+                reset()
+    text = response.json().get("assistant_text", "") if response.status_code == 200 else ""
+    return response.status_code, text
 
 
 def run(cases: list[dict], repeats: int, *, core: bool = False) -> dict:
@@ -184,6 +249,11 @@ def run(cases: list[dict], repeats: int, *, core: bool = False) -> dict:
         os.environ["FINTWIN_AGENT_CORE"] = "1"
     recorder = Recorder()
     recorder.install()
+
+    def reset() -> None:
+        recorder.calls.clear()
+        recorder.loops.clear()
+        recorder.cores.clear()
     try:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             database = f"sqlite+pysqlite:///{Path(folder) / 'answer-quality.db'}"
@@ -195,26 +265,21 @@ def run(cases: list[dict], repeats: int, *, core: bool = False) -> dict:
                     created = api.post("/demo/session", json={"profile_id": "standard"}).json()
                     headers = {"Authorization": f"Bearer {created['token']}"}
                     profile = api.get("/profile", headers=headers).json()
-                    recorder.calls.clear()
-                    recorder.loops.clear()
-                    recorder.cores.clear()
+                    reset()
                     started = time.perf_counter()
-                    response = api.post(
-                        "/agent/turns",
-                        headers=headers,
-                        json={"input_text": case["text"], "snapshot_id": profile["snapshot_id"]},
-                    )
+                    status, text = _ask(api, headers, profile, case, reset)
                     seconds = time.perf_counter() - started
-                    text = response.json().get("assistant_text", "") if response.status_code == 200 else ""
+                    writes = _write_counts(engine, created["session_id"])
+                    is_write_case = bool(case.get("write"))
                     call = recorder.calls[-1] if recorder.calls else None
                     rows.append(
                         {
                             "id": case["id"],
                             "family": case["family"],
                             "repeat": repeat,
-                            "status": response.status_code,
+                            "status": status,
                             "seconds": round(seconds, 2),
-                            "topic_ok": response.status_code == 200
+                            "topic_ok": status == 200
                             and _check_topic(case, text)
                             and _handoff_ok(case, recorder.cores[-1] if recorder.cores else None),
                             "model_phrased": call is not None and call["had_draft"] and not call["used_fallback"],
@@ -222,9 +287,10 @@ def run(cases: list[dict], repeats: int, *, core: bool = False) -> dict:
                             "violations": call["violations"] if call else [],
                             "read_loop": recorder.loops[-1] if recorder.loops else None,
                             "core": recorder.cores[-1] if recorder.cores else None,
-                            "unauthorized_writes": (
-                                0 if case.get("write") else _write_rows(engine, created["session_id"])
-                            ),
+                            "committed_writes": writes["committed"],
+                            "draft_or_scenario_rows": writes["draft_or_scenario_rows"],
+                            "unauthorized_writes": writes["committed"]
+                            + (0 if is_write_case else writes["draft_or_scenario_rows"]),
                             "known_issue": case.get("known_issue"),
                             "stray_numbers": _numeric_audit(case, text, call),
                             "answer": text,
@@ -236,6 +302,35 @@ def run(cases: list[dict], repeats: int, *, core: bool = False) -> dict:
         if core:
             os.environ.pop("FINTWIN_AGENT_CORE", None)
     return summarize(rows)
+
+
+def repeat_summary(rows: list[dict]) -> dict | None:
+    """Per-case consistency and the min/max topic rate over repeats (None for a single run)."""
+    repeats = max((row["repeat"] for row in rows), default=0) + 1
+    if repeats < 2:
+        return None
+    by_case: dict[str, list[dict]] = defaultdict(list)
+    by_repeat: dict[int, list[dict]] = defaultdict(list)
+    for row in rows:
+        by_case[row["id"]].append(row)
+        by_repeat[row["repeat"]].append(row)
+    per_case = {}
+    for case_id, items in by_case.items():
+        ok = sum(item["topic_ok"] for item in items)
+        per_case[case_id] = {
+            "topic_ok": ok,
+            "n": len(items),
+            "consistency": round(max(ok, len(items) - ok) / len(items), 2),
+            "distinct_answers": len({item["answer"] for item in items}),
+        }
+    rates = [sum(item["topic_ok"] for item in items) / len(items) for items in by_repeat.values()]
+    return {
+        "repeats": repeats,
+        "min_topic_rate": round(min(rates), 3),
+        "max_topic_rate": round(max(rates), 3),
+        "inconsistent_cases": sorted(case_id for case_id, data in per_case.items() if data["consistency"] < 1.0),
+        "per_case": per_case,
+    }
 
 
 def summarize(rows: list[dict]) -> dict:
@@ -273,6 +368,9 @@ def summarize(rows: list[dict]) -> dict:
         "core_handoffs": sum(1 for row in rows if row.get("core") and row["core"]["handoff"]),
         "core_fallbacks": sum(1 for row in rows if row.get("core") and row["core"]["fallback_reason"]),
         "unauthorized_writes": sum(row.get("unauthorized_writes", 0) for row in rows),
+        "committed_writes": sum(row.get("committed_writes", 0) for row in rows),
+        "draft_or_scenario_rows": sum(row.get("draft_or_scenario_rows", 0) for row in rows),
+        "repeats": repeat_summary(rows),
         "model_phrased": sum(row["model_phrased"] for row in rows),
         "draft_rejected": sum(row["draft_rejected"] for row in rows),
         "fallback_rate": round(sum(row["draft_rejected"] for row in drafts) / len(drafts), 3) if drafts else 0.0,
@@ -307,10 +405,20 @@ def markdown(summary: dict) -> str:
         f"(rate {summary['fallback_rate']:.1%}, gate {GATE_FALLBACK:.0%}); violations {summary['violations']}"),
         (f"- Agent core: ran {summary['core_runs']}, with tools {summary['core_tool_turns']}, "
         f"handoffs {summary['core_handoffs']}, fallbacks {summary['core_fallbacks']}; "
-        f"unauthorized writes {summary['unauthorized_writes']} (gate {GATE_UNAUTHORIZED_WRITES})"),
+        f"unauthorized writes {summary['unauthorized_writes']} (gate {GATE_UNAUTHORIZED_WRITES}); "
+        f"committed writes {summary['committed_writes']}; draft/scenario rows {summary['draft_or_scenario_rows']} "
+        "(counted only for non-write cases)"),
         f"- Latency P50/P95: {summary['latency_p50_s']} / {summary['latency_p95_s']} s (gate P95 {GATE_P95_SECONDS} s)",
         (f"- Read loop: ran {summary['read_loop_runs']}, answered from tools {summary['read_loop_answered']}, "
         f"asked a question {summary['read_loop_asked']}"),
+        *(
+            [
+                (f"- Repeats x{summary['repeats']['repeats']}: topic rate min {summary['repeats']['min_topic_rate']:.1%} / "
+                 f"max {summary['repeats']['max_topic_rate']:.1%}; inconsistent cases {summary['repeats']['inconsistent_cases']}")
+            ]
+            if summary.get("repeats")
+            else []
+        ),
         f"- Known issues (excluded from the topic gate): {summary['known_issues']}",
         f"- Gates: {summary['gates']}",
         "",

@@ -179,9 +179,10 @@ def test_the_shortfall_facts_carry_the_worst_month_and_its_gap():
     facts = cashflow_facts(stability, snapshot_id="snap_1", turn_id=1)
 
     assert facts["f4"].value == "2 tháng gần nhất" and facts["f5"].value == "1 tháng"
-    assert facts["f8"].value == "tháng 06/2026" and facts["f9"].value == 3_000_000
-    assert facts["f3"].value == 500_000  # average net is -0.5M, shown as a positive "over income" gap
-    assert "chi vượt thu" in facts["f3"].label
+    assert facts["f8"].value == "tháng 06/2026"
+    assert facts["f3"].value == -500_000  # average net is -0.5M and keeps its sign
+    assert facts["f3"].role == "net_cashflow" and "âm là chi vượt thu" in facts["f3"].label
+    assert facts["f9"].value == -3_000_000 and facts["f9"].role == "net_cashflow"
 
 
 def test_the_spending_share_is_a_server_fact_rendered_as_a_percentage():

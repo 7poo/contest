@@ -412,9 +412,13 @@ def test_tool_runs_the_structured_shape_through_the_compiler(env):
         context,
     )
     assert outcome.status == "ok"
-    assert [fact.value for fact in outcome.facts] == [5_000_000, 4_500_000, 3_500_000]
-    assert all("tháng 10/2026" in fact.label and fact.kind == "money_vnd" for fact in outcome.facts)
-    assert "nhà ở" in outcome.facts[0].label
+    *rows, ranking = outcome.facts
+    assert [fact.value for fact in rows] == [5_000_000, 4_500_000, 3_500_000]
+    assert all("tháng 10/2026" in fact.label and fact.kind == "money_vnd" for fact in rows)
+    assert "nhà ở" in rows[0].label
+    # The server ranked the rows; this marker is what lets the guard accept "nhiều nhất" for limit 1.
+    assert (ranking.kind, ranking.metric, ranking.role) == ("text", "ranking", "label")
+    assert "từ cao xuống thấp" in ranking.value
     legacy = registry.execute(
         "semantic_query",
         {
@@ -440,9 +444,9 @@ def test_tool_labels_months_net_cashflow_and_ratio(env):
         context,
     )
     assert [(fact.label, fact.value) for fact in net.facts] == [
-        ("thặng dư (thu trừ chi) tháng 08/2026", 2_000_000),
-        ("thặng dư (thu trừ chi) tháng 09/2026", 2_000_000),
-        ("thặng dư (thu trừ chi) tháng 10/2026", 2_000_000),
+        ("dòng tiền ròng (thu trừ chi) tháng 08/2026", 2_000_000),
+        ("dòng tiền ròng (thu trừ chi) tháng 09/2026", 2_000_000),
+        ("dòng tiền ròng (thu trừ chi) tháng 10/2026", 2_000_000),
     ]
     rate = registry.execute(
         "semantic_query",

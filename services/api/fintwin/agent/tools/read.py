@@ -32,10 +32,13 @@ from ...semantic.query import SemanticQuery, execute_semantic_query
 from ..insights import period_label
 from ._support import (
     category_text,
+    group_period,
     load_profile,
+    metric_role,
     metric_text,
     month_text,
     monthly_series,
+    period_code,
     vn_date,
     window_text,
 )
@@ -85,9 +88,27 @@ def _group_name(group_by: str, key: str) -> str:
     return key
 
 
+def _ranking_fact(metric: str, direction: str) -> ToolFact:
+    """Marker that the server ranked the rows above, so one top row (limit 1) still backs "nhiều nhất"."""
+    order = "từ cao xuống thấp" if direction == "desc" else "từ thấp lên cao"
+    definition = semantic_defs.METRICS.get(metric)
+    return ToolFact(
+        "các dòng trên đã được máy chủ xếp hạng theo",
+        "text",
+        f"{definition.label_vi if definition else metric_text(metric)} {order}",
+        role="label",
+        metric="ranking",
+        source="ledger",
+    )
+
+
 def _metric_facts(result: dict[str, Any], query: SemanticQuery) -> ToolOutcome:
     metric = str(result["metric"])
-    period = period_label(date.fromisoformat(result["period_start"]), date.fromisoformat(result["period_end"]))
+    start, end = date.fromisoformat(result["period_start"]), date.fromisoformat(result["period_end"])
+    period = period_label(start, end)
+    code = period_code(start, end)
+    role = metric_role(metric)
+    scope_code = query.category or "all"
     subject = metric_text(metric)
     groups = result.get("groups")
     ratio = result["unit"] == "ratio"
@@ -97,13 +118,21 @@ def _metric_facts(result: dict[str, Any], query: SemanticQuery) -> ToolOutcome:
         facts: list[ToolFact] = []
         for group in groups[:MAX_GROUP_FACTS]:
             name = _group_name(query.group_by, group["key"])
-            if metric == "net_cashflow":
-                net = int(group["value"])
-                label = f"mức chi vượt thu {name}" if net < 0 else f"thặng dư (thu trừ chi) {name}"
-                facts.append(ToolFact(label, "money_vnd", abs(net)))
-                continue
             label = f"{subject} {name}" if query.group_by in ("month", "date") else f"{subject} {name} {period}"
-            facts.append(ToolFact(label, "money_vnd", int(group["value"])))
+            facts.append(
+                ToolFact(
+                    label,
+                    "ratio" if ratio else "money_vnd",
+                    Decimal(str(group["value"])) if ratio else int(group["value"]),
+                    role=role,  # type: ignore[arg-type]
+                    metric=metric,
+                    period=group_period(query.group_by, group["key"], code),
+                    scope=group["key"] if query.group_by == "category" else scope_code,
+                    source="ledger",
+                )
+            )
+        if query.order_by == "amount_desc":
+            facts.append(_ranking_fact(metric, "desc"))
         return ToolOutcome("ok", tuple(facts), "groups_truncated" if len(groups) > MAX_GROUP_FACTS else None)
     value = result["value"]
     if value is None:
@@ -111,10 +140,24 @@ def _metric_facts(result: dict[str, Any], query: SemanticQuery) -> ToolOutcome:
     if query.category is not None:
         subject += f" cho {category_text(query.category)}"
     if ratio:
-        return ToolOutcome("ok", (ToolFact(f"{subject} {period}", "ratio", Decimal(str(value))),))
-    if metric == "net_cashflow" and value < 0:
-        return ToolOutcome("ok", (ToolFact(f"mức chi vượt thu {period}", "money_vnd", -int(value)),))
-    return ToolOutcome("ok", (ToolFact(f"{subject} {period}", "money_vnd", int(value)),))
+        return ToolOutcome(
+            "ok",
+            (
+                ToolFact(
+                    f"{subject} {period}", "ratio", Decimal(str(value)),
+                    role=role, metric=metric, period=code, scope=scope_code, source="ledger",  # type: ignore[arg-type]
+                ),
+            ),
+        )
+    return ToolOutcome(
+        "ok",
+        (
+            ToolFact(
+                f"{subject} {period}", "money_vnd", int(value),
+                role=role, metric=metric, period=code, scope=scope_code, source="ledger",  # type: ignore[arg-type]
+            ),
+        ),
+    )
 
 
 def _count_facts(result: dict[str, Any], query: SemanticQuery) -> ToolOutcome:
@@ -152,19 +195,35 @@ def _list_facts(result: dict[str, Any]) -> ToolOutcome:
                 f"giao dịch {_DIRECTION_TEXT[row['direction']]} {category_text(row['category'])} ngày {when}",
                 "money_vnd",
                 int(row["amount_vnd"]),
+                role="income" if row["direction"] == "income" else "expense",
+                metric="transaction_amount",
+                period=row["date"],
+                scope=row["category"],
+                source="ledger",
             )
         )
     return ToolOutcome("ok", tuple(facts))
 
 
 def _forecast_facts(result: dict[str, Any]) -> ToolOutcome:
-    month = month_text(str(result["forecast_month"]))
+    key = str(result["forecast_month"])
+    month = month_text(key)
     return ToolOutcome(
         "ok",
         (
-            ToolFact(f"thu nhập dự báo {month}", "money_vnd", int(result["predicted_income_vnd"])),
-            ToolFact(f"chi tiêu dự báo {month}", "money_vnd", int(result["predicted_expense_vnd"])),
-            ToolFact(f"dòng tiền ròng dự báo {month} (thu trừ chi)", "money_vnd", int(result["predicted_net_vnd"])),
+            ToolFact(
+                f"thu nhập dự báo {month}", "money_vnd", int(result["predicted_income_vnd"]),
+                role="income", metric="forecast_income", period=key, scope="all", source="forecast",
+            ),
+            ToolFact(
+                f"chi tiêu dự báo {month}", "money_vnd", int(result["predicted_expense_vnd"]),
+                role="expense", metric="forecast_expense", period=key, scope="all", source="forecast",
+            ),
+            ToolFact(
+                f"dòng tiền ròng dự báo {month} (thu trừ chi, âm là thiếu hụt)", "money_vnd",
+                int(result["predicted_net_vnd"]),
+                role="net_cashflow", metric="forecast_net_cashflow", period=key, scope="all", source="forecast",
+            ),
         ),
     )
 
@@ -176,11 +235,17 @@ def _counterparty_facts(result: dict[str, Any]) -> ToolOutcome:
     groups = result.get("groups") or []
     if not groups:
         return ToolOutcome("no_data", note="no_ledger_rows")
+    cp_code = period_code(
+        date.fromisoformat(result["period"]["start_date"]), date.fromisoformat(result["period"]["end_date"])
+    )
     facts: list[ToolFact] = []
     for rank, group in enumerate(groups, start=1):
         facts.append(ToolFact(f"tên bên nhận xếp hạng {rank} theo số tiền chi {period}", "text", str(group["alias"])))
         facts.append(
-            ToolFact(f"số tiền chi cho bên nhận xếp hạng {rank} {period}", "money_vnd", int(group["amount_vnd"]))
+            ToolFact(
+                f"số tiền chi cho bên nhận xếp hạng {rank} {period}", "money_vnd", int(group["amount_vnd"]),
+                role="expense", metric="counterparty_expense", period=cp_code, scope="all", source="ledger",
+            )
         )
     return ToolOutcome("ok", tuple(facts))
 
@@ -298,6 +363,9 @@ def _filter_text(query: StructuredQuery) -> str:
 
 def _structured_facts(result: CompilerResult, query: StructuredQuery) -> ToolOutcome:
     period = _structured_period(result)
+    row_code = period_code(result.period_start, result.period_end)
+    categories = query.filters.active().get("category", [])
+    scope_code = categories[0] if len(categories) == 1 else "all"
     scope_text = _filter_text(query)
     grouped = bool(result.dimensions)
     by_row_period = not any(dimension in ("month", "date") for dimension in result.dimensions)
@@ -311,20 +379,22 @@ def _structured_facts(result: CompilerResult, query: StructuredQuery) -> ToolOut
         suffix = f" {name}" if grouped else ""
         if by_row_period:
             suffix += f" {period}"
+        label = f"{semantic_defs.METRICS[row.metric].label_vi}{scope_text}{suffix}"
+        meaning = {
+            "role": metric_role(row.metric),
+            "metric": row.metric,
+            "period": group_period("month", row.group["month"], row_code)
+            if "month" in row.group
+            else group_period("date", row.group["date"], row_code)
+            if "date" in row.group
+            else row_code,
+            "scope": row.group.get("category", scope_code),
+            "source": "ledger",
+        }
         if row.unit == "ratio":
-            facts.append(ToolFact(f"{semantic_defs.METRICS[row.metric].label_vi}{scope_text}{suffix}", "ratio", Decimal(row.value)))
+            facts.append(ToolFact(label, "ratio", Decimal(row.value), **meaning))  # type: ignore[arg-type]
             continue
-        value = int(row.value)
-        if row.metric == "net_cashflow":
-            if value < 0:
-                label = f"mức chi vượt thu{scope_text}{suffix}"
-            elif grouped:
-                label = f"thặng dư (thu trừ chi){scope_text}{suffix}"
-            else:
-                label = f"{semantic_defs.METRICS[row.metric].label_vi}{scope_text}{suffix}"
-            facts.append(ToolFact(label, "money_vnd", abs(value)))
-            continue
-        facts.append(ToolFact(f"{semantic_defs.METRICS[row.metric].label_vi}{scope_text}{suffix}", "money_vnd", value))
+        facts.append(ToolFact(label, "money_vnd", int(row.value), **meaning))  # type: ignore[arg-type]
     if not facts:
         return ToolOutcome("no_data", note="no_ledger_rows")
     note = None
@@ -334,7 +404,10 @@ def _structured_facts(result: CompilerResult, query: StructuredQuery) -> ToolOut
         note = "partial_month"
     elif skipped_undefined:
         note = "undefined_ratio_skipped"
-    return ToolOutcome("ok", tuple(facts[:MAX_STRUCTURED_FACTS]), note)
+    kept = facts[:MAX_STRUCTURED_FACTS]
+    if query.order_by is not None and grouped:
+        kept.append(_ranking_fact(query.order_by.metric, query.order_by.direction))
+    return ToolOutcome("ok", tuple(kept), note)
 
 
 def semantic_query_handler(arguments: BaseModel, context: ToolContext) -> ToolOutcome:
@@ -375,33 +448,74 @@ def profile_handler(_arguments: BaseModel, context: ToolContext) -> ToolOutcome:
     basis_months = assessment.get("actual_basis_months") or []
     basis = f"theo {window_text(basis_months)}" if basis_months else "theo khoản định kỳ đã khai báo"
     net_worth = assessment["net_worth_vnd"]
+    basis_source = "ledger" if basis_months else "profile_declared"
+    basis_period = (
+        period_code(date.fromisoformat(basis_months[0] + "-01"), date.fromisoformat(basis_months[-1] + "-01"))
+        if basis_months
+        else context.as_of.isoformat()[:7]
+    )
+    declared = "profile_declared"
+    as_of_day = context.as_of.isoformat()
     facts = [
         ToolFact(
-            "tài sản ròng hiện tại" if net_worth >= 0 else "mức nợ vượt tài sản hiện tại",
+            "tài sản ròng hiện tại (âm là nợ nhiều hơn tài sản)",
             "money_vnd",
-            abs(net_worth),
+            net_worth,
+            role="net_worth", metric="net_worth", period=as_of_day, scope="all", source=declared,
         ),
-        ToolFact("tổng dư nợ hiện tại", "money_vnd", assessment["total_debt_vnd"]),
-        ToolFact(f"thu nhập trung bình mỗi tháng {basis}", "money_vnd", assessment["monthly_income_basis_vnd"]),
-        ToolFact(f"chi tiêu trung bình mỗi tháng {basis}", "money_vnd", assessment["monthly_expense_basis_vnd"]),
+        ToolFact(
+            "tổng dư nợ hiện tại", "money_vnd", assessment["total_debt_vnd"],
+            role="debt", metric="total_debt", period=as_of_day, scope="all", source=declared,
+        ),
+        ToolFact(
+            f"thu nhập trung bình mỗi tháng {basis}", "money_vnd", assessment["monthly_income_basis_vnd"],
+            role="income", metric="total_income", period=basis_period, scope="all", source=basis_source,
+        ),
+        ToolFact(
+            f"chi tiêu trung bình mỗi tháng {basis}", "money_vnd", assessment["monthly_expense_basis_vnd"],
+            role="expense", metric="actual_expense", period=basis_period, scope="all", source=basis_source,
+        ),
     ]
     covered = _months_text(assessment["reserve_months_covered"])
     if covered is not None:
-        facts.append(ToolFact("quỹ dự phòng hiện đủ chi tiêu trong", "text", covered))
+        facts.append(
+            ToolFact("quỹ dự phòng hiện đủ chi tiêu trong", "text", covered, role="reserve", metric="reserve_coverage", period=as_of_day, scope="all", source=declared)
+        )
     facts.append(
         ToolFact(
             "mức quỹ dự phòng tham khảo",
             "text",
             f"{assessment['reserve_target_months']} tháng chi tiêu",
+            role="reserve", metric="reserve_target_months", period=as_of_day, scope="all", source=declared,
         )
     )
-    facts.append(ToolFact("số tiền quỹ dự phòng tham khảo", "money_vnd", assessment["reserve_target_vnd"]))
+    facts.append(
+        ToolFact(
+            "số tiền quỹ dự phòng tham khảo", "money_vnd", assessment["reserve_target_vnd"],
+            role="reserve", metric="reserve_target", period=as_of_day, scope="all", source=declared,
+        )
+    )
     if assessment["reserve_gap_vnd"] > 0:
-        facts.append(ToolFact("số tiền quỹ dự phòng còn thiếu", "money_vnd", assessment["reserve_gap_vnd"]))
+        facts.append(
+            ToolFact(
+                "số tiền quỹ dự phòng còn thiếu", "money_vnd", assessment["reserve_gap_vnd"],
+                role="reserve", metric="reserve_gap", period=as_of_day, scope="all", source=declared,
+            )
+        )
     for index, goal in enumerate(profile["goals"][:MAX_GOAL_FACTS], start=1):
-        facts.append(ToolFact(f"tên mục tiêu thứ {index}", "text", goal["name"]))
-        facts.append(ToolFact(f"số tiền cần có của mục tiêu thứ {index}", "money_vnd", goal["target_vnd"]))
-        facts.append(ToolFact(f"số tiền đã có cho mục tiêu thứ {index}", "money_vnd", goal["funded_vnd"]))
+        facts.append(ToolFact(f"tên mục tiêu thứ {index}", "text", goal["name"], role="label"))
+        facts.append(
+            ToolFact(
+                f"số tiền cần có của mục tiêu thứ {index}", "money_vnd", goal["target_vnd"],
+                role="goal_amount", metric="goal_target", scope="goal", source=declared,
+            )
+        )
+        facts.append(
+            ToolFact(
+                f"số tiền đã có cho mục tiêu thứ {index}", "money_vnd", goal["funded_vnd"],
+                role="goal_amount", metric="goal_funded", scope="goal", source=declared,
+            )
+        )
         facts.append(ToolFact(f"hạn của mục tiêu thứ {index}", "date", date.fromisoformat(goal["deadline"])))
     return ToolOutcome("ok", tuple(facts), "basis_declared" if not basis_months else None)
 
@@ -424,44 +538,72 @@ def cashflow_stability_handler(arguments: BaseModel, context: ToolContext) -> To
         return ToolOutcome("no_data", note="not_enough_months")
     span = window_text([row["month"] for row in stability["months"]])
     avg_net = stability["avg_net_vnd"]
+    months_keys = [row["month"] for row in stability["months"]]
+    period = months_keys[0] if len(months_keys) == 1 else f"{months_keys[0]}..{months_keys[-1]}"
+    meaning = {"period": period, "scope": "all", "source": "ledger"}
     facts = [
-        ToolFact(f"thu nhập trung bình mỗi tháng ({span})", "money_vnd", stability["avg_income_vnd"]),
-        ToolFact(f"chi tiêu trung bình mỗi tháng ({span})", "money_vnd", stability["avg_expense_vnd"]),
         ToolFact(
-            f"thặng dư trung bình mỗi tháng ({span})" if avg_net >= 0 else f"mức chi vượt thu trung bình mỗi tháng ({span})",
-            "money_vnd",
-            abs(avg_net),
+            f"thu nhập trung bình mỗi tháng ({span})", "money_vnd", stability["avg_income_vnd"],
+            role="income", metric="total_income", **meaning,  # type: ignore[arg-type]
         ),
-        ToolFact("số tháng trọn vẹn đã xét", "count", stability["months_count"]),
-        ToolFact(f"số tháng chi vượt thu ({span})", "count", stability["shortfall_months"]),
+        ToolFact(
+            f"chi tiêu trung bình mỗi tháng ({span})", "money_vnd", stability["avg_expense_vnd"],
+            role="expense", metric="actual_expense", **meaning,  # type: ignore[arg-type]
+        ),
+        ToolFact(
+            f"dòng tiền ròng trung bình mỗi tháng ({span}; âm là chi vượt thu)",
+            "money_vnd",
+            avg_net,
+            role="net_cashflow", metric="net_cashflow", **meaning,  # type: ignore[arg-type]
+        ),
+        ToolFact("số tháng trọn vẹn đã xét", "count", stability["months_count"], role="months", metric="months_count"),
+        ToolFact(
+            f"số tháng chi vượt thu ({span})", "count", stability["shortfall_months"],
+            role="months", metric="shortfall_months", **meaning,  # type: ignore[arg-type]
+        ),
         ToolFact(
             f"chênh lệch thu nhập giữa tháng cao nhất và thấp nhất ({span})",
             "money_vnd",
             stability["income_swing_vnd"],
+            role="other", metric="income_swing", **meaning,  # type: ignore[arg-type]
         ),
         ToolFact(
             f"chênh lệch chi tiêu giữa tháng cao nhất và thấp nhất ({span})",
             "money_vnd",
             stability["expense_swing_vnd"],
+            role="other", metric="expense_swing", **meaning,  # type: ignore[arg-type]
         ),
-        ToolFact(f"nhận định độ đều của dòng tiền ({span})", "text", _VERDICT_TEXT[stability["verdict"]]),
-        ToolFact(f"nhận định mức chi tiêu so với thu nhập ({span})", "text", _SPENDING_TEXT[stability["spending_level"]]),
+        ToolFact(
+            f"nhận định độ đều của dòng tiền ({span})", "text", _VERDICT_TEXT[stability["verdict"]],
+            role="verdict", metric="cashflow_stability", period=period, scope="all", source="ledger",
+        ),
+        ToolFact(
+            f"nhận định mức chi tiêu so với thu nhập ({span})", "text", _SPENDING_TEXT[stability["spending_level"]],
+            role="verdict", metric="spending_level", period=period, scope="all", source="ledger",
+        ),
     ]
     if stability["shortfall_months"] > 0:
-        facts.append(ToolFact("tháng chi vượt thu nhiều nhất", "text", month_text(stability["worst_month"])))
+        facts.append(ToolFact("tháng chi vượt thu nhiều nhất", "text", month_text(stability["worst_month"]), role="label"))
         facts.append(
             ToolFact(
-                f"mức chi vượt thu của {month_text(stability['worst_month'])}",
+                f"dòng tiền ròng của {month_text(stability['worst_month'])} (tháng yếu nhất, âm là chi vượt thu)",
                 "money_vnd",
-                max(-stability["worst_net_vnd"], 0),
+                stability["worst_net_vnd"],
+                role="net_cashflow", metric="net_cashflow", period=stability["worst_month"], scope="all", source="ledger",
             )
         )
     if stability["expense_share_bp"] is not None:
         facts.append(
-            ToolFact(f"tỷ lệ chi tiêu trên thu nhập ({span})", "ratio", _fraction(stability["expense_share_bp"]))
+            ToolFact(
+                f"tỷ lệ chi tiêu trên thu nhập ({span})", "ratio", _fraction(stability["expense_share_bp"]),
+                role="expense_share", metric="expense_share", **meaning,  # type: ignore[arg-type]
+            )
         )
         facts.append(
-            ToolFact(f"tỷ lệ thu nhập còn lại để dành ({span})", "ratio", _fraction(stability["saving_share_bp"]))
+            ToolFact(
+                f"tỷ lệ thu nhập còn lại để dành ({span})", "ratio", _fraction(stability["saving_share_bp"]),
+                role="saving_share", metric="saving_share", **meaning,  # type: ignore[arg-type]
+            )
         )
     return ToolOutcome("ok", tuple(facts))
 
@@ -471,16 +613,17 @@ _DESCRIPTION_INTRO = (
     "time_range, order_by, limit; máy chủ tự tính từng con số, không tự cộng trừ hay ước lượng."
 )
 _DESCRIPTION_RANGE = (
-    "time_range: {start_date, end_date} theo YYYY-MM-DD (tối đa 24 tháng, phải nằm trong khoảng đã có dữ liệu) "
+    "time_range là BẮT BUỘC với dạng chính (thiếu thì bị từ chối): {start_date, end_date} theo YYYY-MM-DD (tối đa 24 tháng, phải nằm trong khoảng đã có dữ liệu) "
     "hoặc {relative: current_month | previous_month | last_complete_months, months: 1-12 (chỉ cho "
     "last_complete_months)}. filters là danh sách giá trị cho category, direction, transaction_type. "
     "order_by = {metric, direction: asc|desc}, metric phải nằm trong metrics; limit 1-20; order_by và limit "
     "chỉ dùng khi có dimensions. Mỗi ô metric x nhóm là một fact; tháng chi vượt thu được báo là 'mức chi vượt thu'."
 )
 _DESCRIPTION_RECIPES = (
-    "Cách dùng: danh mục chi nhiều nhất = metrics [actual_expense], dimensions [category], order_by desc, limit 5. "
-    "Tháng tiết kiệm nhiều nhất = metrics [net_cashflow], dimensions [month], order_by desc, limit 1 "
-    "(bỏ order_by và limit để xem mọi tháng, kể cả tháng chi vượt thu). So tháng này với tháng trước cho một "
+    "Cách dùng (luôn kèm time_range; không nêu kỳ thì dùng last_complete_months months 6): danh mục chi nhiều "
+    "nhất = metrics [actual_expense], dimensions [category], time_range, order_by desc, limit 5. "
+    "Tháng tiết kiệm nhiều nhất = metrics [net_cashflow], dimensions [month], time_range last_complete_months "
+    "months 6, order_by desc, limit 1 (bỏ order_by và limit để xem mọi tháng, kể cả tháng chi vượt thu). So tháng này với tháng trước cho một "
     "danh mục = metrics [actual_expense], dimensions [month], filters {category: [...]}, time_range "
     "last_complete_months months 2. Tỷ lệ tiết kiệm chỉ nhóm theo month."
 )

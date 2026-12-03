@@ -353,9 +353,11 @@ def test_semantic_query_ranks_categories_with_period_in_the_label(env, registry)
         env.context(),
     )
     assert outcome.status == "ok"
-    assert [fact.value for fact in outcome.facts] == [5_000_000, 4_500_000, 3_500_000]
-    assert all("tháng 10/2026" in fact.label for fact in outcome.facts)
-    assert "nhà ở" in outcome.facts[0].label and "ăn uống" in outcome.facts[2].label
+    *rows, marker = outcome.facts
+    assert [fact.value for fact in rows] == [5_000_000, 4_500_000, 3_500_000]
+    assert all("tháng 10/2026" in fact.label for fact in rows)
+    assert "nhà ở" in rows[0].label and "ăn uống" in rows[2].label
+    assert marker.metric == "ranking"  # server-ranked, so the guard accepts "nhiều nhất"
 
 
 def test_semantic_query_limit_and_order_stay_bounded(env, registry):
@@ -405,7 +407,7 @@ def test_profile_figures_on_standard_demo(env, registry):
 def test_cashflow_stability_uses_whole_months_and_names_the_span(env, registry):
     outcome = registry.execute("cashflow_stability", {"months": 4}, env.context())
     assert outcome.status == "ok"
-    assert _one(outcome, "thặng dư trung bình mỗi tháng").value == 2_000_000
+    assert _one(outcome, "dòng tiền ròng trung bình mỗi tháng").value == 2_000_000
     assert _one(outcome, "số tháng trọn vẹn đã xét").value == 4
     assert _one(outcome, "số tháng chi vượt thu").value == 0
     assert "07/2026 đến 10/2026" in _one(outcome, "thu nhập trung bình mỗi tháng").label
@@ -474,10 +476,16 @@ def test_simulate_scenario_on_ledger_averages(env, registry):
     assert outcome.status == "ok"
     values = _fact_map(outcome)
     assert _one(outcome, "chi tiêu mỗi tháng sau điều chỉnh").value == 18_000_000 - 700_000 + 500_000
-    assert _one(outcome, "thặng dư mỗi tháng sau điều chỉnh").value == 2_200_000
+    assert _one(outcome, "thiếu hụt mỗi tháng sau điều chỉnh").value == 2_200_000
     assert _one(outcome, "số tháng đạt mục tiêu trước điều chỉnh").value == 13  # ceil(25M / 2M)
     assert _one(outcome, "số tháng đạt mục tiêu sau điều chỉnh").value == 12  # ceil(25M / 2.2M)
     assert not any("cà phê" in label for label in values)  # free text never lands in a label
+    # signed server-computed changes, role "change", so a draft may say "giảm"/"tăng" with evidence
+    expense_change = _one(outcome, "thay đổi chi tiêu mỗi tháng do điều chỉnh")
+    cashflow_change = _one(outcome, "thay đổi dòng tiền ròng mỗi tháng do điều chỉnh")
+    assert expense_change.value == -700_000 + 500_000 and cashflow_change.value == -(-700_000 + 500_000)
+    for fact in (expense_change, cashflow_change):
+        assert fact.role == "change" and fact.source == "simulation" and fact.metric and fact.period
 
 
 def test_simulate_scenario_rejects_malformed_adjustments(env, registry):
@@ -510,7 +518,7 @@ def test_simulate_scenario_with_a_deficit_has_no_months_to_target(env, registry)
         env.context(user_text="thêm 2 triệu mỗi tháng, cần 10 triệu"),
     )
     assert outcome.status == "ok" and outcome.note == "surplus_not_positive"
-    assert _one(outcome, "thặng dư mỗi tháng sau điều chỉnh").value == 0
+    assert _one(outcome, "thiếu hụt mỗi tháng sau điều chỉnh").value == 0
     assert not [fact for fact in outcome.facts if "số tháng đạt mục tiêu sau" in fact.label]
 
 
@@ -664,12 +672,13 @@ def test_net_cashflow_by_month_is_income_minus_expense_per_month(env, registry):
     outcome = registry.execute("semantic_query", NET_QUERY, env.context())
     assert outcome.status == "ok"
     assert [(fact.label, fact.value) for fact in outcome.facts] == [
-        ("thặng dư (thu trừ chi) tháng 08/2026", 2_000_000),
-        ("thặng dư (thu trừ chi) tháng 09/2026", 2_000_000),
-        ("thặng dư (thu trừ chi) tháng 10/2026", 2_000_000),
+        ("dòng tiền ròng (thu trừ chi) tháng 08/2026", 2_000_000),
+        ("dòng tiền ròng (thu trừ chi) tháng 09/2026", 2_000_000),
+        ("dòng tiền ròng (thu trừ chi) tháng 10/2026", 2_000_000),
     ]
     ranked = registry.execute("semantic_query", {**NET_QUERY, "order_by": "amount_desc", "limit": 1}, env.context())
-    assert len(ranked.facts) == 1 and ranked.facts[0].value == 2_000_000
+    top, marker = ranked.facts
+    assert top.value == 2_000_000 and marker.metric == "ranking"
 
 
 def test_negative_month_is_labelled_as_overspend_and_ranks_last(tmp_path):
@@ -696,10 +705,10 @@ def test_negative_month_is_labelled_as_overspend_and_ranks_last(tmp_path):
         )
     outcome = registry.execute("semantic_query", NET_QUERY, local.context())
     assert outcome.status == "ok"
-    assert [(fact.label, fact.value) for fact in outcome.facts][1] == ("mức chi vượt thu tháng 09/2026", 3_000_000)
-    assert outcome.facts[0].label.startswith("thặng dư") and outcome.facts[2].label.startswith("thặng dư")
+    assert [(fact.label, fact.value) for fact in outcome.facts][1] == ("dòng tiền ròng (thu trừ chi) tháng 09/2026", -3_000_000)
+    assert [fact.role for fact in outcome.facts] == ["net_cashflow"] * 3  # sign is kept, never abs()
     ranked = registry.execute("semantic_query", {**NET_QUERY, "order_by": "amount_desc"}, local.context())
-    assert [fact.label.split()[0] for fact in ranked.facts] == ["thặng", "thặng", "mức"]
+    assert [fact.value for fact in ranked.facts if fact.kind == "money_vnd"] == [2_000_000, 2_000_000, -3_000_000]
     with local.connect() as connection:
         from fintwin.semantic.query import execute_semantic_query
 
@@ -715,3 +724,132 @@ def test_description_names_the_valid_grouping_combinations_and_savings_rate_stay
         assert needle in description
     rate = registry.execute("semantic_query", {**NET_QUERY, "metric": "savings_rate"}, env.context())
     assert rate.status == "invalid_arguments"
+
+
+# --- signed values and meaning (api-contract v0.16, "Fact có nghĩa, giữ dấu") --------------------
+
+
+def _meaningful(*rows):
+    """Prior facts as ``(label, kind, value, role, metric, period)`` rows."""
+    return {
+        f"f{i}": Fact(f"f{i}", label, kind, value, role=role, metric=metric, period=period, scope="all")
+        for i, (label, kind, value, role, metric, period) in enumerate(rows, start=1)
+    }
+
+
+def test_every_money_and_ratio_fact_of_every_tool_has_a_role(env, registry):
+    seen = 0
+    for name, arguments in _sample_calls():
+        outcome = registry.execute(name, arguments, env.context())
+        for fact in outcome.facts:
+            if fact.kind in ("money_vnd", "ratio"):
+                seen += 1
+                assert fact.role is not None, (name, fact.label)
+    extra = [
+        ("semantic_query", {"operation": "forecast"}),
+        ("semantic_query", NET_QUERY),
+        ("goal_funding", {"target_amount_vnd": 25_000_000, "target_months": 6}),
+        ("cashflow_stability", {"months": 4}),
+        ("get_financial_profile", {}),
+    ]
+    for name, arguments in extra:
+        outcome = registry.execute(name, arguments, env.context())
+        assert outcome.status == "ok", (name, outcome.note)
+        for fact in outcome.facts:
+            if fact.kind in ("money_vnd", "ratio"):
+                seen += 1
+                assert fact.role is not None, (name, fact.label)
+    assert seen > 30
+
+
+def test_a_negative_month_keeps_its_sign_and_sums_with_a_positive_month(env, registry):
+    prior = _meaningful(
+        ("dòng tiền ròng tháng 09/2026", "money_vnd", -1_000_000, "net_cashflow", "net_cashflow", "2026-09"),
+        ("dòng tiền ròng tháng 10/2026", "money_vnd", 2_000_000, "net_cashflow", "net_cashflow", "2026-10"),
+    )
+    context = env.context(prior_facts=prior)
+    total = registry.execute("compute", {"op": "sum", "fact_ids": ["f1", "f2"]}, context).facts[0]
+    assert total.value == 1_000_000  # not 3.000.000: the shortfall month subtracts
+    assert total.role == "net_cashflow" and total.metric == "net_cashflow" and total.source == "compute"
+    assert total.period == "2026-09..2026-10"
+    diff = registry.execute("compute", {"op": "difference", "fact_ids": ["f1", "f2"]}, context).facts[0]
+    assert diff.value == -3_000_000 and diff.role == "change"
+    pct = registry.execute("compute", {"op": "percent_change", "fact_ids": ["f1", "f2"]}, context).facts[0]
+    assert pct.value > 0 and pct.role == "change"  # from a shortfall to a surplus is an improvement
+
+
+def test_the_negative_net_month_fact_stays_negative_with_role_net_cashflow(tmp_path):
+    local = Env(tmp_path)
+    with local.engine.begin() as connection:
+        from fintwin.db_schema import ledger_transactions
+
+        dataset_id = connection.execute(
+            select(ledger_transactions.c.dataset_id).where(ledger_transactions.c.session_id == local.session_id)
+        ).scalars().first()
+        connection.execute(
+            ledger_transactions.insert().values(
+                id="00000000-0000-0000-0000-000000000002",
+                session_id=local.session_id,
+                dataset_id=dataset_id,
+                row_key="test-extra-expense-2",
+                transaction_date=date(2026, 9, 15),
+                direction="expense",
+                amount_vnd=5_000_000,
+                category="shopping",
+                label="extra",
+            )
+        )
+    outcome = default_registry().execute("semantic_query", NET_QUERY, local.context())
+    september = [fact for fact in outcome.facts if fact.period == "2026-09"]
+    assert len(september) == 1
+    assert september[0].value == -3_000_000 and september[0].role == "net_cashflow"
+    assert september[0].metric == "net_cashflow" and september[0].source == "ledger"
+    assert "vượt thu" not in september[0].label
+
+
+def test_a_deficit_scenario_keeps_a_negative_surplus(env, registry):
+    outcome = registry.execute(
+        "simulate_scenario",
+        {
+            "adjustments": [{"label": "thuê thêm", "monthly_amount_vnd": 5_000_000, "direction": "expense"}],
+        },
+        env.context(user_text="thêm 5 triệu mỗi tháng"),
+    )
+    after = _one(outcome, "thiếu hụt mỗi tháng sau điều chỉnh")
+    assert after.value < 0 and after.role == "net_cashflow" and after.source == "simulation"
+
+
+@pytest.mark.parametrize(
+    ("op", "rows"),
+    [
+        ("sum", (("thu", 20_000_000, "income"), ("chi", 18_000_000, "expense"))),
+        ("difference", (("chi", 18_000_000, "expense"), ("thu", 20_000_000, "income"))),
+        ("difference", (("số dư", 5_000_000, "balance"), ("nợ", 2_000_000, "debt"))),
+    ],
+)
+def test_compute_refuses_to_sum_or_subtract_facts_of_different_roles(env, registry, op, rows):
+    prior = _meaningful(*((label, "money_vnd", value, role, None, None) for label, value, role in rows))
+    outcome = registry.execute("compute", {"op": op, "fact_ids": ["f1", "f2"]}, env.context(prior_facts=prior))
+    assert outcome.status == "invalid_arguments" and outcome.note == "incompatible_roles"
+
+
+def test_income_minus_expense_is_a_signed_net_cashflow(env, registry):
+    prior = _meaningful(
+        ("thu", "money_vnd", 18_000_000, "income", None, "2026-10"),
+        ("chi", "money_vnd", 20_000_000, "expense", None, "2026-10"),
+    )
+    outcome = registry.execute("compute", {"op": "difference", "fact_ids": ["f1", "f2"]}, env.context(prior_facts=prior))
+    (net,) = outcome.facts
+    assert (net.value, net.role) == (-2_000_000, "net_cashflow")
+
+
+def test_compute_ratio_crosses_roles_and_names_a_defined_pair(env, registry):
+    prior = _meaningful(
+        ("chi", "money_vnd", 18_000_000, "expense", "actual_expense", "2026-10"),
+        ("thu", "money_vnd", 20_000_000, "income", "total_income", "2026-10"),
+    )
+    context = env.context(prior_facts=prior)
+    share = registry.execute("compute", {"op": "ratio", "fact_ids": ["f1", "f2"]}, context).facts[0]
+    assert share.role == "expense_share" and share.value == Decimal("0.9")
+    inverse = registry.execute("compute", {"op": "ratio", "fact_ids": ["f2", "f1"]}, context).facts[0]
+    assert inverse.role == "other"
