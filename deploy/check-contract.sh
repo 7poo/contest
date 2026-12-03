@@ -28,6 +28,13 @@ check "voice bridge calls /internal/voice/<path> on the worker" \
   grep -q '"/internal/voice/"' services/api/fintwin/voice_routes.py
 check "routes /voice/transcribe and /voice/speech exist" \
   bash -c 'grep -q "\"/voice/transcribe\"" services/api/fintwin/voice_routes.py && grep -q "\"/voice/speech\"" services/api/fintwin/voice_routes.py'
+check "bill image limit (MAX_IMAGE_BYTES) fits nginx client_max_body_size 6m" \
+  bash -c 'test ! -f services/api/fintwin/bill_vision.py || python3 - <<EOF
+import re, sys
+src = open("services/api/fintwin/bill_vision.py", encoding="utf-8").read()
+m = re.search(r"^MAX_IMAGE_BYTES = ([0-9_ *]+)$", src, re.M)
+sys.exit(0 if m and eval(m.group(1)) <= 6 * 1024 * 1024 else 1)
+EOF'
 
 echo "Voice worker (services/voice_call)"
 check "worker app is voice_call.worker:app with /internal/voice/{transcribe,speech}" \

@@ -12,7 +12,7 @@ Thư mục này **chỉ thêm file mới**. Nó không sửa và không thay th�
 | File | Vai trò |
 |---|---|
 | `railway/Dockerfile.web` | Build SPA, bật 2 cờ voice, tải Silero VAD và kiểm SHA-256 lấy từ `services/web/src/voice/sileroVad.ts`, rồi chạy nginx. |
-| `railway/nginx.conf.template` | Proxy `/api/*` sang API qua `API_UPSTREAM` (mặc định `api.railway.internal:8000`) và phân giải lại DNS mỗi 5 s. Không đệm luồng `/voice/speech`; gzip; cache `/assets/`; có `/healthz`. |
+| `railway/nginx.conf.template` | Proxy `/api/*` sang API qua `API_UPSTREAM` (mặc định `api.railway.internal:8000`) và phân giải lại DNS mỗi 5 s. Không đệm luồng `/voice/speech`; nhận body tới 6 MB (ảnh hóa đơn ≤ 5 MB, audio); gzip; cache `/assets/`; có `/healthz`. |
 | `railway/api.variables.example`, `railway/web.variables.example` | Biến dán vào Raw Editor của từng service. Chỉ có chỗ để điền, không chứa bí mật. |
 | `laptop/voice-tunnel.sh` | Chạy worker, làm nóng TTS và STT, mở Quick Tunnel, tự kiểm qua tunnel (401 khi thiếu token, đo stream). Tùy chọn `--update-railway` để tự đặt `FINTWIN_VOICE_WORKER_URL`. |
 | `loadtest/concurrent_users.py` | Giả lập N người đồng thời: phiên, chat, LLM, STT, TTS. Kiểm số liệu của hồ sơ `standard`. |
