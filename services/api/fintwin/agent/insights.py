@@ -144,6 +144,12 @@ _PROFILE_CUE = re.compile(
 _PROFILE_EDIT = re.compile(
     r"(?:sua|cap nhat|doi|thay doi) (?:lai )?(?:ho so|so du|luong|thu nhap|quy du (?:phong|tru))"
     r"|them muc tieu|xoa muc tieu|bo muc tieu"
+    r"|\b(?:them|tao|lap|luu|sua|cap nhat|xoa|bo|doi) (?:lai |mot |cai )?quy\b"
+)
+_PROFILE_OVERVIEW = re.compile(r"\b(?:tinh hinh|tong quan|tom tat|buc tranh) tai chinh\b")
+_OWN_FUNDS = re.compile(
+    r"\b(?:toi|minh|em) (?:dang |hien )?co (?:nhung |cac )?quy\b|"
+    r"\b(?:cac |nhung )?quy (?:hien co|dang co|cua (?:toi|minh|em))\b"
 )
 _WHO = r"(?:ai|nguoi nao|ben nao|noi nao|doi tuong nao)(?![a-z])"
 # Who received the most money: "chuyển nhiều nhất cho ai", "tôi trả tiền cho ai nhiều nhất".
@@ -165,7 +171,7 @@ _PROFILE_FOCUS: tuple[tuple[ProfileFocus, re.Pattern[str]], ...] = (
         "debt",
         re.compile(
             r"khoan no|du no|(?<![a-z])(?:toi|minh|em|gia dinh)(?: dang)?(?: con)? no(?![a-z])|tien no|"
-            r"khoan vay|dang vay|tien vay|the tin dung|lai suat|tra no|gap no"
+            r"khoan vay|dang vay|(?<!bao nhieu )tien vay|the tin dung|lai suat|tra no|gap no"
         ),
     ),
     (
@@ -181,6 +187,16 @@ _PROFILE_FOCUS: tuple[tuple[ProfileFocus, re.Pattern[str]], ...] = (
         "upcoming",
         re.compile(
             r"khoan chi lon|chi phi lon|khoan phai tra (?:trong|sap)|nghia vu tai chinh|su kien (?:lon|sap)|ke hoach lon"
+        ),
+    ),
+    (
+        "cashflow",
+        re.compile(
+            r"(?<!de )dong tien(?![a-z])[^.?]*?(?<![a-z])(?:on dinh|on khong|co on|deu|hut|thieu|bap benh|am)(?![a-z])|"
+            r"(?:thu chi|thu nhap|chi tieu)(?![a-z])[^.?]*?(?<![a-z])(?:on dinh|deu|bap benh)(?![a-z])|"
+            r"thang nao (?:toi |minh )?(?:hut|am|thieu|chi nhieu hon thu)|"
+            r"(?:chi tieu|tieu xai|tieu tien)(?![a-z])[^.?]*?(?<![a-z])(?:qua da|qua tay|qua tran|hoang|vuot thu)(?![a-z])|"
+            r"(?<![a-z])(?:tieu hoang|tieu qua tay|chi qua tay)(?![a-z])"
         ),
     ),
     (
@@ -344,6 +360,11 @@ def parse_insight_intent(text: str, *, as_of: date) -> TextIntent | None:
                 return TextIntent(kind="profile_overview", focus=focus)
     if _PROFILE_CUE.search(folded) and not _PROFILE_EDIT.search(folded):
         return TextIntent(kind="profile")
+    if not _PROFILE_EDIT.search(folded):
+        if _OWN_FUNDS.search(folded):
+            return TextIntent(kind="profile_overview", focus="funds")
+        if _PROFILE_OVERVIEW.search(folded):
+            return TextIntent(kind="profile_overview", focus="overview")
     if not _QUESTION.search(folded):
         return None
     if _FORECAST_CUE.search(folded):

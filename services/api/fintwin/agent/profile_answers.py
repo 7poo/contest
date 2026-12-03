@@ -78,6 +78,26 @@ def _vnd(value: int) -> str:
     return format_vnd(int(value), channel="text")
 
 
+def profile_funds_text(profile: dict[str, Any]) -> str:
+    """List recorded allocations without treating the reserve floor as another account."""
+    parts = [
+        (
+            f"Hồ sơ đang đặt sàn quỹ dự phòng là {_vnd(profile['reserve_vnd'])}. "
+            "Đây là mức cần giữ trong số dư, không phải một tài khoản tiền riêng."
+        )
+    ]
+    goals = profile.get("goals") or []
+    if goals:
+        parts.append("Các mục tiêu đang ghi: " + "; ".join(
+            f"{goal['name']} — đã dành {_vnd(goal['funded_vnd'])}, mục tiêu {_vnd(goal['target_vnd'])}"
+            for goal in goals
+        ) + ".")
+    else:
+        parts.append("Hồ sơ chưa ghi mục tiêu tích lũy nào.")
+    parts.append("Thông tin này chưa cho biết bạn có tài khoản quỹ đầu tư riêng hay không.")
+    return " ".join(parts) + " " + BASIS_NOTE
+
+
 def _percent_bp(bp: int) -> str:
     whole, part = divmod(int(bp), 100)
     return f"{whole}%" if part == 0 else f"{whole},{part:02d}%"
@@ -89,14 +109,32 @@ def _months(value: float | None) -> str:
 
 def _verdict_sentence(assessment: dict[str, Any]) -> str:
     """One-line reading of the highest rule severity; the rules themselves are server-side."""
-    severities = {item["severity"] for item in assessment["risks"]}
-    if "high" in severities:
-        return "Kết luận: hồ sơ của bạn chưa thật sự an toàn, có điểm rủi ro nghiêm trọng cần xử lý trước."
-    if "medium" in severities:
-        return "Kết luận: hồ sơ tạm ổn nhưng còn vài điểm rủi ro cần theo dõi."
-    if severities:
+    risks = assessment["risks"]
+    significant = [item for item in risks if item["severity"] in ("high", "medium")]
+    if not risks:
+        return "Kết luận: theo các quy tắc tham khảo, hồ sơ của bạn khá an toàn."
+    if not significant:
         return "Kết luận: hồ sơ khá vững, chỉ có điểm rủi ro nhẹ."
-    return "Kết luận: theo các quy tắc tham khảo, hồ sơ của bạn khá an toàn."
+    income = assessment["monthly_income_basis_vnd"]
+    expense = assessment["monthly_expense_basis_vnd"]
+    strengths = []
+    if assessment["total_debt_vnd"] == 0:
+        strengths.append("không có nợ")
+    if income > expense:
+        strengths.append("thu nhập đang lớn hơn chi tiêu")
+    # A named strain on cash flow (spending above income, heavy or costly debt) is urgent; a thin
+    # reserve or a missing cover is a priority, not an alarm, when the rest of the picture is sound.
+    urgent = income < expense or any(
+        item["code"] in ("high_debt_service", "high_interest_debt") and item["severity"] == "high"
+        for item in significant
+    )
+    top = RISK_LABELS.get(significant[0]["code"], significant[0]["code"])
+    others = f", ngoài ra còn {len(significant) - 1} điểm khác bên dưới" if len(significant) > 1 else ""
+    if urgent or not strengths:
+        return f"Kết luận: hồ sơ có điểm cần xử lý sớm: {top}{others}."
+    return (
+        f"Kết luận: nền tài chính khá ổn ({', '.join(strengths)}); điểm cần ưu tiên nhất là {top}{others}."
+    )
 
 
 def _risk_sentence(assessment: dict[str, Any]) -> str:
@@ -241,6 +279,31 @@ def _upcoming_sentence(context: dict[str, Any], as_of: date) -> str:
     return ". ".join(parts) + "." if parts else "Hồ sơ chưa ghi khoản trả theo năm hay việc lớn sắp tới."
 
 
+def overview_body(context: dict[str, Any]) -> str:
+    """The fixed review used as the fallback of a model-phrased overview, verdict first."""
+    assessment = context["assessment"]
+    return "\n".join(
+        (
+            _verdict_sentence(assessment),
+            (
+                f"Tài sản ròng khoảng {_vnd(assessment['net_worth_vnd'])}, tổng dư nợ "
+                f"{_vnd(assessment['total_debt_vnd'])}. {_cashflow_sentence(assessment)}"
+            ),
+            _reserve_sentence(context),
+            _risk_sentence(assessment),
+        )
+    )
+
+
+def overview_verdict(assessment: dict[str, Any]) -> str:
+    """The calibrated verdict line without its "Kết luận:" lead."""
+    return _verdict_sentence(assessment).removeprefix("Kết luận: ")
+
+
+def overview_gap_sentence(assessment: dict[str, Any]) -> str:
+    return _gap_sentence(assessment)
+
+
 def profile_overview_text(context: dict[str, Any], focus: ProfileFocus | None) -> str:
     """Answer about one part of the profile context, or an overview when ``focus`` is general."""
     assessment = context["assessment"]
@@ -258,16 +321,5 @@ def profile_overview_text(context: dict[str, Any], focus: ProfileFocus | None) -
     elif focus == "upcoming":
         body = _upcoming_sentence(context, as_of)
     else:  # "risk" and the general overview share one review, verdict first
-        body = "\n".join(
-            (
-                _verdict_sentence(assessment),
-                (
-                    f"Tài sản ròng khoảng {_vnd(assessment['net_worth_vnd'])}, tổng dư nợ "
-                    f"{_vnd(assessment['total_debt_vnd'])}. {_cashflow_sentence(assessment)}"
-                ),
-                _reserve_sentence(context),
-                _risk_sentence(assessment),
-            )
-        )
-        return f"{body}{_gap_sentence(assessment)}\n{BASIS_NOTE}"
+        return f"{overview_body(context)}{_gap_sentence(assessment)}\n{BASIS_NOTE}"
     return f"{body}{_gap_sentence(assessment)} {BASIS_NOTE}"

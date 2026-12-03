@@ -13,6 +13,7 @@ from typing import Any
 
 from ..db_schema import SUPPORTED_LEDGER_TRANSACTION_TYPES
 from . import registry as _registry
+from .definitions import structured_catalog
 
 _PLANNER_OPERATIONS = ("count", "list", "metric", "forecast", "top_counterparties")
 _COUNT_GROUPINGS = ("date", "category", "month")
@@ -562,6 +563,9 @@ def semantic_catalog() -> dict[str, Any]:
     planner["aliases"]["transaction_type"] = dict(
         sorted(planner["aliases"]["transaction_type"].items())
     )
+    # AC6: the structured-query vocabulary is generated from definitions.py, the same objects the
+    # semantic compiler computes from, so this description cannot drift from the arithmetic.
+    catalog["structured_query"] = structured_catalog()
     catalog["domains"] = {
         "ledger": {
             "description": (

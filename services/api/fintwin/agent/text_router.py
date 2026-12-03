@@ -45,8 +45,6 @@ _SUMMARY_MARKERS = (
     "so du thap nhat",
     "con bao nhieu tien",
     "con bao nhieu",
-    "tom tat tai chinh",
-    "tinh hinh tai chinh",
     "tong quan an toan",
     "so du hien tai",
     "toi con bao nhieu",
@@ -127,7 +125,7 @@ IntentKind = Literal[
     "unknown",
 ]
 ProfileFocus = Literal[
-    "overview", "risk", "debt", "assets", "insurance", "reserve", "household", "upcoming"
+    "overview", "risk", "debt", "assets", "insurance", "reserve", "household", "upcoming", "cashflow", "funds"
 ]
 
 

@@ -177,7 +177,7 @@ def test_metric_planner_constraints_match_registry_filters_and_groupings():
     assert constraints["actual_expense"]["group_by"] == ["date", "category", "month"]
     assert constraints["total_income"]["filters"] == []
     assert constraints["total_income"]["group_by"] == ["month"]
-    assert constraints["net_cashflow"]["group_by"] == []
+    assert constraints["net_cashflow"]["group_by"] == ["month"]
     assert all(item["metric_version"] == "v2" for item in constraints.values())
     assert "returns null" in semantic_catalog()["measures"]["savings_rate"]["rule"]
 

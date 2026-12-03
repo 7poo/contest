@@ -252,3 +252,55 @@ def test_model_reading_can_pick_profile_overview_and_counterparty_rank(tmp_path)
     text = _turn(api, headers, profile, "tiền của mình chảy về ai nhiều nhất thế")["assistant_text"]
 
     assert "tháng 10/2026" in text and "bạn chi nhiều nhất cho" in text
+
+
+def _assessment(*, risks, debt=0, income=20_000_000, expense=18_000_000):
+    return {
+        "risks": [{"code": code, "severity": severity} for code, severity in risks],
+        "total_debt_vnd": debt,
+        "monthly_income_basis_vnd": income,
+        "monthly_expense_basis_vnd": expense,
+    }
+
+
+def test_a_thin_reserve_alone_is_a_priority_not_an_alarm():
+    from fintwin.agent.profile_answers import _verdict_sentence
+
+    text = _verdict_sentence(_assessment(risks=[("reserve_below_target", "high")]))
+
+    assert "nghiêm trọng" not in text and "chưa thật sự an toàn" not in text
+    assert "không có nợ" in text and "thu nhập đang lớn hơn chi tiêu" in text
+    assert "quỹ dự phòng thấp hơn mức tham khảo" in text
+
+
+def test_spending_above_income_or_costly_debt_is_flagged_as_urgent():
+    from fintwin.agent.profile_answers import _verdict_sentence
+
+    deficit = _verdict_sentence(
+        _assessment(risks=[("reserve_below_target", "medium")], income=15_000_000, expense=18_000_000)
+    )
+    costly = _verdict_sentence(
+        _assessment(risks=[("high_interest_debt", "high")], debt=30_000_000)
+    )
+
+    assert "xử lý sớm" in deficit and "khá ổn" not in deficit
+    assert "xử lý sớm" in costly and "khá ổn" not in costly
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Tháng trước mình xài hết bao nhiêu tiền vậy?",  # "vậy" folds to "vay" but is a sentence particle
+        "toi con tieu duoc bao nhieu tien vay",
+    ],
+)
+def test_the_particle_vay_after_how_much_money_is_not_a_loan_question(text):
+    intent = parse_insight_intent(text, as_of=date(2026, 12, 3))
+
+    assert intent is None or intent.focus != "debt"
+
+
+def test_a_real_loan_question_is_still_a_debt_question():
+    for text in ("tiền vay của tôi bao nhiêu", "mình đang vay khoản nào không"):
+        intent = parse_insight_intent(text, as_of=date(2026, 12, 3))
+        assert intent is not None and intent.focus == "debt"

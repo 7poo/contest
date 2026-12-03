@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from .llm_client import JsonChatClient, LlmUnavailable
 from .text_router import _fold
@@ -46,11 +47,17 @@ def social_fallback(text: str) -> str:
     return "Mình đang nghe đây. Bạn kể thêm một chút nhé?"
 
 
+@dataclass(frozen=True)
+class SocialResult:
+    reply: str | None = None
+    needs_finance_tools: bool = False
+
+
 def social_reply(
     client: JsonChatClient | None, text: str, history: Sequence[dict[str, str]]
-) -> str | None:
+) -> SocialResult:
     if client is None:
-        return None
+        return SocialResult()
     context = [{"role": item["role"], "text": item["text"][:500]} for item in history[-6:]]
     try:
         raw = client.complete_json(
@@ -58,12 +65,18 @@ def social_reply(
             user=json.dumps({"history": context, "user_text": text}, ensure_ascii=False),
         )
     except LlmUnavailable:
-        return None
+        return SocialResult()
+    if not isinstance(raw, dict):
+        return SocialResult()
+    if raw.get("needs_finance_tools") is True:
+        # Preserve the handoff even when the accompanying prose is empty or invalid.
+        # The social model cannot answer a financial question or authorize a write.
+        return SocialResult(needs_finance_tools=True)
     if raw.get("needs_finance_tools") is not False:
-        return None
+        return SocialResult()
     reply = raw.get("reply")
     if not isinstance(reply, str):
-        return None
+        return SocialResult()
     reply = reply.strip()
     folded = _fold(reply)
     if (
@@ -72,5 +85,5 @@ def social_reply(
         or reply.count("?") > 1
         or _FINANCIAL_OUTPUT.search(folded)
     ):
-        return None
-    return reply
+        return SocialResult()
+    return SocialResult(reply=reply)

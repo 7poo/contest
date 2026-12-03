@@ -5,6 +5,7 @@ FinTwin Live là trợ lý hoạch định tài chính trên dữ liệu giả l
 | Phần | Trạng thái |
 | --- | --- |
 | Workspace và API | Text gateway có LLM fallback DeepSeek cho câu tự nhiên, thu chi theo tháng, mô phỏng, hoạch định nhiều lượt, bản nháp, xác nhận và lịch sử kế hoạch đã chạy local. |
+| Agent core gọi tool | Đang chuyển từ định tuyến theo intent sang agent tự chọn tool trên semantic layer, sau cờ `FINTWIN_AGENT_CORE`. Chưa bật mặc định; điều kiện bật nằm trong [kiến trúc agent core](docs/architecture-agent-core.md#9-lộ-trình-và-gate). |
 | Chia hóa đơn và đối soát | Workspace chia khoản chi hiện có trong phiên expanded. Đối soát nhận dòng thu/chi giả lập theo ngày lịch sử. Cả hai có preview, nút xác nhận và biên nhận. |
 | Giọng nói | Fallback văn bản đã qua Chromium. Tích hợp WebRTC có cờ bật riêng để thử chép lời bằng OpenAI. Nghiệm thu với provider thật và thiết bị thứ hai còn mở. |
 
@@ -91,7 +92,11 @@ Khi triển khai qua HTTPS, API kết nối worker trên mạng nội bộ. Vớ
 uv run --frozen --env-file .env uvicorn fintwin.app:app --host 127.0.0.1 --port 8000
 ```
 
-Parser có sẵn vẫn chạy trước. DeepSeek chỉ được hỏi khi parser không hiểu câu, ví dụ “Mình định mua con iPhone 25 củ trả thẳng hôm nay, tính tới cuối tháng sau xem sao”. Server đọc lại dữ kiện đã hiểu rồi mới đưa kết quả tính. Mất mạng hoặc lỗi model thì trợ lý hỏi lại như khi tắt LLM. Docker Compose truyền các biến `FINTWIN_LLM_*` từ `.env` vào container API lúc chạy. [Hợp đồng v0.9](docs/api-contract.md#v09--llm-fallback-cho-câu-tự-nhiên-deepseek-đã-triển-khai)
+Mặc định, parser có sẵn vẫn chạy trước. DeepSeek chỉ được hỏi khi parser không hiểu câu, ví dụ “Mình định mua con iPhone 25 củ trả thẳng hôm nay, tính tới cuối tháng sau xem sao”. Server đọc lại dữ kiện đã hiểu rồi mới đưa kết quả tính. Mất mạng hoặc lỗi model thì trợ lý hỏi lại như khi tắt LLM. Docker Compose truyền các biến `FINTWIN_LLM_*` từ `.env` vào container API lúc chạy. [Hợp đồng v0.9](docs/api-contract.md#v09--llm-fallback-cho-câu-tự-nhiên-deepseek-đã-triển-khai)
+
+### Agent core gọi tool (thử nghiệm)
+
+Đặt thêm `FINTWIN_AGENT_CORE=1` để model tự hiểu câu và chọn tool thay cho regex và intent cố định. Model có thể trả lời luôn câu kiến thức chung, hoặc gọi tối đa 3 vòng tool như `semantic_query`, `get_financial_profile`, `forecast_cashflow`, `simulate_purchase` hay `simulate_scenario`. Mọi số tiền do tool tính; câu trả lời chỉ tham chiếu số bằng fact và qua output guard. Việc ghi như tạo bản nháp, lập kế hoạch, sửa hồ sơ hay chia bill vẫn chuyển cho luồng typed và chỉ lưu khi bấm xác nhận trên màn hình. Khi bật cờ, giá trị số liệu giả lập được gửi tới DeepSeek để model lập luận; đặt `FINTWIN_AGENT_SHOW_VALUES=0` để chỉ gửi nhãn. [Kiến trúc agent core](docs/architecture-agent-core.md) · [Hợp đồng v0.16](docs/api-contract.md#đề-xuất-v016--agent-core-gọi-tool-đang-triển-khai-03122026)
 
 ## Kiểm tra
 
@@ -111,6 +116,7 @@ Trong `services/web`, dùng `npm test` cho unit tests và `npm run typecheck` ch
 ## Tài liệu
 
 - Kiến trúc đang chạy, sơ đồ planning và ranh giới ghi dữ liệu. [Kiến trúc MVP](docs/architecture.md)
+- Định hướng agent: LLM hiểu câu và chọn tool, engine xác định tính toán, policy engine giữ an toàn. [Kiến trúc agent core](docs/architecture-agent-core.md)
 - Thiết kế từng tầng và các khả năng mở rộng được đề xuất. [Kiến trúc L1–L7](docs/architecture-intelligence-layers.md)
 - Route, payload, lỗi và cách truy vết tới module. [API contract](docs/api-contract.md) · [Codemap](docs/codemap.md)
 - Việc còn mở và cách nghiệm thu theo kịch bản. [Checklist MVP](docs/release-plan-intelligence.md) · [Backend](docs/release-plan-be.md) · [Frontend](docs/release-plan-fe.md) · [Voice](docs/release-plan-ai.md)

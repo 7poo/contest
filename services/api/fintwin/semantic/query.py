@@ -47,6 +47,7 @@ from .registry import _LEDGER_CATEGORIES, LedgerDatasetNotFound
 _METRIC_GROUPS = {
     "actual_expense": frozenset({"date", "category", "month"}),
     "total_income": frozenset({"month"}),
+    "net_cashflow": frozenset({"month"}),
 }
 
 
@@ -106,8 +107,15 @@ class SemanticQuery(BaseModel):
         if has_start and date.fromisoformat(self.end_date) < date.fromisoformat(self.start_date):
             raise ValueError("end_date must be on or after start_date")
 
-        if self.order_by is not None and self.operation != "list":
-            raise ValueError("order_by is supported only for operation='list'")
+        ranked_metric = (
+            self.operation == "metric"
+            and self.group_by is not None
+            and self.order_by in (None, "amount_desc")
+        )
+        if self.order_by is not None and self.operation != "list" and not ranked_metric:
+            raise ValueError(
+                "order_by is supported only for operation='list' or a grouped metric ordered by amount_desc"
+            )
         if self.operation == "top_counterparties":
             if any(
                 value is not None
@@ -121,8 +129,8 @@ class SemanticQuery(BaseModel):
         elif self.operation == "metric":
             if self.metric is None:
                 raise ValueError("metric is required for operation='metric'")
-            if self.limit is not None:
-                raise ValueError("limit is supported only for operation='list'")
+            if self.limit is not None and self.group_by is None:
+                raise ValueError("limit is supported for a metric only together with group_by")
             if self.direction is not None:
                 raise ValueError("direction is supported only for count/list operations")
             if self.transaction_type is not None:
@@ -390,6 +398,11 @@ def execute_semantic_query(
         if parsed.group_by is not None:
             arguments["group_by"] = parsed.group_by
         result = registry.execute(ReadToolRegistry.METRIC, arguments)
+        groups = result.groups
+        if groups is not None and parsed.order_by == "amount_desc":
+            groups = tuple(sorted(groups, key=lambda group: (-group.value, group.key)))
+        if groups is not None and parsed.limit is not None:
+            groups = tuple(groups)[: parsed.limit]
         provenance = _source_provenance(
             snapshot_id=snapshot_id,
             dataset=dataset,
@@ -416,7 +429,7 @@ def execute_semantic_query(
             "seed_version": result.seed_version,
             "history_scope": result.history_scope,
             "group_by": result.group_by,
-            "groups": _json_ready(result.groups),
+            "groups": _json_ready(groups),
             "provenance": provenance,
         }
 

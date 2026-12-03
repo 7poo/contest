@@ -110,7 +110,9 @@ class LlmUnderstanding(_Strict):
     defer_date: str | None = Field(default=None, pattern=_ISO_DATE)
     ui_action: Literal["bill_split", "reconciliation", "profile_edit", "money_transfer"] | None = None
     focus: (
-        Literal["overview", "risk", "debt", "assets", "insurance", "reserve", "household", "upcoming"]
+        Literal[
+            "overview", "risk", "debt", "assets", "insurance", "reserve", "household", "upcoming", "cashflow", "funds"
+        ]
         | None
     ) = None
     direction: Literal["expense", "income"] | None = None
@@ -144,7 +146,7 @@ Trả về JSON với đúng các khóa sau (khóa không dùng thì để null 
  "options": null | ["cash" | "installment" | "defer", ...],
  "defer_date": "YYYY-MM-DD" | null,
  "ui_action": "bill_split" | "reconciliation" | "profile_edit" | "money_transfer" | null,
- "focus": "overview" | "risk" | "debt" | "assets" | "insurance" | "reserve" | "household" | "upcoming" | null,
+ "focus": "overview" | "risk" | "debt" | "assets" | "insurance" | "reserve" | "household" | "upcoming" | "cashflow" | "funds" | null,
  "direction": "expense" | "income" | null,
  "target_months": int | null,
  "purchase": null | {"amount_vnd": int | null, "payment_type": "cash" | "installment" | "defer" | null,
@@ -172,11 +174,16 @@ hỏi tiêu vào đâu/khoản nào nhiều nhất/theo danh mục.
 - "balance_forecast": hỏi số dư DỰ KIẾN/dự báo vào một ngày tương lai. "horizon_date" là ngày đó.
 - "spending_forecast": hỏi dự báo/dự kiến thu chi của một tháng. "month" là tháng đó.
 - "profile": muốn xem lại hồ sơ: số dư, quỹ dự trữ, các mục tiêu, khoản thu chi định kỳ.
+- Hỏi "tình hình tài chính tôi ntn", "tổng quan tài chính" là "profile_overview", focus "overview". \
+Chỉ dùng "summary" khi hỏi số tiền có thể chi an toàn hoặc số dư, không lấy mức chi thay đánh giá tổng quan.
+- Hỏi "tôi có quỹ gì k", "những quỹ nào đang có", "các khoản dành riêng của mình" là "profile_overview", \
+focus "funds" (quỹ dự phòng và các mục tiêu đã ghi); không phải lời xã giao. Hỏi quỹ có đủ chưa là "reserve"; \
+muốn thêm/lưu/sửa quỹ là "ui_only", ui_action "profile_edit". Không tự suy người dùng sở hữu quỹ đầu tư.
 - "profile_overview": hỏi đánh giá tình hình/sức khỏe tài chính, rủi ro, nợ, tài sản, tài sản ròng, bảo hiểm, \
 quỹ dự phòng đã đủ chưa, người phụ thuộc/gia đình, hay khoản chi lớn sắp tới. "focus": "overview" (tổng quan), \
 "risk" (rủi ro/điểm yếu), "debt" (nợ, vay, thẻ tín dụng, lãi), "assets" (tài sản, tài sản ròng, vàng, tiết \
 kiệm gửi), "insurance" (bảo hiểm), "reserve" (quỹ dự phòng đủ chưa), "household" (gia đình, người phụ thuộc, \
-nguồn thu), "upcoming" (khoản trả theo năm, việc lớn sắp tới).
+nguồn thu), "upcoming" (khoản trả theo năm, việc lớn sắp tới), "cashflow" (dòng tiền các tháng có đều/ổn định không, tháng nào chi nhiều hơn thu, chi tiêu có quá đà/quá tay/hợp lý so với thu nhập không).
 - "counterparty_rank": hỏi chuyển/trả/chi nhiều nhất cho AI hoặc ĐÂU (người nhận, bên nhận) hoặc nhận tiền nhiều \
 nhất TỪ AI. "direction" là "expense" nếu hỏi tiền đi cho ai, "income" nếu hỏi tiền về từ ai. "month"/"month_to" \
 là kỳ hỏi theo quy tắc của "metric" (null nếu không nêu kỳ). "category" nếu giới hạn một khoản chi.
@@ -185,7 +192,8 @@ cần chuẩn bị gì, làm sao để dòng tiền ổn, mỗi tháng cần dà
 khoản cần gom, đặt trong "purchase.amount_vnd" (null nếu không nêu). "target_months" là số tháng người dùng nêu \
 ("trong 18 tháng" = 18; "1 năm rưỡi" = 18), null nếu không nêu hạn: không tự đặt hạn. KHÔNG dùng khi người dùng \
 muốn lưu/tạo/thêm mục tiêu hay bản nháp (đó là "ui_only" hoặc "planning"), cũng không dùng khi so sánh trả \
-thẳng với trả góp ("compare_payment").
+thẳng với trả góp ("compare_payment"). Cũng KHÔNG dùng khi câu đã nêu cách trả (trả thẳng/trả góp/hoãn), ngày mua, \
+ngày tính đến hoặc kỳ hạn góp: đó là "purchase" dù có hỏi "có ổn không" hay "được không".
 - "purchase": muốn mô phỏng/cân nhắc mua một món. "create_draft" chỉ true khi người dùng nói rõ muốn \
 tạo/lập/làm/lưu bản nháp hoặc kế hoạch cho việc mua này (viết không dấu: "lam giup cai nhap", "luu nhap" \
 cũng là muốn tạo bản nháp).
@@ -279,9 +287,28 @@ def _month_period(value: str | None, *, as_of: date) -> str | None:
     return f"{start.isoformat()}:{(next_month - timedelta(days=1)).isoformat()}"
 
 
+def _has_purchase_scenario(understanding: LlmUnderstanding) -> bool:
+    """A payment way, a purchase date, a horizon or instalment terms describe a simulation, not advice."""
+    purchase = understanding.purchase
+    slots = (
+        understanding.horizon_date,
+        understanding.defer_date,
+        understanding.options,
+        purchase and purchase.payment_type,
+        purchase and purchase.purchase_date,
+        purchase and purchase.horizon_date,
+        purchase and purchase.term_months,
+        purchase and purchase.total_fees_vnd,
+        purchase and purchase.first_due_date,
+    )
+    return any(slot not in (None, False, [], 0) for slot in slots)
+
+
 def to_interpretation(understanding: LlmUnderstanding, *, as_of: date) -> Interpretation | None:
     """Convert a validated model answer; ``None`` when it carries no usable intent."""
     kind = understanding.intent
+    if kind == "goal_advice" and _has_purchase_scenario(understanding):
+        kind = "purchase"  # a scenario to simulate: advice would drop its dates and terms
     if kind == "unknown":
         return None
     if kind == "planning":
@@ -642,6 +669,13 @@ class LlmIntentInterpreter:
             raw = self._client.complete_json(system=SYSTEM_PROMPT, user=user_message)
             return LlmUnderstanding.model_validate(raw)
         except (LlmUnavailable, ValidationError):
+            return None
+
+    def complete(self, system: str, user: str) -> dict | None:
+        """One guarded-by-the-caller JSON completion; ``None`` when the model is unavailable."""
+        try:
+            return self._client.complete_json(system=system, user=user)
+        except LlmUnavailable:
             return None
 
     def smalltalk(self, text: str, *, channel: str = "text") -> SmalltalkResult | None:

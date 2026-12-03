@@ -88,7 +88,9 @@ Luồng đề xuất bắt đầu từ ảnh: đọc món, kiểm tổng, tìm t
 
 ## 6. Phạm vi MVP và bàn giao
 
-**Thiết kế hội thoại tiếp theo (03/12/2026, chưa triển khai):** [v0.13](api-contract.md#đề-xuất-v013--agent-đọc-dữ-liệu-qua-semantic-graph-chưa-triển-khai-02122026) bổ sung bộ nhớ chủ đề, hỏi dữ kiện thiếu, brief do server tính và lời đáp ghép từ các kết luận có bằng chứng. Pha đầu sửa nhánh tư vấn mục tiêu; pha sau cho tối đa hai vòng đọc công cụ có phụ thuộc. HTTP envelope, quyền sở hữu và xác nhận UI giữ nguyên. [Lộ trình AD01–AD06](release-plan-intelligence.md#kế-hoạch-nâng-chất-lượng-hội-thoại-v013) có tiêu chí hội thoại nhiều lượt; không coi thiết kế này là tính năng đã chạy.
+**Định hướng agent từ 03/12/2026:** luồng định tuyến theo intent được thay dần bằng agent core gọi tool. Model hiểu câu và chọn tool trên semantic layer; tool tính toán; code backend giữ quyền, xác nhận và kiểm đầu ra. Đang triển khai sau cờ `FINTWIN_AGENT_CORE`, luồng hiện tại vẫn là mặc định. [Kiến trúc agent core](architecture-agent-core.md)
+
+**Thiết kế hội thoại v0.13 (03/12/2026, phần router đã được thay bằng agent core):** [v0.13](api-contract.md#đề-xuất-v013--agent-đọc-dữ-liệu-qua-semantic-graph-chưa-triển-khai-02122026) bổ sung bộ nhớ chủ đề, hỏi dữ kiện thiếu, brief do server tính và lời đáp ghép từ các kết luận có bằng chứng. Pha đầu sửa nhánh tư vấn mục tiêu; pha sau cho tối đa hai vòng đọc công cụ có phụ thuộc. HTTP envelope, quyền sở hữu và xác nhận UI giữ nguyên. [Lộ trình AD01–AD06](release-plan-intelligence.md#kế-hoạch-nâng-chất-lượng-hội-thoại-v013) có tiêu chí hội thoại nhiều lượt; không coi thiết kế này là tính năng đã chạy.
 
 MVP giữ seed giả lập, SQL metric hiện có, baseline thống kê, hồ sơ đọc theo snapshot, mô phỏng/tối ưu và luồng xác nhận. Các đề xuất nhập CSV/OCR/ngân hàng, dbt/ELT mới, huấn luyện hoặc fine-tune model, học hành vi và solver mới nằm ngoài phạm vi MVP. Số liệu trên fixture dùng để kiểm tính đúng và khả năng tái lập của demo.
 

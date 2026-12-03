@@ -15,7 +15,7 @@ from typing import Any, Protocol
 from . import replies as R
 from .nlu import Utterance, understand
 from .state import PurchaseSlots, ScenarioRef, TaskState
-from .tools import ToolError, ToolRouter
+from .typed_tools import ToolError, ToolRouter
 
 HORIZON = timedelta(days=365)
 MAX_VND = 100_000_000_000

@@ -171,3 +171,38 @@ def test_a_term_the_user_never_said_is_dropped_not_defaulted(tmp_path):
 
     assert "Muốn xong trong" not in text
     assert "Bạn muốn hoàn thành trong bao lâu" in text
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    [
+        {"purchase": {"amount_vnd": 49_000_000, "payment_type": "cash"}},
+        {"purchase": {"amount_vnd": 49_000_000}, "horizon_date": "2027-03-15"},
+        {"purchase": {"amount_vnd": 49_000_000, "term_months": 12}},
+        {"purchase": {"amount_vnd": 49_000_000}, "defer_date": "2026-12-20"},
+    ],
+)
+def test_a_model_advice_reading_that_carries_a_purchase_scenario_is_a_purchase(scenario):
+    from datetime import date
+
+    from fintwin.agent.llm_nlu import LlmUnderstanding, to_interpretation
+
+    understanding = LlmUnderstanding.model_validate({"intent": "goal_advice", **scenario})
+
+    interpretation = to_interpretation(understanding, as_of=date(2026, 12, 3))
+
+    assert interpretation is not None and interpretation.intent.kind == "purchase"
+
+
+def test_a_model_advice_reading_with_only_an_amount_stays_advice():
+    from datetime import date
+
+    from fintwin.agent.llm_nlu import LlmUnderstanding, to_interpretation
+
+    understanding = LlmUnderstanding.model_validate(
+        {"intent": "goal_advice", "purchase": {"amount_vnd": 60_000_000}, "target_months": 18}
+    )
+
+    interpretation = to_interpretation(understanding, as_of=date(2026, 12, 3))
+
+    assert interpretation is not None and interpretation.intent.kind == "goal_advice"

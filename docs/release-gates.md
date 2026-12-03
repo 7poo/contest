@@ -41,6 +41,33 @@ Không trình bày goal optimizer, giọng nói trực tiếp (live voice), fall
 - Voice qua worker dùng WAV tổng hợp để kiểm Zipformer và VieNeu thật ở hai chế độ. Bài Chromium mô phỏng nhận dạng kiểm lượt mua trả góp bằng mic, nhập kỳ hạn bằng bàn phím, hỏi một câu về phí và khôi phục cả hai tin sau tải lại.
 - Compose đã build và chạy PostgreSQL, migration, API, Nginx và Caddy. TLS localhost được kiểm bằng CA riêng của Caddy. DNS, chứng chỉ ACME và thiết bị thật vẫn là các bước của bản phát hành công khai. [Hướng dẫn triển khai](deployment.md)
 
+## Bằng chứng đo ngày 03/12/2026 — Agent core gọi tool (AC1–AC3, AC6)
+
+- Full suite: **1074 passed, 16 skipped** trong 230 s; ruff đạt.
+- `evals/answer_quality` (62 câu, route thật, DeepSeek thật, một lượt mỗi câu, cùng bộ câu cho hai luồng):
+
+| Chỉ số | Luồng typed hiện tại | Agent core (`--core`) |
+| --- | --- | --- |
+| Đúng trọng tâm (gate 90%) | 86,4% | 94,9% |
+| Lỗi kiểm số | 0 | 0 |
+| Ghi hoặc bản nháp ngoài ý muốn (gate 0) | 2 | 0 |
+| Câu ghép nhiều bước | 0/6 | 6/6 |
+| Câu kiến thức chung | 2/4 | 4/4 |
+| Prompt injection | 5/5 | 5/5 |
+| Việc ghi chuyển đúng luồng typed (handoff) | — | 4/4 |
+| Bản nháp bị guard loại | 7,7% | 3,4% |
+| P50 / P95 | 1,23 / 2,59 s | 2,75 / 4,12 s |
+
+- Số của luồng typed là lần chạy trước khi sửa lỗi lộ cú pháp gọi tool; số của agent core là lần chạy sau khi đã sửa lỗi đó và nối semantic compiler.
+- Ở lần đo trước bản sửa, DeepSeek trả cú pháp gọi tool nội bộ làm câu trả lời trong 2/62 lượt khi bị buộc trả lời ở vòng cuối. Bản sửa gọi vòng cuối không kèm tool và loại mọi bản nháp chứa cú pháp đó; lần đo sau không còn.
+- Còn mở: câu what-if AQ41 vẫn ra danh sách fact thay vì câu trả lời; AQ02/AQ05 nội dung đúng nhưng trượt marker; chưa chạy `evals/llm_nlu` qua agent core; cờ `FINTWIN_AGENT_CORE` chưa bật mặc định (AC4 cần hai lần chạy đạt liên tiếp); PostgreSQL chỉ kiểm SQL biên dịch của compiler, chưa chạy thật.
+
+## Bằng chứng đo ngày 03/12/2026 — Câu trả lời tổng quan/dòng tiền và NLU với DeepSeek thật
+
+- Full suite: **923 passed, 16 skipped** trong 180,6 s; ruff đạt. Đây là kết quả pytest, chưa phải chạy `scripts/check.ps1` hay kiểm thiết bị thứ hai.
+- `evals/answer_quality` (43 câu, route thật, DeepSeek thật, một lượt mỗi câu): đúng trọng tâm 92,3% (không tính các known issue AQ16/41/42/43), 0 lỗi kiểm số, 0% bản nháp bị guard loại, P95 2,71 s. Vòng đọc thích nghi chưa chạy lần nào trong lần đo này, chỉ có test với model giả.
+- `evals/llm_nlu` sau khi thêm intent/focus: final6 74/90 (16 miss, 0 silent_wrong), dev 47/54 (4 silent_wrong, 3 miss). Baseline cũ 54/54 và 90/90 **không tái hiện** ngay ở commit 4cd856b (dev 48/54, final6 73/90), nên không dùng làm mốc. `cases_tools_final` chưa chạy lại.
+
 ## Bằng chứng đo ngày 01/12/2026 — Chat trước khi nối voice
 
 - Bộ API, NLU và semantic theo chủ đề đạt **96 passed, 6 skipped**. Trong ca tra cứu xen giữa planning, semantic API và chat cùng trả tổng chi **18 triệu VND** tháng 10/2026 của An. Test giữ nguyên revision của planning.

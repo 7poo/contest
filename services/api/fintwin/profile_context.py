@@ -29,6 +29,7 @@ from .semantic.registry import SemanticLayerError, query_metric
 
 HEURISTICS_VERSION = "profile_risk_v1"
 ACTUAL_MONTHS = 3
+STABILITY_MONTHS = 6
 BASE_RESERVE_MONTHS = 3
 MAX_RESERVE_MONTHS = 9
 HIGH_INTEREST_BP = 1_500
@@ -145,17 +146,16 @@ def _declared_monthly(profile: dict[str, Any], kind: str) -> int:
     )
 
 
-def _actual_monthly_average(
-    connection: Connection, session_id: str, metric: str
-) -> tuple[int | None, tuple[str, ...]]:
+def _monthly_groups(connection: Connection, session_id: str, metric: str, months: int) -> tuple[Any, ...]:
+    """Per-month ledger totals of ``metric`` for the last ``months`` months of the session's history."""
     dataset = connection.execute(
         select(demo_datasets.c.history_end).where(demo_datasets.c.session_id == session_id)
     ).first()
     if dataset is None:
-        return None, ()
+        return ()
     end = dataset.history_end
     month_start = end.replace(day=1)
-    for _ in range(ACTUAL_MONTHS - 1):
+    for _ in range(months - 1):
         month_start = (month_start - timedelta(days=1)).replace(day=1)
     try:
         result = query_metric(
@@ -169,11 +169,29 @@ def _actual_monthly_average(
             group_by="month",
         )
     except SemanticLayerError:
+        return ()
+    return tuple(result.groups or ()) if result.value is not None else ()
+
+
+def _actual_monthly_average(
+    connection: Connection, session_id: str, metric: str
+) -> tuple[int | None, tuple[str, ...]]:
+    groups = _monthly_groups(connection, session_id, metric, ACTUAL_MONTHS)
+    if not groups:
         return None, ()
-    groups = result.groups or ()
-    if not groups or result.value is None:
-        return None, ()
-    return _round_half_up_div(int(result.value), len(groups)), tuple(group.key for group in groups)
+    total = sum(int(group.value) for group in groups)
+    return _round_half_up_div(total, len(groups)), tuple(group.key for group in groups)
+
+
+def monthly_flow_series(
+    connection: Connection, session_id: str, months: int = STABILITY_MONTHS
+) -> list[tuple[str, int, int]]:
+    """``(month, income, expense)`` for each ledger month in the window, oldest first."""
+    income = {group.key: int(group.value) for group in _monthly_groups(connection, session_id, "total_income", months)}
+    expense = {
+        group.key: int(group.value) for group in _monthly_groups(connection, session_id, "actual_expense", months)
+    }
+    return [(key, income[key], expense[key]) for key in sorted(income.keys() & expense.keys())]
 
 
 def top_counterparties(

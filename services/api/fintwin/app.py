@@ -33,6 +33,7 @@ from collections import defaultdict, deque
 from contextlib import contextmanager
 from dataclasses import asdict, replace
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from threading import Lock
 from typing import Annotated, Any, Literal, NoReturn
 from uuid import uuid4
@@ -46,6 +47,7 @@ from sqlalchemy.engine import Connection, Row
 from .advice import GoalAdviceInput, goal_funding_brief
 from .agent.advice_answers import goal_advice_text
 from .agent.amount_support import supported_purchase_amount
+from .agent.cashflow_answers import cashflow_facts, cashflow_reply
 from .agent.composer import compose
 from .agent.conversation_frame import (
     FrameStore,
@@ -58,9 +60,13 @@ from .agent.conversation_frame import (
     merge_followup_with_sources,
     next_purchase_question,
 )
+from .agent.core import ContextInfo, run_agent_core
 from .agent.facts import Fact, FactSet, render
+from .agent.input_guard import InputRejected
+from .agent.input_guard import clean as clean_agent_input
 from .agent.insights import (
     CATEGORY_LABELS,
+    METRIC_LABELS,
     PAYMENT_LABELS,
     CompareInputs,
     GoalAdviceArguments,
@@ -98,9 +104,12 @@ from .agent.option_reference import (
     parse_option_request,
 )
 from .agent.planning import PlanningCommand, fold_text, is_planning_start, parse_planning_command
-from .agent.profile_answers import profile_overview_text
+from .agent.profile_answers import profile_funds_text, profile_overview_text
+from .agent.profile_overview_answers import profile_facts, profile_overview_reply
+from .agent.read_loop import LoopOutcome, ToolFact, ToolNoData, run_read_loop
 from .agent.read_tools import (
     ForecastProvenance,
+    InvalidReadToolArguments,
     LedgerPeriodNotCovered,
     MonthlyForecastReadResult,
     ProfileCompletenessReadResult,
@@ -127,6 +136,7 @@ from .agent.text_router import (
     missing_purchase_fields,
     parse_text_intent,
 )
+from .agent.tools.base import ToolContext
 from .agent.turn_replay import TurnReplay
 from .agent.vi_format import format_date, format_vnd
 from .agent.workflows import (
@@ -140,6 +150,7 @@ from .agent.workflows import (
     update_agent_workflow_state,
 )
 from .bill_splitting import BillSplitValidationError, build_bill_split_preview
+from .cashflow import cashflow_stability
 from .db_schema import (
     bill_split_drafts,
     canonical_transaction_type_expression,
@@ -191,7 +202,7 @@ from .ledger_forecast import (
 from .ledger_routes import create_ledger_router
 from .optimizer import GoalSpec, optimize_goals
 from .personalization import compute_priority_preference, fetch_draft_history
-from .profile_context import build_profile_context
+from .profile_context import build_profile_context, monthly_flow_series
 from .profile_context_edit import ProfileContextDraftRequest, normalize
 from .realtime_routes import create_realtime_router
 from .repository import (
@@ -746,6 +757,7 @@ def _database_url(explicit: str | None) -> str:
 
 
 _INTERPRETER_FROM_ENV: Any = object()
+_TRUE_VALUES = frozenset({"1", "true", "yes", "on"})
 
 
 def _interpreter_from_env() -> LlmIntentInterpreter | None:
@@ -957,6 +969,8 @@ def create_app(
     *,
     intent_interpreter: LlmIntentInterpreter | None = _INTERPRETER_FROM_ENV,
     conversation_client: JsonChatClient | None = _INTERPRETER_FROM_ENV,
+    agent_core_client: Any = _INTERPRETER_FROM_ENV,
+    agent_tool_registry: Any = _INTERPRETER_FROM_ENV,
 ) -> FastAPI:
     """Build the API. ``intent_interpreter`` defaults to the FINTWIN_LLM_* settings;
     pass ``None`` to disable the LLM fallback or a fake for tests."""
@@ -964,6 +978,11 @@ def create_app(
         intent_interpreter = _interpreter_from_env()
     if conversation_client is _INTERPRETER_FROM_ENV:
         conversation_client = client_from_env()
+    if agent_core_client is _INTERPRETER_FROM_ENV:
+        # Only a client that can do function calling may run the agent core (FINTWIN_AGENT_CORE=1).
+        agent_core_client = (
+            conversation_client if hasattr(conversation_client, "complete_with_tools") else None
+        )
     engine: Engine = create_engine(_database_url(database_url), future=True)
     metadata.create_all(engine, checkfirst=True)
 
@@ -4360,12 +4379,137 @@ def create_app(
             rejected_target_months=arguments.rejected_target_months,
         )
 
-    def _profile_overview_turn_text(intent: TextIntent, session: Row, profile: dict[str, Any]) -> str:
+    def _ask_model_json(system: str, user: str) -> dict[str, Any] | None:
+        if intent_interpreter is None or not llm_call_limiter.allow("global"):
+            return None
+        return intent_interpreter.complete(system, user)
+
+    def _fact_rows(facts: FactSet) -> list[ToolFact]:
+        return [ToolFact(fact.label, fact.kind, fact.value) for fact in facts]
+
+    def _read_loop_turn(user_text: str, session: Row, profile: dict[str, Any], *, turn_id: int, as_of: date) -> LoopOutcome:
+        """Let the model choose a few read-only tools for a question no typed route understood."""
+        snapshot_id = profile["snapshot_id"]
+        with db() as connection:
+            months = tuple(key for key, _, _ in monthly_flow_series(connection, session.id))
+
+        def profile_summary(_args: dict[str, Any]) -> list[ToolFact]:
+            with db() as connection:
+                context = build_profile_context(connection, session.id, profile)
+            if context is None:
+                raise ToolNoData
+            return _fact_rows(profile_facts(context, snapshot_id=snapshot_id, turn_id=turn_id))
+
+        def cashflow(_args: dict[str, Any]) -> list[ToolFact]:
+            with db() as connection:
+                stability = cashflow_stability(monthly_flow_series(connection, session.id))
+            if stability["verdict"] == "insufficient_data":
+                raise ToolNoData
+            return _fact_rows(cashflow_facts(stability, snapshot_id=snapshot_id, turn_id=turn_id))
+
+        def monthly_metric(args: dict[str, Any]) -> list[ToolFact]:
+            if args["month"] is None:
+                bounds = _latest_covered_month(session)
+                if bounds is None:
+                    raise ToolNoData
+            elif args["month"] in months:
+                bounds = month_bounds(int(args["month"][:4]), int(args["month"][5:]))
+            else:
+                raise ToolNoData
+            metric = args["metric"]
+            call: dict[str, Any] = {
+                "metric": metric,
+                "source": "ledger",
+                "period": f"{bounds[0].isoformat()}:{bounds[1].isoformat()}",
+                "metric_version": "v2" if metric == "savings_rate" else "v1",
+            }
+            if args["category"] is not None:
+                call["filters"] = {"category": args["category"]}
+            if args["breakdown"]:
+                call["group_by"] = "category"
+            try:
+                result = _read_registry_metric(session, profile, call)
+            except StaleReadSnapshot as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            except (
+                LedgerPeriodNotCovered,
+                LedgerDatasetNotFound,
+                SemanticLayerError,
+                InvalidReadToolArguments,
+            ) as exc:
+                raise ToolNoData from exc
+            period = period_label(*bounds)
+            subject = f"{METRIC_LABELS[metric]} {period}"
+            if args["category"] is not None:
+                subject += f" cho {CATEGORY_LABELS.get(args['category'], args['category'])}"
+            if result.value is None:
+                raise ToolNoData
+            if metric == "savings_rate":
+                rows = [ToolFact(f"tỷ lệ tiết kiệm {period}", "ratio", Decimal(str(result.value)))]
+            elif metric == "net_cashflow" and result.value < 0:
+                rows = [ToolFact(f"mức chi vượt thu {period}", "money_vnd", -int(result.value))]
+            else:
+                rows = [ToolFact(subject, "money_vnd", int(result.value))]
+            if args["breakdown"] and result.groups:
+                top = sorted(result.groups, key=lambda group: -group.value)[:3]
+                rows.extend(
+                    ToolFact(
+                        f"{METRIC_LABELS[metric]} {CATEGORY_LABELS.get(group.key, group.key)} {period}",
+                        "money_vnd",
+                        int(group.value),
+                    )
+                    for group in top
+                )
+            return rows
+
+        return run_read_loop(
+            user_text,
+            ask=_ask_model_json,
+            tools={
+                "profile_summary": profile_summary,
+                "cashflow_stability": cashflow,
+                "monthly_metric": monthly_metric,
+            },
+            months=months,
+            snapshot_id=snapshot_id,
+            turn_id=turn_id,
+            as_of=as_of,
+        )
+
+    def _profile_overview_turn_text(
+        intent: TextIntent, session: Row, profile: dict[str, Any], *, user_text: str, turn_id: int, as_of: date
+    ) -> str:
         """Answer from the server-derived profile context; the model computes nothing."""
+        if intent.focus == "funds":
+            return profile_funds_text(profile)
+        if intent.focus == "cashflow":
+            with db() as connection:
+                series = monthly_flow_series(connection, session.id)
+            # The model only phrases the server's figures; the guard falls back to the fixed template.
+            return cashflow_reply(
+                cashflow_stability(series),
+                user_text=user_text,
+                snapshot_id=profile["snapshot_id"],
+                turn_id=turn_id,
+                as_of=as_of,
+                ask=_ask_model_json,
+            )
         with db() as connection:
             context = build_profile_context(connection, session.id, profile)
         if context is None:
             return "Phiên này chưa có thông tin hộ gia đình, nợ hay tài sản để mình đánh giá."
+        if intent.focus in (None, "overview", "risk"):
+            # A question about the whole picture: the model picks what matters for this question from
+            # server facts; the guard falls back to the fixed review.
+            return profile_overview_reply(
+                context,
+                intent.focus,
+                user_text=user_text,
+                snapshot_id=profile["snapshot_id"],
+                turn_id=turn_id,
+                as_of=as_of,
+                ask=_ask_model_json,
+            )
         return profile_overview_text(context, intent.focus)
 
     def _counterparty_turn_text(intent: TextIntent, session: Row, profile: dict[str, Any]) -> str:
@@ -4724,8 +4868,9 @@ def create_app(
         *,
         memory_key: str | None = None,
         remember_speech: bool = True,
+        rate_limit_checked: bool = False,
     ) -> dict[str, Any]:
-        if not agent_turn_limiter.allow(session.id):
+        if not rate_limit_checked and not agent_turn_limiter.allow(session.id):
             raise HTTPException(status_code=429, detail="too many agent turns; slow down")
         result = _run_agent_turn(body, session, profile, memory_key=memory_key)
         _assert_agent_result_current(session.id, profile, body, result)
@@ -4762,11 +4907,123 @@ def create_app(
                 ):
                     raise HTTPException(409, "workflow changed while processing the turn")
 
+    core_registry_cache: list[Any] = []
+
+    def _core_registry() -> Any:
+        """The tool runtime, imported lazily so the app still starts while it is missing."""
+        if agent_tool_registry is not _INTERPRETER_FROM_ENV:
+            return agent_tool_registry
+        if not core_registry_cache:
+            try:
+                from .agent.tools.registry import default_registry
+
+                core_registry_cache.append(default_registry())
+            except Exception:  # noqa: BLE001 - a missing or broken runtime keeps the typed flows
+                core_registry_cache.append(None)
+        return core_registry_cache[0]
+
+    def _core_enabled() -> bool:
+        return (
+            os.environ.get("FINTWIN_AGENT_CORE", "").strip().lower() in _TRUE_VALUES
+            and agent_core_client is not None
+            and _core_registry() is not None
+        )
+
+    def _core_history(session: Row, context_key: str) -> list[dict[str, str]]:
+        prefix = f"{session.id}:conversation:"
+        if not context_key.startswith(prefix):
+            return []
+        with db() as connection:
+            rows = connection.execute(
+                select(conversation_messages.c.role, conversation_messages.c.text)
+                .where(
+                    conversation_messages.c.session_id == session.id,
+                    conversation_messages.c.conversation_id == context_key[len(prefix):],
+                )
+                .order_by(conversation_messages.c.sequence.desc())
+                .limit(6)
+            ).all()
+        return [{"role": row.role, "text": row.text} for row in reversed(rows)]
+
+    def _agent_core_turn(
+        body: AgentTurnRequest,
+        session: Row,
+        profile: dict[str, Any],
+        turn_id: int,
+        context_key: str,
+    ) -> dict[str, Any] | None:
+        """Answer with the tool-calling core, or ``None`` so the typed flows handle the turn."""
+        if body.workflow_id is not None or not _core_enabled():
+            return None
+        registry = _core_registry()
+        snapshot_id, base_version = profile["snapshot_id"], profile["version"]
+        if purchase_frames.get(context_key, snapshot_id=snapshot_id, base_version=base_version) is not None:
+            return None
+        with db() as connection:
+            workflow = get_agent_workflow(connection, session_id=session.id)
+            months = tuple(key for key, _, _ in monthly_flow_series(connection, session.id))
+        if (
+            workflow is not None
+            and workflow.status != "completed"
+            and workflow.snapshot_id == snapshot_id
+            and workflow.base_version == base_version
+        ):
+            return None
+        try:
+            cleaned = clean_agent_input(body.input_text)
+        except InputRejected as exc:
+            raise HTTPException(status_code=422, detail=f"input_text rejected: {exc.reason}") from exc
+        if not llm_call_limiter.allow("global"):
+            return None
+        as_of = date.fromisoformat(profile["as_of"])
+
+        def context_for(prior_facts: Any) -> ToolContext:
+            return ToolContext(
+                connection_factory=db,
+                session_id=session.id,
+                snapshot_id=snapshot_id,
+                base_version=base_version,
+                as_of=as_of,
+                user_text=cleaned.text,
+                prior_facts=dict(prior_facts),
+            )
+
+        try:
+            outcome = run_agent_core(
+                cleaned.text,
+                client=agent_core_client,
+                registry=registry,
+                tool_context_factory=context_for,
+                history=_core_history(session, context_key),
+                context_info=ContextInfo(
+                    months=months, goal_names=tuple(goal["name"] for goal in profile["goals"])
+                ),
+                snapshot_id=snapshot_id,
+                turn_id=turn_id,
+                as_of=as_of,
+                show_values=os.environ.get("FINTWIN_AGENT_SHOW_VALUES", "1").strip().lower()
+                not in {"0", "false", "no", "off"},
+            )
+        except InputRejected as exc:
+            raise HTTPException(status_code=422, detail=f"input_text rejected: {exc.reason}") from exc
+        except Exception:  # noqa: BLE001 - the core never takes a turn down; typed flows answer
+            return None
+        if outcome.text is None:
+            return None
+        return {
+            "schema_version": 1, "session_id": session.id, "turn_id": turn_id,
+            "snapshot_id": snapshot_id, "assistant_text": outcome.text,
+            "events": [], "workflow_id": None, "workflow_revision": None, "workflow": None,
+        }
+
     def _run_agent_turn(
         body: AgentTurnRequest, session: Row, profile: dict[str, Any], *, memory_key: str | None = None
     ) -> dict[str, Any]:
         turn_id = _next_turn_id(session.id)
         context_key = memory_key or session.id
+        core_result = _agent_core_turn(body, session, profile, turn_id, context_key)
+        if core_result is not None:
+            return core_result
         folded_text = _fold(body.input_text)
         stated_amounts = [value for value, _ in _amounts(body.input_text) if value is not None]
         # A stated balance is "tôi có <số tiền>"; "của tôi có chịu nổi không" or "mình có gánh nổi không"
@@ -5065,7 +5322,9 @@ def create_app(
         elif intent.kind == "profile":
             assistant_text = _profile_text(profile)
         elif intent.kind == "profile_overview":
-            assistant_text = _profile_overview_turn_text(intent, session, profile)
+            assistant_text = _profile_overview_turn_text(
+                intent, session, profile, user_text=body.input_text, turn_id=turn_id, as_of=as_of
+            )
         elif intent.kind == "counterparty_rank":
             assistant_text = _counterparty_turn_text(intent, session, profile)
         elif intent.kind == "goal_advice":
@@ -5245,6 +5504,7 @@ def create_app(
                 else None
             )
             chat_reply = chat.reply if chat is not None else None
+            semantic_answered = False
             if chat is not None and chat.data_question and semantic_planner_configured():
                 # A question about the user's own data: try the catalog-bounded
                 # lookup first; the model's honest fallback is used only when the
@@ -5256,6 +5516,13 @@ def create_app(
                         raise
                 else:
                     chat_reply = _semantic_answer(answer["result"], answer["query"])
+                    semantic_answered = True
+            if chat is not None and chat.data_question and not semantic_answered:
+                # The catalog could not answer: let the model pick a few read-only tools (at most two
+                # rounds), then phrase the answer from the facts they returned. It may also ask one
+                # clarifying question. Anything unusable keeps the honest reply above.
+                loop = _read_loop_turn(body.input_text, session, profile, turn_id=turn_id, as_of=as_of)
+                chat_reply = loop.text or loop.question or chat_reply
             assistant_text = chat_reply or (
                 "Mình chưa hiểu ý bạn lắm. Bạn có thể hỏi số tiền an toàn để chi, chi tiêu "
                 "hoặc thu nhập của một tháng đã qua, dự báo số dư hay chi tiêu, xem lại hồ sơ, mô phỏng "
@@ -5398,20 +5665,36 @@ def create_app(
                 raise HTTPException(status_code=429, detail="too many agent turns; slow down")
             history = [dict(row._mapping) for row in reversed(recent)]
             model_reply = None
-            if conversation_client is not None and llm_call_limiter.allow("global"):
+            core_result = (
+                _agent_core_turn(body, session, profile, _next_turn_id(session.id), memory_key)
+                if _core_enabled() else None
+            )
+            if core_result is None and conversation_client is not None and llm_call_limiter.allow("global"):
                 model_reply = social_reply(conversation_client, body.input_text, history)
-            result = {
-                "schema_version": 1,
-                "session_id": session.id,
-                "turn_id": _next_turn_id(session.id),
-                "snapshot_id": profile["snapshot_id"],
-                "assistant_text": model_reply or social_fallback(body.input_text),
-                "events": [],
-                "workflow_id": None,
-                "workflow_revision": None,
-                "workflow": None,
-            }
-            _assert_agent_result_current(session.id, profile, body, result)
+            if core_result is not None:
+                result = core_result
+                _assert_agent_result_current(session.id, profile, body, result)
+            elif model_reply is not None and model_reply.needs_finance_tools:
+                result = _execute_agent_turn(
+                    body.model_copy(update={"request_id": None}), session, profile,
+                    memory_key=memory_key, remember_speech=False, rate_limit_checked=True,
+                )
+            else:
+                result = {
+                    "schema_version": 1,
+                    "session_id": session.id,
+                    "turn_id": _next_turn_id(session.id),
+                    "snapshot_id": profile["snapshot_id"],
+                    "assistant_text": (
+                        model_reply.reply if model_reply is not None and model_reply.reply
+                        else social_fallback(body.input_text)
+                    ),
+                    "events": [],
+                    "workflow_id": None,
+                    "workflow_revision": None,
+                    "workflow": None,
+                }
+                _assert_agent_result_current(session.id, profile, body, result)
         else:
             # The persisted chat is an adapter to the same typed finance gateway as
             # `/agent/turns`; only its short-lived purchase memory is conversation-scoped.
