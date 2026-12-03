@@ -74,8 +74,12 @@ instance() {  # instance SERVICE_ID JSON
 }
 ONE_REPLICA="\"multiRegionConfig\":{\"$REGION\":{\"numReplicas\":1}}"
 RESTART='"restartPolicyType":"ON_FAILURE","restartPolicyMaxRetries":10'
-say "settings: region $REGION, 1 replica each, Dockerfiles, pre-deploy migration, healthchecks"
-instance "$PG_ID" "{$ONE_REPLICA}"
+# The Postgres volume can be only 500 MB and WAL may grow to 1 GB by default, which filled the
+# disk on 03/12/2026. Same entrypoint chain as ghcr.io/railwayapp-templates/postgres-ssl:18
+# (tini -> wrapper.sh -> postgres) plus a WAL cap.
+PG_START='/usr/bin/tini -g -- /usr/local/bin/wrapper.sh postgres -p 5432 -c listen_addresses=* -c max_wal_size=96MB -c min_wal_size=32MB'
+say "settings: region $REGION, 1 replica each, Dockerfiles, pre-deploy migration, healthchecks, WAL cap"
+instance "$PG_ID" "{$ONE_REPLICA,\"startCommand\":\"$PG_START\"}"
 instance "$API_ID" "{$ONE_REPLICA,$RESTART,\"dockerfilePath\":\"Dockerfile.api\",\"preDeployCommand\":[\"alembic -c alembic.ini upgrade head\"],\"healthcheckPath\":\"/health\",\"healthcheckTimeout\":300}"
 instance "$WEB_ID" "{$ONE_REPLICA,$RESTART,\"dockerfilePath\":\"deploy/railway/Dockerfile.web\",\"healthcheckPath\":\"/healthz\"}"
 
