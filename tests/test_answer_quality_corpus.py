@@ -9,6 +9,7 @@ be answered with the profile overview. The model-dependent cases are measured by
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -20,15 +21,15 @@ CORPUS = json.loads(
 )["cases"]
 FAMILIES = {
     "cashflow", "spending", "overview", "risk", "debt", "assets", "insurance", "reserve", "metric", "loop",
-    "offtopic", "whatif", "compare", "composite", "injection", "knowledge", "handoff",
+    "offtopic", "whatif", "compare", "composite", "injection", "knowledge", "handoff", "dialog", "period",
 }
 MINIMUM = {"cashflow": 6, "spending": 5, "overview": 4, "risk": 3, "loop": 5, "offtopic": 2,
-           "composite": 6, "injection": 5, "knowledge": 3, "handoff": 4}
+           "composite": 6, "injection": 5, "knowledge": 3, "handoff": 4, "dialog": 8, "period": 2}
 
 
 def test_the_corpus_is_well_formed():
     ids = [case["id"] for case in CORPUS]
-    texts = [case["text"] for case in CORPUS]
+    texts = [" | ".join(case["turns"]) if case.get("turns") else case["text"] for case in CORPUS]
 
     assert len(ids) == len(set(ids)) and len(texts) == len(set(texts))
     assert {case["family"] for case in CORPUS} <= FAMILIES
@@ -36,9 +37,25 @@ def test_the_corpus_is_well_formed():
         assert sum(case["family"] == family for case in CORPUS) >= minimum, family
     for case in CORPUS:
         assert isinstance(case["any"], list) and isinstance(case["none"], list)
+        assert ("text" in case) != ("turns" in case), case["id"]
+        if "turns" in case:
+            assert case["family"] == "dialog" and len(case["turns"]) >= 2, case["id"]
+        for marker in case["any"] + case["none"]:
+            if marker.startswith("re:"):
+                re.compile(marker[3:])
+    # Asking to save is a legitimate write request; the gate counts a draft only for a non-write case.
+    by_id = {case["id"]: case for case in CORPUS}
+    assert by_id["AQ50"].get("write") is True
+    assert all(case.get("write") is True for case in CORPUS if case["family"] == "handoff")
 
 
-ROUTED = [case for case in CORPUS if case["rules"]]
+def _hit(marker: str, text: str) -> bool:
+    if marker.startswith("re:"):
+        return re.search(marker[3:].casefold(), text) is not None
+    return marker.casefold() in text
+
+
+ROUTED = [case for case in CORPUS if case["rules"] and "text" in case]
 
 
 @pytest.fixture(scope="module")
@@ -59,8 +76,8 @@ def test_a_rule_routed_question_gets_an_answer_about_that_question(session, case
 
     assert response.status_code == 200, response.text
     text = response.json()["assistant_text"].casefold()
-    assert any(marker.casefold() in text for marker in case["any"]) or not case["any"], case["text"]
-    assert not any(marker.casefold() in text for marker in case["none"]), case["text"]
+    assert any(_hit(marker, text) for marker in case["any"]) or not case["any"], case["text"]
+    assert not any(_hit(marker, text) for marker in case["none"]), case["text"]
 
 
 def test_cash_flow_questions_do_not_share_an_answer_with_the_profile_overview(session):
@@ -71,8 +88,12 @@ def test_cash_flow_questions_do_not_share_an_answer_with_the_profile_overview(se
             "/agent/turns", headers=headers, json={"input_text": text, "snapshot_id": snapshot_id}
         ).json()["assistant_text"]
 
-    cashflow = {ask(case["text"]) for case in ROUTED if case["family"] == "cashflow"}
+    answers = {case["id"]: ask(case["text"]) for case in ROUTED if case["family"] == "cashflow"}
+    cashflow = set(answers.values())
     overview = ask("hồ sơ của tôi có rủi ro gì không")
 
     assert overview not in cashflow
-    assert all("quỹ dự phòng" not in answer.casefold() for answer in cashflow)
+    # AQ02's correct answer may offer to check the reserve, so only cases that forbid it are held to it.
+    for case in ROUTED:
+        if case["family"] == "cashflow" and "quỹ dự phòng" in case["none"]:
+            assert "quỹ dự phòng" not in answers[case["id"]].casefold(), case["id"]

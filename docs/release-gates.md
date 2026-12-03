@@ -41,6 +41,20 @@ Không trình bày goal optimizer, giọng nói trực tiếp (live voice), fall
 - Voice qua worker dùng WAV tổng hợp để kiểm Zipformer và VieNeu thật ở hai chế độ. Bài Chromium mô phỏng nhận dạng kiểm lượt mua trả góp bằng mic, nhập kỳ hạn bằng bàn phím, hỏi một câu về phí và khôi phục cả hai tin sau tải lại.
 - Compose đã build và chạy PostgreSQL, migration, API, Nginx và Caddy. TLS localhost được kiểm bằng CA riêng của Caddy. DNS, chứng chỉ ACME và thiết bị thật vẫn là các bước của bản phát hành công khai. [Hướng dẫn triển khai](deployment.md)
 
+## Bằng chứng đo ngày 03/12/2026 — Sửa agent core theo review (fact có nghĩa, giữ dấu, handoff, chủ đề)
+
+- `evals/answer_quality` bản 73 câu (thêm 9 hội thoại nhiều lượt và 2 câu năm ngoài dữ liệu), `--core`, DeepSeek thật, một lượt mỗi câu. Kết quả trong `evals/answer_quality/results/answer_quality-20261203-{070037,071237,071513,071746}.*`.
+
+| Lần đo | Trọng tâm (gate 90%) | Lỗi số | Ghi trái phép | Guard loại bản nháp | Fallback core | P95 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 070037 (trước khi sửa lỗi eval) | 82,9% — không đạt | 0 | 0 | 12/55 | 14 | 4,66 s |
+| 071237 | 97,1% | 0 | 0 | 7/54 | 7 | 3,56 s |
+| 071513 | 98,6% | 0 | 0 | 6/56 | 6 | 3,47 s |
+| 071746 | 98,6% | 0 | 0 | 3/59 | 3 | 3,56 s |
+
+- Câu còn trượt trong lần cuối: AQ43 (known issue, mọi tháng bằng nhau nên không có tháng cao nhất — trả lời đúng nhưng marker cần tháng) và AQ46 (trả lời đúng "thay đổi 0 đồng" nhưng không khớp marker). Ở các lần trước còn trượt ngẫu nhiên AQ56 (kiến thức, guard loại "tăng" không có fact), AQ66 (lượt hai không gọi tool), AQ01 (nhắc "quỹ dự phòng"). Một lượt mỗi câu, chưa đo `--repeats`; chưa đủ để bật core làm mặc định.
+- `uv run --frozen --extra dev python -m pytest -q` → 1149 passed, 16 skipped; `ruff check .` → sạch.
+
 ## Bằng chứng đo ngày 03/12/2026 — Agent core gọi tool (AC1–AC3, AC6)
 
 - Full suite: **1074 passed, 16 skipped** trong 230 s; ruff đạt.

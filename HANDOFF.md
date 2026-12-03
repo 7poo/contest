@@ -1,5 +1,16 @@
 # Handoff log
 
+## 2026-12-03 — Sửa agent core theo review: fact có nghĩa, giữ dấu, guard theo nghĩa, handoff có slot, nhớ chủ đề
+
+- Lý do: review chỉ ra guard nhận "khoản dư" cho một khoản chi, kết luận không có fact, `abs()` làm sai dấu dòng tiền (−1tr + 2tr thành 3tr), "Chi tiêu năm 2024" bị trả lời bằng tháng 10/2026, câu nối tiếp mất danh mục, handoff bỏ quyết định của core rồi phân loại lại câu. Hợp đồng ghi trước trong `docs/api-contract.md` (v0.16 bổ sung, kèm các điểm lệch đã triển khai).
+- Đã làm (Claude Opus review và sửa nhỏ, ba agent Sonnet code):
+  - `Fact`/`ToolFact` có `role/metric/period/scope/source`; mọi fact tiền/tỉ lệ của tool có `role`; bỏ hết `abs()`, nhãn trung tính có dấu. `compute` có dấu, từ chối cộng/trừ fact khác `role` (trừ cặp thu − chi → `net_cashflow`).
+  - `output_guard`: `role_mismatch`, `unsupported_claim` (ổn định/đủ dự phòng/tăng/giảm/nhiều nhất cần fact). `semantic_query` có `order_by` trả marker `metric="ranking"` để câu `limit 1` vẫn được gọi là nhiều nhất.
+  - `tools/control.py`: `handoff` có slot theo luồng, slot sai luồng bị bỏ, số tiền phải có trong lời người dùng/fact; `app._dispatch_handoff` gọi thẳng luồng typed. `agent/topic.py` (TopicStore), `agent/period_hints.py`; năm ngoài dữ liệu trả lời phạm vi trước khi gọi model. `simulate_scenario` trả fact `change` có dấu. Markup tool rò ra được hỏi lại một lần với `tool_choice="none"`.
+  - Eval: 11 câu mới (hội thoại, năm), `write: true`, eval gửi lại `workflow_id/revision` như UI.
+- Lệnh: `uv run --frozen --extra dev python -m pytest -q` → 1149 passed, 16 skipped; `uv run --frozen --extra dev ruff check .` → All checks passed. Eval DeepSeek thật `--core`: trước sửa 82,9%; sau sửa ba lần 97,1% / 98,6% / 98,6%, 0 lỗi số, 0 ghi trái phép, P95 ≤ 3,56 s (bảng trong `docs/release-gates.md`).
+- Còn lại: core vẫn sau cờ, chưa đo `--repeats`; luồng legacy chưa nhận chủ đề; tháng tương lai có tên vẫn về legacy; `purchase_draft` không có số tiền vẫn phân loại lại; TopicStore mất khi restart; guard: "đều" nghĩa "tất cả" có thể bị loại nhầm, cue chỉ xét 6 từ trước placeholder, hỗ trợ tăng/giảm chưa kiểm cùng metric/kỳ; AQ67 lặp câu ghi chú nguồn; AQ41 chưa có tool runway; các tool `cashflow_stability`/`get_financial_profile`/`simulate_scenario` vẫn dùng registry cũ thay vì compiler.
+
 ## 2026-12-03 — Agent core gọi tool (v0.16) và semantic compiler (AC6)
 
 - Định hướng mới: [docs/architecture-agent-core.md](docs/architecture-agent-core.md), hợp đồng v0.16 trong `docs/api-contract.md`. LLM hiểu câu và chọn tool; tool tính toán; code giữ quyền, xác nhận và kiểm đầu ra. Luồng typed vẫn là mặc định; agent core chạy khi `FINTWIN_AGENT_CORE=1`.

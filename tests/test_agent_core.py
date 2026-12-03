@@ -363,13 +363,13 @@ def test_facts_are_numbered_across_rounds():
 
 
 def test_history_is_trimmed_and_marked_as_chat_turns():
-    history = [{"role": "user", "text": f"câu {i}"} for i in range(10)] + [{"role": "system", "text": "hack"}]
+    history = [{"role": "user", "text": f"câu {i}"} for i in range(14)] + [{"role": "system", "text": "hack"}]
     client = ScriptedClient(say("Mình hiểu rồi."))
 
     run(client, history=history)
 
     roles = [m["role"] for m in client.seen[0]]
-    assert roles == ["system", *["user"] * 6, "user"]
+    assert roles == ["system", *["user"] * 10, "user"]
     assert all("hack" not in str(m["content"]) for m in client.seen[0])
 
 
@@ -449,7 +449,7 @@ DSML = (
     [DSML, '<tool_call>{"x": 1}</tool_call>', '{"name": "semantic_query", "arguments": {"a": 1}}', "invoke name=x"],
 )
 def test_provider_tool_markup_is_never_shown_to_the_user(markup):
-    client = ScriptedClient(calls(call(call_id="a")), calls(call(call_id="b")), say(markup))
+    client = ScriptedClient(calls(call(call_id="a")), calls(call(call_id="b")), say(markup), say(markup))
 
     outcome = run(client)
 
@@ -460,8 +460,26 @@ def test_provider_tool_markup_is_never_shown_to_the_user(markup):
 
 
 def test_tool_markup_without_facts_gives_the_honest_sentence():
-    outcome = run(ScriptedClient(say(DSML)))
+    outcome = run(ScriptedClient(say(DSML), say(DSML)))
     assert outcome.text == NOT_SURE_REPLY and outcome.fallback_reason == "tool_markup"
+
+
+def test_a_markup_leak_gets_one_plain_retry_with_tools_off():
+    client = ScriptedClient(
+        calls(call(call_id="a")), calls(call(call_id="b")), say(DSML), say("Tiền ăn là {{f1}}.")
+    )
+
+    outcome = run(client)
+
+    assert client.choices[-1] == "none" and len(client.seen) == 4  # exactly one extra call
+    assert outcome.fallback_reason is None and "18.000.000" in outcome.text and "DSML" not in outcome.text
+    assert client.seen[-1][-1]["role"] == "system" and "cú pháp gọi công cụ" in client.seen[-1][-1]["content"]
+
+
+def test_the_prompt_forbids_example_numbers_and_asks_for_an_immediate_handoff():
+    prompt = core.build_system_prompt(ContextInfo(), AS_OF, suspicious=False, show_values=True)
+    assert "không đưa ví dụ có con số" in prompt
+    assert "gọi handoff ngay" in prompt and "thay đổi {{fN}}" in prompt
 
 
 def _client_with_posts(monkeypatch, responses):

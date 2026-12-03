@@ -62,7 +62,7 @@ from .agent.conversation_frame import (
     merge_followup_with_sources,
     next_purchase_question,
 )
-from .agent.core import ContextInfo, run_agent_core
+from .agent.core import ContextInfo, CoreOutcome, run_agent_core
 from .agent.facts import Fact, FactSet, render
 from .agent.input_guard import InputRejected
 from .agent.input_guard import clean as clean_agent_input
@@ -105,6 +105,7 @@ from .agent.option_reference import (
     option_number,
     parse_option_request,
 )
+from .agent.period_hints import money_period_question, named_year
 from .agent.planning import PlanningCommand, fold_text, is_planning_start, parse_planning_command
 from .agent.profile_answers import profile_funds_text, profile_overview_text
 from .agent.profile_overview_answers import profile_facts, profile_overview_reply
@@ -139,6 +140,7 @@ from .agent.text_router import (
     parse_text_intent,
 )
 from .agent.tools.base import ToolContext
+from .agent.topic import TopicStore, topic_line
 from .agent.turn_replay import TurnReplay
 from .agent.vi_format import format_date, format_vnd
 from .agent.workflows import (
@@ -1020,6 +1022,8 @@ def create_app(
     # Short-lived purchase/compare slots so a follow-up keeps the price and
     # terms said in earlier turns (docs/agent-README.md section 4.1).
     purchase_frames = FrameStore()
+    # Process-local, bounded; a restart only forgets the follow-up shortcut (agent/topic.py).
+    topic_store = TopicStore()
     shown_options = OptionMemory()
     # Process-wide cap on paid model calls: per-session limits alone do not
     # bound cost because anyone can open more demo sessions.
@@ -4175,13 +4179,45 @@ def create_app(
         bounds = month_bounds(end.year, end.month)
         return bounds if bounds[1] <= end else _previous_month_bounds(bounds[0])
 
+    def _named_year_reply(text: str, session: Row) -> str | None:
+        """Say what the ledger covers when the person named a whole year it does not fully cover.
+
+        Only an unnamed period may default to the latest month; a named one is never swapped.
+        """
+        year = named_year(text)
+        if year is None:
+            return None
+        with db() as connection:
+            row = connection.execute(
+                select(demo_datasets.c.history_start, demo_datasets.c.history_end).where(
+                    demo_datasets.c.session_id == session.id
+                )
+            ).first()
+        if row is None:
+            return None
+        if row.history_start <= date(year, 1, 1) and date(year, 12, 31) <= row.history_end:
+            return None
+        covered = f"từ {row.history_start.month:02d}/{row.history_start.year} đến {row.history_end.month:02d}/{row.history_end.year}"
+        outside = row.history_end < date(year, 1, 1) or row.history_start > date(year, 12, 31)
+        return (
+            f"Dữ liệu giao dịch mình có chỉ {covered}, nên "
+            + (f"chưa có số liệu cho năm {year}. " if outside else f"chưa đủ cả năm {year}. ")
+            + "Bạn thử hỏi một tháng nằm trong khoảng đó nhé."
+        )
+
     def _previous_month_bounds(month_start: date) -> tuple[date, date]:
         previous = month_start - timedelta(days=1)
         return month_bounds(previous.year, previous.month)
 
-    def _metric_turn_text(intent: TextIntent, session: Row, profile: dict[str, Any]) -> str:
+    def _metric_turn_text(
+        intent: TextIntent, session: Row, profile: dict[str, Any], user_text: str = ""
+    ) -> str:
         """Answer a ledger metric question from the read-only metric tool."""
         arguments = intent.metric
+        if (arguments is None or arguments.period_start is None) and not intent.period and user_text:
+            out_of_range = _named_year_reply(user_text, session)
+            if out_of_range is not None:
+                return out_of_range
         if intent.kind == "historical_expense" and intent.period and not intent.invalid_fields:
             start_text, end_text = intent.period.split(":")
             arguments = MetricArguments(
@@ -4968,7 +5004,7 @@ def create_app(
                     conversation_messages.c.conversation_id == context_key[len(prefix):],
                 )
                 .order_by(conversation_messages.c.sequence.desc())
-                .limit(6)
+                .limit(10)
             ).all()
         return [{"role": row.role, "text": row.text} for row in reversed(rows)]
 
@@ -4978,8 +5014,13 @@ def create_app(
         profile: dict[str, Any],
         turn_id: int,
         context_key: str,
+        forced: list[TextIntent] | None = None,
     ) -> dict[str, Any] | None:
-        """Answer with the tool-calling core, or ``None`` so the typed flows handle the turn."""
+        """Answer with the tool-calling core, or ``None`` so the typed flows handle the turn.
+
+        A handoff runs the typed flow with the core's validated slots. Flows that need the long
+        legacy purchase branch hand their ``TextIntent`` back through ``forced``.
+        """
         if body.workflow_id is not None or not _core_enabled():
             return None
         registry = _core_registry()
@@ -5000,6 +5041,19 @@ def create_app(
             cleaned = clean_agent_input(body.input_text)
         except InputRejected as exc:
             raise HTTPException(status_code=422, detail=f"input_text rejected: {exc.reason}") from exc
+        # A named year outside the ledger is answered with the covered range, never by a model draft:
+        # for a money question, or a short follow-up in a conversation that already has a topic.
+        if named_year(cleaned.text) is not None and (
+            money_period_question(cleaned.text)
+            or topic_store.get(context_key, snapshot_id=snapshot_id, base_version=base_version) is not None
+        ):
+            year_reply = _named_year_reply(cleaned.text, session)
+            if year_reply is not None:
+                return {
+                    "schema_version": 1, "session_id": session.id, "turn_id": turn_id,
+                    "snapshot_id": snapshot_id, "assistant_text": year_reply,
+                    "events": [], "workflow_id": None, "workflow_revision": None, "workflow": None,
+                }
         if not llm_call_limiter.allow("global"):
             return None
         as_of = date.fromisoformat(profile["as_of"])
@@ -5023,7 +5077,14 @@ def create_app(
                 tool_context_factory=context_for,
                 history=_core_history(session, context_key),
                 context_info=ContextInfo(
-                    months=months, goal_names=tuple(goal["name"] for goal in profile["goals"])
+                    months=months,
+                    goal_names=tuple(goal["name"] for goal in profile["goals"]),
+                    topic=(
+                        topic_line(known)
+                        if (known := topic_store.get(context_key, snapshot_id=snapshot_id, base_version=base_version))
+                        is not None
+                        else None
+                    ),
                 ),
                 snapshot_id=snapshot_id,
                 turn_id=turn_id,
@@ -5035,22 +5096,92 @@ def create_app(
             raise HTTPException(status_code=422, detail=f"input_text rejected: {exc.reason}") from exc
         except Exception:  # noqa: BLE001 - the core never takes a turn down; typed flows answer
             return None
+        if outcome.handoff_flow is not None:
+            return _dispatch_handoff(outcome, body, session, profile, turn_id, context_key, forced)
         if outcome.text is None:
             return None
+        if outcome.topic is not None:
+            topic_store.save(context_key, outcome.topic, snapshot_id=snapshot_id, base_version=base_version)
         return {
             "schema_version": 1, "session_id": session.id, "turn_id": turn_id,
             "snapshot_id": snapshot_id, "assistant_text": outcome.text,
             "events": [], "workflow_id": None, "workflow_revision": None, "workflow": None,
         }
 
+    def _dispatch_handoff(
+        outcome: CoreOutcome,
+        body: AgentTurnRequest,
+        session: Row,
+        profile: dict[str, Any],
+        turn_id: int,
+        context_key: str,
+        forced: list[TextIntent] | None,
+    ) -> dict[str, Any] | None:
+        """Run the typed flow the core chose, with its validated slots; None falls back to the rules.
+
+        Nothing is written here. planning opens a workflow, purchase_draft goes through the legacy
+        purchase branch (simulation, pending draft, UI confirm), the other two only point the UI at
+        its editor.
+        """
+        slots = outcome.handoff_slots
+
+        def slot_date(name: str) -> date | None:
+            value = slots.get(name)
+            return date.fromisoformat(value) if isinstance(value, str) else None
+
+        def envelope(text: str) -> dict[str, Any]:
+            return {
+                "schema_version": 1, "session_id": session.id, "turn_id": turn_id,
+                "snapshot_id": profile["snapshot_id"], "assistant_text": text,
+                "events": [], "workflow_id": None, "workflow_revision": None, "workflow": None,
+            }
+
+        flow = outcome.handoff_flow
+        if flow == "planning":
+            goal_name = slots.get("goal_name")
+            hints = PlanningHints(
+                goal_name=goal_name if isinstance(goal_name, str) else None,
+                horizon_date=slot_date("horizon_date"),
+                draft_option=None,
+            )
+            response = _agent_planning_turn(body, session, profile, turn_id, start_hints=hints)
+            if response is not None:
+                purchase_frames.tick(context_key)
+            return response
+        # Without an amount slot the rule parser may still read the text; it is the established reader.
+        if flow == "purchase_draft" and forced is not None and isinstance(slots.get("amount_vnd"), int):
+            amount, fees, term = slots.get("amount_vnd"), slots.get("total_fees_vnd"), slots.get("term_months")
+            payment = slots.get("payment_type")
+            forced.append(
+                TextIntent(
+                    kind="purchase",
+                    create_draft=True,
+                    purchase=PurchaseArguments(
+                        amount_vnd=amount if isinstance(amount, int) else None,
+                        payment_type=payment if payment in ("cash", "installment", "defer") else None,  # type: ignore[arg-type]
+                        purchase_date=slot_date("purchase_date"),
+                        horizon_date=slot_date("horizon_date"),
+                        term_months=term if isinstance(term, int) else None,
+                        total_fees_vnd=fees if isinstance(fees, int) else None,
+                        first_due_date=slot_date("first_due_date"),
+                    ),
+                )
+            )
+            return None
+        if flow in ("profile_edit", "bill_split"):
+            return envelope(ui_only_text(flow))
+        return None
+
     def _run_agent_turn(
         body: AgentTurnRequest, session: Row, profile: dict[str, Any], *, memory_key: str | None = None
     ) -> dict[str, Any]:
         turn_id = _next_turn_id(session.id)
         context_key = memory_key or session.id
-        core_result = _agent_core_turn(body, session, profile, turn_id, context_key)
+        forced: list[TextIntent] = []
+        core_result = _agent_core_turn(body, session, profile, turn_id, context_key, forced)
         if core_result is not None:
             return core_result
+        forced_intent = forced[0] if forced else None
         folded_text = _fold(body.input_text)
         stated_amounts = [value for value, _ in _amounts(body.input_text) if value is not None]
         # A stated balance is "tôi có <số tiền>"; "của tôi có chịu nổi không" or "mình có gánh nổi không"
@@ -5064,7 +5195,7 @@ def create_app(
         ) and not any(
             cue in folded_text for cue in ("co the chi", "co the tieu", "co the mua", "co the tra", "mua ")
         )
-        if len(stated_amounts) == 1 and explicit_balance_claim:
+        if len(stated_amounts) == 1 and explicit_balance_claim and forced_intent is None:
             return {
                 "schema_version": 1, "session_id": session.id, "turn_id": turn_id,
                 "snapshot_id": profile["snapshot_id"],
@@ -5085,14 +5216,18 @@ def create_app(
                 question = words[2] if len(words) == 3 else ""
         natural_count = not semantic_request and asks_transaction_count(body.input_text)
         semantic_request = semantic_request or natural_count
-        if not semantic_request and body.workflow_id is None:
+        if forced_intent is not None:
+            semantic_request = natural_count = False
+        if not semantic_request and body.workflow_id is None and forced_intent is None:
             option_request = parse_option_request(body.input_text)
             if option_request is not None:
                 return _purchase_option_reference(
                     option_request, session, profile, turn_id, memory_key=context_key
                 )
         intent = TextIntent(kind="unknown")
-        if not semantic_request:
+        if forced_intent is not None:
+            intent = forced_intent  # the core's validated handoff slots; the text is not re-classified
+        elif not semantic_request:
             intent = parse_insight_intent(body.input_text, as_of=as_of) or parse_text_intent(
                 body.input_text, as_of=as_of
             )
@@ -5132,8 +5267,9 @@ def create_app(
             or intent.kind == "greeting"
             or followup is not None
             or rule_is_confident(intent, body.input_text)
+            or forced_intent is not None
         )
-        echo_purchase_inputs = not confident or followup is not None
+        echo_purchase_inputs = not confident or followup is not None or forced_intent is not None
         if not confident:
             interpretation = _llm_interpret(
                 body.input_text,
@@ -5341,7 +5477,7 @@ def create_app(
                     fallback, facts, user_text=body.input_text, as_of=as_of
                 )
         elif intent.kind in ("historical_expense", "metric"):
-            assistant_text = _metric_turn_text(intent, session, profile)
+            assistant_text = _metric_turn_text(intent, session, profile, body.input_text)
         elif intent.kind == "balance_forecast":
             assistant_text = _balance_forecast_text(intent, session, as_of)
         elif intent.kind == "spending_forecast":
@@ -5521,6 +5657,10 @@ def create_app(
                 "Mình không lưu gì bằng lời nói. Khi có bản nháp, bạn xem lại và bấm xác nhận trên "
                 "màn hình thì kế hoạch mới được lưu. Muốn tạo bản nháp, bạn nói “tạo bản nháp” nhé."
             )
+        elif intent.kind == "unknown" and money_period_question(body.input_text) and (
+            year_reply := _named_year_reply(body.input_text, session)
+        ):
+            assistant_text = year_reply
         else:
             # No typed route: let the model chat (greet back, empathize, steer
             # off-topic or investment questions) behind the output guard. It

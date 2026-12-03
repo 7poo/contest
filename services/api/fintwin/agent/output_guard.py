@@ -14,6 +14,18 @@ Checks (stable violation codes):
   and the caller did not allow via ``allowed_literals``.
 - ``label_mismatch``: the few words before a money placeholder name a metric
   (see ``_LABEL_CATEGORIES``) that the fact's own label does not.
+- ``role_mismatch``: the nearest role cue word before a placeholder ("dư", "để dành", "chi", "thu
+  nhập", "nợ", "số dư"; see ``_ROLE_CUES``) implies a role that the fact's own ``role`` rules out
+  (``_ROLE_INCOMPATIBLE``), e.g. "Khoản dư của bạn là {{f1}}" over an expense fact. Facts with role
+  ``None`` or ``other`` are never checked.
+- ``unsupported_claim``: a sentence with a second-person subject ("bạn", "của bạn", "mình") that
+  judges the user's own finances without this turn's facts backing it (``_check_claims``): stability
+  words need a ``verdict``/``cashflow_stability`` fact or two months of net/income/expense facts;
+  "đủ/đầy đủ/an toàn/thiếu" about the reserve needs a ``reserve`` fact; "tăng/giảm/bằng/không đổi"
+  needs a ``change`` fact whose sign matches the word; "nhiều nhất/cao nhất/ít nhất/thấp nhất" needs
+  two facts of one metric to rank, or a server ranking marker (``metric="ranking"``, emitted by
+  ``semantic_query`` with ``order_by``) so a ``limit 1`` result can still be called the top. Sentences with no second-person subject (general knowledge) and
+  sentences that advise or hedge ("nên", "cần", "nếu", "có thể"...) are not judged.
 - ``unbacked_write_claim``: "đã lưu/tạo/ghi/xác nhận/chuyển" without the
   matching action in ``allowed_write_claims`` for this turn.
 - ``too_long``: voice > 2 sentences or > 45 words; text > 6 sentences.
@@ -66,6 +78,47 @@ _LABEL_CATEGORIES: dict[str, tuple[str, ...]] = {
 }
 _LABEL_WINDOW_WORDS = 6
 _CLAUSE_BREAK = re.compile(r"[.,;:!?\n]")
+
+# Role cues. The NEAREST cue before a placeholder (longest on a tie, so "số dư" beats "dư") decides
+# the implied class; the class then conflicts with the roles listed in ``_ROLE_INCOMPATIBLE``.
+# Ratio roles are left out of the income/debt classes on purpose: "chi tiêu trên thu nhập {{f}}"
+# names the base of a share, not what the share is.
+_ROLE_CUES: dict[str, tuple[str, ...]] = {
+    "surplus": ("thặng dư", "để dành", "tiết kiệm", "còn lại", "tích lũy", "dư"),
+    "spending": ("chi", "tiêu", "xài"),
+    "income": ("thu nhập", "lương", "kiếm"),
+    "debt": ("nợ", "vay"),
+    "balance": ("số dư",),
+}
+_ROLE_INCOMPATIBLE: dict[str, frozenset[str]] = {
+    "surplus": frozenset({"expense", "expense_share", "income"}),
+    "spending": frozenset({"income", "saving_share"}),
+    "income": frozenset({"expense", "debt"}),
+    "debt": frozenset({"income", "saving_share", "expense_share"}),
+    "balance": frozenset({"expense", "expense_share", "income", "debt"}),
+}
+_CUE_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = tuple(
+    (cls, cue, re.compile(rf"(?<!\w){re.escape(cue)}(?!\w)"))
+    for cls, cues in _ROLE_CUES.items()
+    for cue in cues
+)
+_UNCHECKED_ROLES = frozenset({"other"})
+
+# Claim vocabulary (see ``_check_claims``).
+_SENTENCE_SPLIT = re.compile(r"[.!?…;\n]+")
+_SUBJECT = re.compile(r"(?<!\w)(?:bạn|mình)(?!\w)")
+_NORMATIVE = re.compile(
+    r"(?<!\w)(?:nên|cần|hãy|thử|nếu|muốn|có thể|thường|khuyến nghị|gợi ý|nhằm)(?!\w)"
+)
+_STABILITY = re.compile(r"(?<!\w)(?:ổn định|đều|bấp bênh)(?!\w)")
+_RESERVE_TOPIC = re.compile(r"dự phòng")
+_RESERVE_JUDGE = re.compile(r"(?<!\w)(?:đầy đủ|đủ|an toàn|thiếu)(?!\w)")
+_UP = re.compile(r"(?<!\w)tăng(?!\w)")
+_DOWN = re.compile(r"(?<!\w)giảm(?!\w)")
+_SAME = re.compile(rf"(?<!\w)(?:không (?:thay )?đổi|bằng(?!\s*{_PLACEHOLDER_MARK}))(?!\w)")
+_RANK = re.compile(r"(?<!\w)(?:nhiều nhất|cao nhất|ít nhất|thấp nhất)(?!\w)")
+_MONTH_PERIOD = re.compile(r"^\d{4}-\d{2}$")
+_MONTHLY_ROLES = frozenset({"net_cashflow", "income", "expense"})
 
 # Phrase -> actions that back it. "đã chuyển" is never backed: the agent does
 # not move money.
@@ -170,6 +223,73 @@ def _has_label_mismatch(marked: str, facts: FactSet) -> bool:
     return False
 
 
+def _has_role_mismatch(marked: str, facts: FactSet) -> bool:
+    for match in _MARKED.finditer(marked):
+        fact = facts.get(match.group(1))
+        if fact is None or fact.role is None or fact.role in _UNCHECKED_ROLES:
+            continue
+        window = _window_before(marked, match.start())
+        best: tuple[int, int, str] | None = None
+        for cls, cue, pattern in _CUE_PATTERNS:
+            hits = list(pattern.finditer(window))
+            if hits:
+                candidate = (hits[-1].end(), len(cue), cls)
+                if best is None or candidate[:2] > best[:2]:
+                    best = candidate
+        if best is not None and fact.role in _ROLE_INCOMPATIBLE[best[2]]:
+            return True
+    return False
+
+
+def _supported_directions(facts: FactSet) -> set[str]:
+    found: set[str] = set()
+    for fact in facts:
+        if fact.role != "change" or fact.kind not in ("money_vnd", "ratio"):
+            continue
+        value = fact.value
+        found.add("up" if value > 0 else "down" if value < 0 else "same")  # type: ignore[operator]
+    return found
+
+
+def _check_claims(marked: str, facts: FactSet) -> bool:
+    """True when a sentence about the user's own finances is not backed by this turn's facts."""
+    metrics: dict[str, int] = {}
+    for fact in facts:
+        if fact.metric:
+            metrics[fact.metric] = metrics.get(fact.metric, 0) + 1
+    has_verdict = any(f.role == "verdict" and f.metric == "cashflow_stability" for f in facts)
+    months = {
+        f.period
+        for f in facts
+        if f.role in _MONTHLY_ROLES and f.period and _MONTH_PERIOD.match(f.period)
+    }
+    # A fact without a role (older callers) still counts when its own label names the reserve.
+    has_reserve = any(
+        f.role == "reserve" or (f.role is None and "dự phòng" in _normalize(f.label)) for f in facts
+    )
+    directions = _supported_directions(facts)
+    # Facts from older callers carry neither role nor metric; two such amounts can still be ranked.
+    unmetered = sum(1 for f in facts if f.metric is None and f.role is None and f.kind == "money_vnd")
+    # A server-ranked result (semantic_query with order_by) backs a ranking word even for one row.
+    can_rank = any(count >= 2 for count in metrics.values()) or unmetered >= 2 or "ranking" in metrics
+    for sentence in _SENTENCE_SPLIT.split(marked):
+        if not _SUBJECT.search(sentence) or _NORMATIVE.search(sentence):
+            continue
+        if _STABILITY.search(sentence) and not (has_verdict or len(months) >= 2):
+            return True
+        if _RESERVE_TOPIC.search(sentence) and _RESERVE_JUDGE.search(sentence) and not has_reserve:
+            return True
+        if (
+            (_UP.search(sentence) and "up" not in directions)
+            or (_DOWN.search(sentence) and "down" not in directions)
+            or (_SAME.search(sentence) and "same" not in directions)
+        ):
+            return True
+        if _RANK.search(sentence) and not can_rank:
+            return True
+    return False
+
+
 def _render_all(text: str, facts: FactSet, channel: Channel, as_of: date | None) -> str:
     def replace(match: re.Match[str]) -> str:
         fact: Fact = facts[match.group(1)]
@@ -229,6 +349,12 @@ def check_draft(
 
     if _has_label_mismatch(marked, facts):
         violations.append("label_mismatch")
+
+    if _has_role_mismatch(marked, facts):
+        violations.append("role_mismatch")
+
+    if _check_claims(marked, facts):
+        violations.append("unsupported_claim")
 
     if any(
         pattern.search(stripped) and not backing & allowed_write_claims

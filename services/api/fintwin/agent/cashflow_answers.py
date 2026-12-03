@@ -73,13 +73,20 @@ def cashflow_facts(stability: dict[str, Any], *, snapshot_id: str, turn_id: int)
     """The only figures a cash-flow reply may state."""
     avg_net = stability["avg_net_vnd"]
     facts = [
-        Fact("f1", "thu nhập trung bình mỗi tháng", "money_vnd", stability["avg_income_vnd"]),
-        Fact("f2", "chi tiêu trung bình mỗi tháng", "money_vnd", stability["avg_expense_vnd"]),
+        Fact(
+            "f1", "thu nhập trung bình mỗi tháng", "money_vnd", stability["avg_income_vnd"],
+            role="income", metric="total_income", scope="all", source="ledger",
+        ),
+        Fact(
+            "f2", "chi tiêu trung bình mỗi tháng", "money_vnd", stability["avg_expense_vnd"],
+            role="expense", metric="actual_expense", scope="all", source="ledger",
+        ),
         Fact(
             "f3",
-            "thặng dư trung bình mỗi tháng" if avg_net >= 0 else "mức chi vượt thu trung bình mỗi tháng",
+            "dòng tiền ròng trung bình mỗi tháng (âm là chi vượt thu)",
             "money_vnd",
-            abs(avg_net),
+            avg_net,
+            role="net_cashflow", metric="net_cashflow", scope="all", source="ledger",
         ),
         # Month counts carry their unit so a placeholder reads naturally ("trong 6 tháng gần nhất").
         Fact("f4", "khoảng thời gian đã xét", "text", f"{stability['months_count']} tháng gần nhất"),
@@ -89,30 +96,49 @@ def cashflow_facts(stability: dict[str, Any], *, snapshot_id: str, turn_id: int)
             "chênh lệch thu nhập giữa tháng cao nhất và thấp nhất",
             "money_vnd",
             stability["income_swing_vnd"],
+            role="other", metric="income_swing", scope="all", source="ledger",
         ),
         Fact(
             "f7",
             "chênh lệch chi tiêu giữa tháng cao nhất và thấp nhất",
             "money_vnd",
             stability["expense_swing_vnd"],
+            role="other", metric="expense_swing", scope="all", source="ledger",
         ),
     ]
     if stability["shortfall_months"] > 0:
         facts.append(Fact("f8", "tháng yếu nhất", "text", _month_label(stability["worst_month"])))
         facts.append(
-            Fact("f9", "mức hụt của tháng yếu nhất", "money_vnd", max(-stability["worst_net_vnd"], 0))
+            Fact(
+                "f9", "dòng tiền ròng của tháng yếu nhất (âm là chi vượt thu)", "money_vnd", stability["worst_net_vnd"],
+                role="net_cashflow", metric="net_cashflow", period=stability["worst_month"], scope="all", source="ledger",
+            )
         )
     if stability["expense_share_bp"] is not None:
         share = Decimal(stability["expense_share_bp"]) / Decimal(10_000)
-        facts.append(Fact("f10", "tỷ lệ chi tiêu trên thu nhập", "ratio", share))
+        facts.append(
+            Fact(
+                "f10", "tỷ lệ chi tiêu trên thu nhập", "ratio", share,
+                role="expense_share", metric="expense_share", scope="all", source="ledger",
+            )
+        )
         facts.append(
             Fact(
                 "f11",
                 "tỷ lệ thu nhập còn lại để dành",
                 "ratio",
                 Decimal(stability["saving_share_bp"]) / Decimal(10_000),
+                role="saving_share", metric="saving_share", scope="all", source="ledger",
             )
         )
+    # Backs a stability judgement ("khá đều") the model may phrase from the server verdict.
+    facts.append(
+        Fact(
+            "f12", "nhận định độ đều của dòng tiền", "text",
+            _VERDICT_MEANING.get(stability["verdict"]) or stability["verdict"],
+            role="verdict", metric="cashflow_stability", scope="all", source="ledger",
+        )
+    )
     return FactSet(snapshot_id, turn_id, facts)
 
 

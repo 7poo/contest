@@ -23,7 +23,7 @@ from typing import Literal
 from pydantic import BaseModel
 from sqlalchemy.engine import Connection
 
-from ..facts import Fact, FactKind, FactValue
+from ..facts import Fact, FactKind, FactRole, FactSource, FactValue
 
 ToolKind = Literal["read", "simulate", "compute", "control"]
 ToolStatus = Literal["ok", "no_data", "invalid_arguments", "unknown_tool", "error"]
@@ -31,11 +31,21 @@ ToolStatus = Literal["ok", "no_data", "invalid_arguments", "unknown_tool", "erro
 
 @dataclass(frozen=True)
 class ToolFact:
-    """One server-computed value; the core gives it an id for the turn."""
+    """One server-computed value; the core gives it an id for the turn.
+
+    Every money/ratio fact a tool returns sets ``role`` (and ``metric``/``period``/``scope``/
+    ``source`` when known). Signed values stay signed: a negative monthly net cash flow is
+    ``value=-1_000_000, role="net_cashflow"``, never ``abs()`` under a "shortfall" label.
+    """
 
     label: str
     kind: FactKind
     value: FactValue
+    role: FactRole | None = None
+    metric: str | None = None
+    period: str | None = None
+    scope: str | None = None
+    source: FactSource | None = None
 
 
 @dataclass(frozen=True)

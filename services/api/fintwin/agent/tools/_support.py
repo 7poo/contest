@@ -197,3 +197,30 @@ def monthly_series(
     expense = ledger_groups(connection, session_id, "actual_expense", window, "month")
     keys = sorted(income.keys() & expense.keys())
     return [(key, income[key], expense[key]) for key in keys], window
+
+
+METRIC_ROLES = {
+    "total_income": "income",
+    "actual_expense": "expense",
+    "cash_outflow": "expense",
+    "net_cashflow": "net_cashflow",
+    "savings_rate": "saving_share",
+}
+
+
+def metric_role(metric: str) -> str:
+    """Fact role a semantic metric code carries (``other`` for an unknown code)."""
+    return METRIC_ROLES.get(metric, "other")
+
+
+def period_code(start: date, end: date) -> str:
+    """``YYYY-MM`` for one month, ``YYYY-MM..YYYY-MM`` across months, ISO date for a single day."""
+    if start == end:
+        return start.isoformat()
+    first, last = start.isoformat()[:7], end.isoformat()[:7]
+    return first if first == last else f"{first}..{last}"
+
+
+def group_period(group_by: str, key: str, fallback: str) -> str:
+    """Period code of one group row: its own month/date when grouped by time, else the query's."""
+    return key if group_by in ("month", "date") else fallback
