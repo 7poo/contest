@@ -14,6 +14,8 @@ Thư mục này **chỉ thêm file mới**. Nó không sửa và không thay th�
 | `railway/Dockerfile.web` | Build SPA, bật 2 cờ voice, tải Silero VAD và kiểm SHA-256 lấy từ `services/web/src/voice/sileroVad.ts`, rồi chạy nginx. |
 | `railway/nginx.conf.template` | Proxy `/api/*` sang API qua `API_UPSTREAM` (mặc định `api.railway.internal:8000`) và phân giải lại DNS mỗi 5 s. Không đệm luồng `/voice/speech`; nhận body tới 6 MB (ảnh hóa đơn ≤ 5 MB, audio); gzip; cache `/assets/`; có `/healthz`. |
 | `railway/api.variables.example`, `railway/web.variables.example` | Biến dán vào Raw Editor của từng service. Chỉ có chỗ để điền, không chứa bí mật. |
+| `railway/setup.sh` | Cấu hình Railway một lần bằng CLI: Postgres, service `api` và `web`, region Singapore, 1 replica, Dockerfile, pre-deploy migration, healthcheck, restart policy, biến (bí mật đi qua stdin) và domain cho `web`. Chạy lại an toàn, không tự deploy. |
+| `railway/redeploy.sh` | Mỗi khi `main` có code mới: chạy `check-contract.sh`, đẩy `api` và `web` lên, chờ tới khi xong, kiểm `/`, `/healthz`, `/api/health` và tunnel. `--loadtest` để chạy thêm load test 5 người. |
 | `laptop/voice-tunnel.sh` | Chạy worker, làm nóng TTS và STT, mở Quick Tunnel, tự kiểm qua tunnel (401 khi thiếu token, đo stream). Tùy chọn `--update-railway` để tự đặt `FINTWIN_VOICE_WORKER_URL`. |
 | `loadtest/concurrent_users.py` | Giả lập N người đồng thời: phiên, chat, LLM, STT, TTS. Kiểm số liệu của hồ sơ `standard`. |
 | `check-contract.sh` | Kiểm code ứng dụng còn khớp với các giả định của thư mục này. Chạy lại sau mỗi lần merge code của người khác. |
@@ -21,13 +23,16 @@ Thư mục này **chỉ thêm file mới**. Nó không sửa và không thay th�
 ## Dùng
 
 ```bash
-deploy/check-contract.sh --build                         # trước khi deploy
-VOICE_PYTHON=<python của venv worker> deploy/laptop/voice-tunnel.sh --update-railway
-railway up --service api --detach && railway up --service web --detach
-python3 deploy/loadtest/concurrent_users.py --base https://<web>.up.railway.app/api --users 5
+railway login                                            # một lần
+VOICE_PYTHON=<python của venv worker> deploy/laptop/voice-tunnel.sh   # laptop: worker + tunnel, giữ terminal mở
+deploy/railway/setup.sh --new fintwin-demo               # một lần (hoặc `railway link` rồi chạy không có --new)
+deploy/railway/redeploy.sh                               # lần đầu và sau mỗi lần merge vào main
 ```
 
-Phần cấu hình bấm tay trên Railway (một lần): tạo Postgres, 2 service `api` và `web`, region Singapore, dán biến, đặt pre-deploy `alembic -c alembic.ini upgrade head`, đặt healthcheck `/health` (api) và `/healthz` (web), và tạo domain cho `web`. API **không** có domain public.
+- Tunnel chạy lại thì URL đổi: chạy `deploy/laptop/voice-tunnel.sh --update-railway`, API tự redeploy.
+- Các lệnh trên cần thư mục đã link với project Railway (`railway link`); link gắn theo đường dẫn thư mục.
+- `setup.sh` không Seal được biến qua CLI. Nếu muốn, Seal `FINTWIN_DEEPSEEK_API_KEY` và `FINTWIN_VOICE_WORKER_TOKEN` trên dashboard.
+- API **không** có domain public; chỉ `web` gọi tới nó qua mạng riêng.
 
 ## Đã đo (02/12/2026, laptop RTX 3050 4 GB, qua đúng image nginx này)
 
@@ -36,6 +41,7 @@ Phần cấu hình bấm tay trên Railway (một lần): tạo Postgres, 2 serv
   - Chạy 2 worker trên cùng GPU **không** tăng thông lượng (2 câu: 10,1 s so với 10,65 s khi xếp hàng) và làm mỗi luồng chậm hơn thời gian phát. Vì vậy giữ 1 worker.
 - **Quick Tunnel** (edge `sin15`) chỉ thêm khoảng 0,15–0,3 s ở byte đầu và vẫn stream; không bị gom như SSE.
 - **STT** nạp model mất khoảng 3 s ở lần đầu. Script đã làm nóng sẵn; khi đã nóng, mỗi câu mất khoảng 0,3 s.
+- **Railway thật** (03/12/2026, Singapore, `main` @ 148724f): 5 người có giọng nói, agent 20/20 đúng số, p50 0,9–1,2 s; câu đọc trùng lúc nhận 429 và chuyển sang giọng trình duyệt.
 
 ## Giới hạn đã biết
 
