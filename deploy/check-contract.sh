@@ -51,7 +51,7 @@ check "Silero SHA-256 pinned as MODEL_SHA256 (read by Dockerfile.web)" \
   grep -qE 'MODEL_SHA256 = "[0-9a-f]{64}"' services/web/src/voice/sileroVad.ts
 
 echo "Deploy files"
-for f in deploy/railway/Dockerfile.web deploy/railway/nginx.conf.template deploy/laptop/voice-tunnel.sh; do
+for f in deploy/railway/Dockerfile.web deploy/railway/nginx.conf.template deploy/railway/setup.sh deploy/railway/redeploy.sh deploy/laptop/voice-tunnel.sh; do
   check "$f present" test -s "$f"
 done
 
