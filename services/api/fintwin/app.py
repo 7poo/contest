@@ -43,7 +43,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from sqlalchemy import Engine, and_, create_engine, func, select
 from sqlalchemy.engine import Connection, Row
+from starlette.concurrency import run_in_threadpool
 
+from . import bill_vision
 from .advice import GoalAdviceInput, goal_funding_brief
 from .agent.advice_answers import goal_advice_text
 from .agent.amount_support import supported_purchase_amount
@@ -1025,6 +1027,7 @@ def create_app(
         limit=int(os.environ.get("FINTWIN_LLM_GLOBAL_RATE_LIMIT", "60")),
         window_seconds=float(os.environ.get("FINTWIN_LLM_GLOBAL_RATE_WINDOW_S", "60")),
     )
+    bill_vision_limiter = _RateLimiter(limit=10, window_seconds=60)
 
     def _llm_interpret(
         text: str, *, as_of: date, goal_names: tuple[str, ...], planning_in_progress: bool
@@ -1549,6 +1552,30 @@ def create_app(
             response["accounts"] = list(account_summaries.values())
             response["bill_splits"] = bill_splits
         return response
+
+    @app.post("/bills/read-image")
+    async def read_bill_image(
+        request: Request,
+        session: Annotated[Row, Depends(current_session)],
+    ):
+        """Return untrusted OCR suggestions without storing the image or changing the ledger."""
+        if not os.environ.get("FINTWIN_DEEPSEEK_API_KEY", "").strip():
+            raise HTTPException(status_code=503, detail="DeepSeek chưa được cấu hình.")
+        if not bill_vision_limiter.allow(str(session.id)) or not llm_call_limiter.allow("global"):
+            raise HTTPException(status_code=429, detail="Vui lòng thử lại sau.")
+        data = bytearray()
+        async for chunk in request.stream():
+            data.extend(chunk)
+            if len(data) > bill_vision.MAX_IMAGE_BYTES:
+                raise HTTPException(status_code=413, detail="Ảnh tối đa 5 MB.")
+        try:
+            image, mime = await run_in_threadpool(bill_vision.normalize_image, bytes(data))
+        except bill_vision.InvalidImage as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        try:
+            return await run_in_threadpool(bill_vision.read_bill, image, mime)
+        except bill_vision.VisionUnavailable as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     @app.post("/bills/drafts")
     def create_bill_split_draft(
@@ -5035,7 +5062,7 @@ def create_app(
                 folded_text,
             )
         ) and not any(
-            cue in folded_text for cue in ("co the chi", "co the tieu", "co the mua", "co the tra")
+            cue in folded_text for cue in ("co the chi", "co the tieu", "co the mua", "co the tra", "mua ")
         )
         if len(stated_amounts) == 1 and explicit_balance_claim:
             return {

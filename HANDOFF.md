@@ -106,6 +106,31 @@
 - `uv run --frozen --extra dev python -m pytest -q tests/test_voice_routes.py tests/test_conversations.py` → 17 passed; `uv run --frozen --extra dev ruff check services tests` → pass. Chưa chạy lại toàn bộ pytest.
 - `docs/api-contract.md`: thêm đề xuất v0.13 (chưa triển khai): vòng agent đọc dữ liệu qua semantic graph, có lịch sử hội thoại, tối đa 4 tool mỗi lượt, FACTS và kiểm tra số; mở thêm các node planning (snapshot, goal, khoản định kỳ, forecast) dưới dạng tool đọc; model được xem kết quả tổng hợp của dữ liệu demo (chủ dự án đồng ý). `architecture-intelligence-layers.md` L7 ghi hiện trạng lệch thiết kế và trỏ tới đề xuất.
 - Còn mở: pha A (`list.order_by`, `series_stats`, `coverage`, `original_goal_gap_vnd`, `cashflow.upcoming`) chờ vai Finance/Backend; pha B–D theo bảng trong đề xuất.
+## 2026-12-03 — Rút gọn nút mic
+
+- Bỏ chữ “Nói” cạnh biểu tượng mic; giữ nhãn hỗ trợ truy cập và trạng thái khi đang nghe hoặc gọi.
+- Trong `services/web`: `npm.cmd test -- src/components/InputBar.test.tsx` → 4 passed.
+
+## 2026-12-03 — Rút gọn hướng dẫn xu hướng
+
+- Bỏ câu mô tả nguồn dữ liệu trong giao diện thu chi theo yêu cầu; không thay đổi cách tính.
+- Trong `services/web`: `npm.cmd test -- src/components/workspace/MonthlyMetricPanel.test.tsx` → 1 passed.
+
+## 2026-12-03 — Rút gọn giao diện đối soát
+
+- Bỏ tiêu đề và đoạn mô tả đầu biểu mẫu đối soát; biểu mẫu hiện trực tiếp khi chọn tiện ích. Cập nhật test theo giao diện mới.
+- Trong `services/web`: `npm.cmd test -- src/components/ReconciliationFlow.test.tsx` → 2 passed; `npm.cmd run typecheck` → pass.
+
+## 2026-12-03 — Rút gọn hướng dẫn chia hóa đơn
+
+- Bỏ ba đoạn giới thiệu nhóm demo và hướng dẫn đọc ảnh theo yêu cầu; giữ giới hạn định dạng và kích thước ảnh. Cập nhật hai test không còn phụ thuộc các đoạn chữ đã xóa.
+- Trong `services/web`: `npm.cmd test -- src/App.test.tsx src/components/BillSplitFlow.test.tsx` → 20 passed.
+
+## 2026-12-03 — Hợp nhất nhánh UI và voice
+
+- Hợp nhất `feat/ui-voice-month-fix` vào `feat/deepseek-planner`; giữ giao diện hiện tại, chia hóa đơn bằng ảnh và quy tắc bỏ qua `.agents`. Tích hợp API hội thoại có lưu, social và bảng/migration tương ứng; giữ xử lý ngân sách mua sắm hiện tại và hỏi rõ khi người dùng nêu số dư ngoài ngữ cảnh mua.
+- `.\.venv\Scripts\python.exe -m pytest -q --basetemp="$env:TEMP\fintwin-merge-tests-20261203" -p no:cacheprovider --tb=short` → 711 passed, 16 skipped. `.\.venv\Scripts\ruff.exe check .` → pass. Trong `services/web`: `npm.cmd run typecheck`, `npm.cmd test -- --run`, `npm.cmd run build` → pass; 111 test web. Build cảnh báo chunk lớn hơn 500 kB.
+- Ổ D hết dung lượng khi chạy pytest với dữ liệu tạm trên ổ D; lần kiểm thử thành công dùng thư mục tạm trên ổ C. `uv run --frozen` không chạy được do cache mặc định bị từ chối và môi trường giới hạn truy cập PyPI; dùng `.venv` hiện có để kiểm thử. Chưa xác minh PostgreSQL hoặc mic trên thiết bị thật.
 
 ## 2026-12-02 — Giao diện Hupa, tháng gần nhất và tốc độ giọng
 
@@ -143,85 +168,141 @@
 - Còn mở: pipeline mới trong `services/api/fintwin/voice/` chưa nối vào `create_app`/`voice_routes`; helper mới gửi WAV trong khi route hiện hành nhận PCM `application/octet-stream`. Cần thống nhất hợp đồng API trước khi bật hook mới. Nhánh cũng mang theo `.local/audit-merge.sqlite` và `.local/ui-recovery.sqlite` dưới dạng file được Git track dù `.local/` đã bị ignore.
 
 ## 2026-12-02 — Mở rộng vùng nhập câu hỏi
+## 2026-12-03 — Làm gọn nội dung cho demo
 
-- `InputBar.tsx`, `app.css`: khi có nội dung, textarea dùng toàn chiều rộng ở hàng trên; nút gửi và nói ở hàng dưới. Khi trống trở về thanh gọn. Giữ tự tăng chiều cao, Shift+Enter, trạng thái voice và giới hạn chiều cao.
-- Trong `services/web`: `npm.cmd run build` đạt; `npm.cmd test -- --run src/components/InputBar.test.tsx src/App.test.tsx` → 16 passed. `$env:WEB_URL='http://127.0.0.1:5173/'; npm.cmd run test:e2e:layout` → pass ở 320, 375, 1280 px, kiểm chiều rộng vùng gõ, tràn ngang và kích thước nút.
+Ẩn nhãn lặp lại ở chia hóa đơn; thay lỗi kỹ thuật bằng hướng dẫn dễ hiểu; bỏ đường dẫn tool, seed version, snapshot và ID kế hoạch khỏi nội dung hiển thị. Diễn giải lại lý do tối ưu và nút thử xác nhận; vẫn giữ nguồn dữ liệu giả lập, cảnh báo và cơ chế xác nhận/idempotency.
 
-## 2026-12-02 — Chọn tiện ích trong sheet, hiển thị tại chat
+- Tại `services/web`: `npm.cmd test` → 100 passed; `npm.cmd run build` → pass; `git diff --check` → pass.
+- Chưa kiểm tra trực quan do công cụ kết nối trình duyệt không khả dụng; không thay đổi API hoặc dữ liệu.
 
-- Đưa các nút chọn chia hóa đơn, đối soát và thu chi về sheet tiện ích; chọn xong đóng sheet, cuộn đến biểu mẫu/kết quả trong chat. Các công cụ vẫn được giữ state khi chuyển; bản nháp kế hoạch tiếp tục hiển thị trong chat.
-- Trong `services/web`: `npm.cmd run build` đạt; `npm.cmd test -- --run src/App.test.tsx src/components/UtilitySheet.test.tsx` → 16 passed; `node e2e/l6-workspace.spec.mjs` → pass luồng chia hóa đơn, đối soát, đổi phiên bản và thu chi qua tiện ích mới.
+## 2026-12-03 — Rà soát hiệu năng giao diện khi dùng mic
 
-## 2026-12-02 — Chuyển công cụ sang chat
+Gỡ bộ đo âm lượng và cập nhật UI mỗi animation frame vốn chỉ phục vụ Dynamic Island đã xóa. Giữ nguyên adapter thu âm, nhận dạng và trạng thái mic. Công cụ trình duyệt không khả dụng nên chưa kiểm tra trực quan hoặc đo hiệu năng trên mic thật.
 
-- `App.tsx`, `WorkspaceArea.tsx`: lịch sử là nội dung duy nhất của sheet; bản nháp/kế hoạch và ba công cụ chuyển sang chat, công cụ mở theo nút chọn, giữ state khi đổi công cụ. Bản nháp agent hiển thị trực tiếp và vẫn cần xác nhận UI.
-- `BillSplitFlow.tsx`: giữ cảnh báo bản nháp cũ khi danh sách khoản chi tải lại. Cập nhật các luồng E2E cho vị trí mới.
-- Trong `services/web`: `npm.cmd run build` đạt; `npm.cmd test -- --run src/components/BillSplitFlow.test.tsx src/App.test.tsx` → 17 passed; suite liên quan trước đó → 21 passed. `npm.cmd run test:e2e`: ba luồng chat/planning/mic pass, L6 ban đầu lỗi cảnh báo bị xóa; sau sửa, `node e2e/l6-workspace.spec.mjs` → pass. Chưa đối chiếu trực quan trên thiết bị thật.
+- Tại `services/web`: `npm.cmd test` → 100 passed; `npm.cmd run build` → pass. Ghi giới hạn đo lường tại `evals/voice-results.csv`.
 
-## 2026-12-02 — Bỏ dải gợi ý
+## 2026-12-03 — Khôi phục kết nối DeepSeek của API
 
-- Xóa ba thẻ và tiêu đề gợi ý trên màn hình chào cùng CSS không còn sử dụng; giữ thẻ chủ đề chính. Kiểm tra typecheck frontend.
+Lần khởi động lại API trước chạy trong môi trường giới hạn mạng, khiến `/bills/read-image` trả lỗi kết nối. Đã khởi động lại đúng API cổng 8010 ngoài môi trường giới hạn, giữ nguyên DB demo và cấu hình worker giọng nói. Kiểm tra qua web `5174/api` bằng ảnh hóa đơn giả: HTTP 200, 2 món, tổng 50.000 VND. Chưa gửi lại ảnh cá nhân của người dùng.
 
-## 2026-12-02 — Xóa hội thoại bằng một lần bấm
+## 2026-12-03 — Khởi động lại API đọc ảnh
 
-- Bỏ xác nhận trong `UtilitySheet`: nút × gọi xóa ngay, vẫn hiện lỗi nếu xóa thất bại. Không thay đổi API hay quyền sở hữu.
-- Trong `services/web`: `npm.cmd test -- --run src/components/UtilitySheet.test.tsx` → 2 passed; `npm.cmd run typecheck` → pass.
+Khởi động lại API cổng 8010 theo yêu cầu, giữ nguyên môi trường tiến trình gồm DB demo và kết nối worker; không ghi thông tin xác thực vào log. Kiểm tra `/health` → 200 và web cổng 5174 trả 422 từ validator ảnh mới với dữ liệu giả không hợp lệ. Cần người dùng thử lại ảnh thật trên giao diện.
 
-## 2026-12-02 — Xóa cuộc trò chuyện
+## 2026-12-03 — Điều tra lỗi ảnh thực tế
 
-- Thêm `DELETE /conversations/{id}` theo bearer, xóa transcript và hội thoại trong transaction, giữ hồ sơ/ledger/kế hoạch; trả 404 với hội thoại không thuộc phiên. Kiểm tra quyền trước replay để không trả lại lượt của hội thoại đã xóa. Contract cập nhật trong `docs/api-contract.md`.
-- Web có nút xóa từng dòng và xác nhận/hủy; xóa hội thoại đang mở đưa về cuộc trò chuyện mới, không xóa khi đang xử lý lượt chat. API được khởi động lại trên 8000 để nhận route mới; qua proxy 5173 thử tạo và xóa hội thoại demo riêng → 204, danh sách rỗng.
-- `..\.run-env\Scripts\python.exe -m pytest -q tests/test_conversations.py` → 7 passed (cần quyền thư mục tạm Windows); `..\.run-env\Scripts\python.exe -m ruff check services/api/fintwin/app.py tests/test_conversations.py` → pass. Trong `services/web`, `npm.cmd run build` → pass và `npm.cmd test -- --run src/components/UtilitySheet.test.tsx src/App.test.tsx` → 15 passed.
+Ảnh người dùng chọn trong Downloads được kiểm tra cục bộ: JPEG hợp lệ, 660×440, khoảng 70 KB. Phiên web `127.0.0.1:5174` dùng API cổng 8010 đang chạy validator cũ; chưa nạp mã hỗ trợ ảnh và thông báo lỗi mới. Bổ sung hướng dẫn khởi động lại khi API cũ trả 502 không có detail được nhận diện.
 
-## 2026-12-02 — Khởi động lại API và web
+- Tại `services/web`: `npm.cmd test -- src/components/BillSplitFlow.test.tsx` → 6 passed; `npm.cmd run build` → pass.
+- Chưa kiểm tra ảnh thật qua DeepSeek: xét duyệt tự động từ chối gửi ảnh cá nhân từ Downloads tới provider khi chưa có sự đồng ý rõ ràng. Cần khởi động lại API và được người dùng đồng ý cụ thể trước khi kiểm thử ảnh đó.
 
-- Dừng API cũ trên 8000 và Vite trên 5173 theo yêu cầu, sau đó khởi động lại API source hiện tại có `--reload` và Vite trên hai cổng chuẩn. Dừng cặp thử nghiệm 5175/8002.
-- Qua `http://127.0.0.1:5173/api`: OpenAPI có `request_id`; tạo phiên demo và gửi câu lập kế hoạch → HTTP 200, workflow `collecting`. Chưa xác nhận voice sau restart.
-- Môi trường `contest/.venv` hiện thiếu FastAPI; dùng `uv run --no-project --env-file .env` để nạp cấu hình rồi chạy Python trong `../.run-env` vì môi trường đó thiếu python-dotenv. Không sửa `.env` hoặc xóa cơ sở dữ liệu.
+## 2026-12-03 — Bổ sung định dạng ảnh hóa đơn
 
-## 2026-12-02 — Ngăn lỗi API cũ sau thay đổi mã
+Hỗ trợ HEIC/HEIF, AVIF, BMP và TIFF bên cạnh JPEG/PNG/GIF/WebP. Định dạng mới được Pillow và pillow-heif kiểm tra, xoay theo EXIF rồi chuyển sang JPEG trong bộ nhớ trước khi gửi provider; giới hạn đầu vào 5 MB, ảnh chuyển đổi tối đa 8192 pixel mỗi chiều và 40 triệu pixel. Cập nhật `pyproject.toml`, `uv.lock`, giao diện và hợp đồng.
 
-- `README.md`: chạy API phát triển với `--reload`, hướng dẫn xử lý cổng bận. `vite.config.ts` bật `strictPort` để không tự chuyển cổng. API vẫn cần được khởi động lại một lần để có hiệu lực; tiến trình 8000 cũ chưa bị dừng vì có thể mang cấu hình và phiên riêng.
-- `client.ts`/`chat.ts` nhận diện riêng lỗi FastAPI `extra_forbidden` đối với `request_id`, báo phiên bản API cũ thay vì yêu cầu người dùng diễn đạt lại; không gửi lại lượt thiếu idempotency. `UtilitySheet` giữ công cụ trong DOM khi đóng, vô hiệu hóa bằng `inert`; E2E xác định sheet mở theo `aria-expanded` thay vì nhầm animation đóng với trạng thái mở.
-- Trong `services/web`: `npm.cmd test -- --run src/api/client.test.ts src/App.test.tsx src/components/UtilitySheet.test.tsx` → 18 passed; `npm.cmd run build` → pass; `$env:WEB_URL='http://127.0.0.1:5175/'; npm.cmd run test:e2e:planning` → pass cả planning có cấu trúc và tiếng Việt tự nhiên, bao gồm retry, xác nhận và reload. 5175/8002 là cặp kiểm tra cô lập.
+- `uv run --frozen --offline --extra dev python -m pytest tests/test_bill_vision.py -q --basetemp D:\MoMo-contest\pytest-vision-formats -p no:cacheprovider` → 12 passed; `uv run --frozen --offline --extra dev ruff check services/api/fintwin/bill_vision.py tests/test_bill_vision.py services/api/fintwin/app.py` → pass.
+- Tại `services/web`: `npm.cmd test -- src/components/BillSplitFlow.test.tsx` → 5 passed; `npm.cmd run build` → pass.
+- Đã gửi ảnh hóa đơn HEIF giả tới DeepSeek qua mã chuyển đổi: đọc 2 món, tổng 50.000 VND. Chưa thử ảnh HEIC thực tế từ điện thoại. API đang chạy cần khởi động lại để nạp dependencies và mã mới.
 
-## 2026-12-02 — Khôi phục chat planning trên cổng riêng
+## 2026-12-03 — Kiểm tra lỗi đọc ảnh
 
-- Chẩn đoán: web 5173 proxy tới API cũ 8000; OpenAPI của API cũ không có `request_id` trong `ConversationTurnRequest` và cấm trường thừa, trong khi web hiện tại gửi trường này, gây 422.
-- Không dừng tiến trình cũ. Khởi chạy API source hiện tại trên 8002 với DB demo `.local/ui-recovery.sqlite`, Vite trên 5175 với `FINTWIN_DEV_API_ORIGIN=http://127.0.0.1:8002`. Qua proxy 5175, tạo session/hội thoại và gửi hai lượt planning thật → `collecting`, sau đó `comparison_ready` với `ui.comparison`.
-- Bản cổng riêng dùng cấu hình giọng nói mặc định; chưa kiểm tra giao diện bằng browser host hoặc voice provider. Khi khởi động lại cần giữ cùng cấu hình proxy hoặc cập nhật API cũ.
+Thử API qua `127.0.0.1:5174/api` bằng hóa đơn giả được tạo trong bộ nhớ: HTTP 200, 2 món, tổng 50.000 VND. DeepSeek nhận diện ảnh qua model `deepseek-flash`; chưa xác định được lỗi của ảnh người dùng. Bổ sung thông báo lỗi cố định theo loại lỗi upstream và kết nối, không lộ chi tiết provider; frontend chỉ hiển thị thông báo nằm trong allowlist. Cập nhật hợp đồng và hướng dẫn.
 
-## 2026-12-02 — Căn lại gợi ý và thanh nhập
+- `uv run --frozen --offline --extra dev python -m pytest tests/test_bill_vision.py -q --basetemp D:\MoMo-contest\pytest-vision-diagnose -p no:cacheprovider` → 7 passed; `uv run --frozen --offline --extra dev ruff check services/api/fintwin/bill_vision.py tests/test_bill_vision.py` → pass; `npm.cmd test -- src/components/BillSplitFlow.test.tsx` → 5 passed; `npm.cmd run build` → pass.
+- API đang chạy phải được khởi động lại để dùng mã backend mới; cần thử ảnh người dùng để xác định lỗi cụ thể. Ảnh thử lỗi trước đó là ảnh 1×1 không hợp lệ; đã thử lại thành công với ảnh tổng hợp hợp lệ.
 
-- Các thẻ gợi ý dùng chữ thường lớn hơn, biểu tượng cùng dòng; nút nói được đưa vào khung nhập, nút gửi chỉ hiển thị khi có nội dung. Ẩn trạng thái sẵn sàng về mặt thị giác nhưng giữ thông báo cho trình đọc màn hình.
-- Trong `services/web`: `npm.cmd run build` đạt; `npm.cmd test -- --run src/components/InputBar.test.tsx src/App.test.tsx` đạt 15 test. Chưa kiểm tra trực quan trên trình duyệt.
+## 2026-12-03 — Điều chỉnh tiện ích cho điện thoại
 
-## 2026-12-02 — Rút gọn lời chào
+Rút gọn hướng dẫn chia hóa đơn, thay nhãn chọn ảnh mặc định bằng tiếng Việt, giữ công bố gửi ảnh tới DeepSeek; trình bày thu chi thành thẻ theo tháng, giãn các điều khiển đối soát và chừa khoảng cuộn cuối màn hình. Tiêu đề tiện ích nhận focus khi mở để hạn chế viền focus ở nút quay lại.
 
-- Xóa câu mô tả dưới tiêu đề trong `services/web/src/components/GreetingScreen.tsx` và CSS không còn sử dụng. Chỉ thay đổi nội dung tĩnh; chưa chạy lại bộ test.
+- Tại `services/web`: `npm.cmd test -- src/components/BillSplitFlow.test.tsx src/components/ReconciliationFlow.test.tsx src/components/workspace/MonthlyMetricPanel.test.tsx src/App.test.tsx` → 21 passed; `npm.cmd run build` → pass. Sau thay đổi focus, `npm.cmd test -- src/App.test.tsx` → 14 passed.
+- Chưa xác minh trực quan trên điện thoại thật hoặc đọc ảnh thật qua DeepSeek.
 
-## 2026-12-02 — Điều chỉnh tỷ lệ màn hình chào
+## 2026-12-03 — Bỏ nhãn demo trên header
 
-- `services/web/src/components/GreetingScreen.tsx` và `styles/app.css`: tăng cỡ lời chào, thêm thẻ chủ đề chính, phân bổ lại gợi ý và căn tiêu đề bottom sheet theo ảnh tham chiếu.
-- Trong `services/web`: `npm.cmd run build` đạt; `npm.cmd test -- --run src/App.test.tsx src/components/UtilitySheet.test.tsx` đạt 14 test. Chưa kiểm tra trực quan vì browser preview host không khả dụng ở lượt trước.
+Gỡ nhãn “Dữ liệu demo” ở header theo yêu cầu; các nhãn trong nội dung vẫn giữ. Tại `services/web`, `npm.cmd test -- src/App.test.tsx` → 14 passed; `npm.cmd run build` → pass.
 
-## 2026-12-02 — Bottom sheet lịch sử hoạt động
+## 2026-12-03 — Bỏ icon trang trí trong khung chat
 
-- `services/web/src/components/UtilitySheet.tsx`: chuyển tiện ích từ hộp nổi sang bottom sheet toàn chiều ngang, có handle, backdrop, đóng bằng Escape/backdrop/nút đóng, giữ focus và chờ transition kết thúc mới unmount để animation trượt lên/xuống mượt.
-- `services/web/src/components/GreetingScreen.tsx`, `App.tsx`, `styles/app.css`, `InputBar.tsx`: bổ sung dải gợi ý cuộn ngang có thể gửi câu hỏi thật; đồng bộ kiểu giao diện mềm, nút menu góc dưới trái và tôn trọng `prefers-reduced-motion`.
-- Trong `services/web`: `npm.cmd run typecheck` → pass; `npm.cmd test -- --run src/components/UtilitySheet.test.tsx src/components/InputBar.test.tsx` → 3 passed; `npm.cmd run build` → pass; `npm.cmd test` → 96 passed. Không kiểm tra trực quan được vì browser preview host không khả dụng; Vite local đang ở `http://127.0.0.1:5174/`.
+Gỡ icon ngôi sao và CSS liên quan khỏi thanh nhập. Tại `services/web`, `npm.cmd test -- src/components/InputBar.test.tsx` → 4 passed; `npm.cmd run build` → pass.
 
-## 2026-12-02 — Điều chỉnh khung nhập chat
+## 2026-12-03 — Căn lại thanh nhập
 
-- Bỏ thay đổi chiều cao khi focus; textarea tự nở theo nội dung, cập nhật khoảng trống hội thoại theo chiều cao thanh nhập. Nút nói giữ chiều rộng và hiển thị Dừng khi đang nghe.
-- Trong `services/web`: `npm.cmd run typecheck` và `npm.cmd test` → pass (96 tests). Edge headless kiểm tra 320, 375 và 1280px; khung không đổi chiều cao khi focus, nở khi nhập dài và không tràn ngang.
-- Chưa kiểm tra bàn phím ảo trên thiết bị thật.
+Ẩn trực quan trạng thái “Sẵn sàng” khi mic ở trạng thái nghỉ, kể cả sau khi đã cấp quyền; vẫn hiện lỗi quyền mic và trạng thái hoạt động. Căn giữa nút tiện ích với khung nhập.
 
-## 2026-12-02 — Khôi phục màn hình web
+- Tại `services/web`: `npm.cmd test -- src/components/InputBar.test.tsx src/App.test.tsx` → 18 passed; `npm.cmd run build` → pass.
 
-- Bỏ đoạn menu chèn chưa hoàn thiện đang tham chiếu biến không tồn tại; nối `sendCallUtterance` tới handler của cuộc gọi.
-- `npm.cmd run typecheck` và `npm.cmd test` trong `services/web` → pass (96 tests). Edge headless hiển thị màn hình tạo phiên.
-- `WEB_URL=http://127.0.0.1:5173 npm run test:e2e:layout` → timeout chờ câu trả lời hội thoại; cần kiểm tra thêm luồng này.
+## 2026-12-03 — Bỏ nút mở cuộc gọi
+
+Ẩn nút mở cuộc gọi liên tục, giữ nút Nói cho từng lượt. Nếu cuộc gọi đã hoạt động trước khi giao diện cập nhật, nút kết thúc vẫn hiển thị để dừng mic. Logic cuộc gọi backend/frontend chưa bị xóa nhưng hiện không có lối mở trên UI; README đã cập nhật.
+
+- Tại `services/web`: `npm.cmd test -- src/components/InputBar.test.tsx src/App.test.tsx` → 17 passed; `npm.cmd run build` → pass.
+- Các bài E2E tùy chọn chạy với `VOICE_E2E_DUPLEX=1` vẫn kỳ vọng nút gọi đã bỏ và cần được cập nhật nếu đưa chế độ này trở lại.
+
+## 2026-12-03 — Bỏ Dynamic Island
+
+Gỡ phần notch trang trí và chỉ báo giọng nói gắn trên notch khỏi khung điện thoại; trạng thái và điều khiển giọng nói vẫn ở thanh nhập. Xóa CSS cùng kiểm thử riêng của hiệu ứng đã bỏ.
+
+- Tại `services/web`: `npm.cmd test -- src/components/InputBar.test.tsx src/App.test.tsx` → 17 passed; `npm.cmd run build` → pass.
+
+## 2026-12-03 — Giảm giật khi mở tiện ích
+
+Bỏ animation trượt của bảng tiện ích và hiệu ứng chuyển opacity của nền; chuyển focus khi mở/đóng bằng `preventScroll` để tránh trình duyệt tự cuộn. Giữ Escape và điều hướng bàn phím.
+
+- Tại `services/web`: `npm.cmd test -- src/components/UtilitySheet.test.tsx src/App.test.tsx` → 15 passed; `npm.cmd run build` → pass.
+- Chưa đo hoặc kiểm tra chuyển động trên thiết bị của người dùng; cần tải lại trang và kiểm tra thực tế.
+
+## 2026-12-03 — Căn chỉnh và làm mượt chuyển động
+
+Giữ bố cục thanh nhập ổn định khi bắt đầu gõ; giới hạn chiều cao ô nhập theo viewport. Căn giữa mascot trong chỉ báo giọng nói độc lập với animation scale; điều chỉnh chuyển động menu và chỉ báo giọng nói, căn giữa tiêu đề menu bằng grid và tôn trọng chế độ giảm chuyển động.
+
+- Tại `services/web`: `npm.cmd test` → 98 passed; `npm.cmd run build` → pass. `git diff --check` → pass.
+- Chưa kiểm tra trực quan animation trên trình duyệt/thiết bị thật; cần đánh giá thêm tương tác gõ, menu và gọi trên màn hình nhỏ.
+
+## 2026-12-03 — Rà soát giao diện từ ảnh màn hình
+
+Áp dụng skill `ui-ux-pro-max`: thu gọn gợi ý mở đầu, trình bày tiện ích thành danh sách có mô tả, làm rõ trạng thái cuộc gọi và nút gửi câu nói, tăng cỡ chữ chat, chỉnh ô chọn ảnh và cách xuống dòng bảng thu chi. Không đổi API hay quy trình xác nhận.
+
+- Tại `services/web`: `npm.cmd test` → 97 passed; sau khi bổ sung kiểm tra trạng thái gọi, `npm.cmd test -- src/components/InputBar.test.tsx` → 3 passed; `npm.cmd run build` và `npm.cmd run typecheck` → pass. `git diff --check` → pass.
+- Rà soát dựa trên ảnh do người dùng cung cấp và mã nguồn; chưa xác minh trực quan các thay đổi mới trên trình duyệt hoặc điện thoại thật.
+
+## 2026-12-03 — Cho phép đọc ảnh trước khi chọn khoản chi
+
+Ô chọn ảnh và nút đọc không còn yêu cầu chọn khoản chi trước. Kết quả đọc hiển thị để sửa ngay; vẫn phải chọn khoản chi hợp lệ trước khi xem trước và xác nhận phân bổ. Khóa chọn khoản chi trong khi đang đọc ảnh để tránh bỏ kết quả giữa chừng.
+
+- Tại `services/web`: `npm.cmd test -- src/components/BillSplitFlow.test.tsx src/App.test.tsx` → 18 passed; `npm.cmd run build` → pass.
+- Chưa xác minh ảnh thực tế với DeepSeek; cần cấu hình backend và kiểm tra kết quả nhận dạng.
+
+## 2026-12-03 — Sắp xếp màn hình tiện ích
+
+Tách tiện ích đã chọn khỏi màn hình trò chuyện, thêm nút quay lại và tự mở nội dung đối soát/thu chi. Các biểu mẫu và ô chat vẫn được giữ khi chuyển màn hình; bản nháp kế hoạch chỉ hiển thị trong trò chuyện. Không thay đổi luồng xác nhận hay API.
+
+- Tại `services/web`: `npm.cmd test` → 97 passed; `npm.cmd run build` → pass; `npm.cmd test -- src/App.test.tsx` → 14 passed, gồm kiểm tra giữ nội dung chat khi mở/đóng tiện ích.
+- Chưa kiểm tra thủ công trên thiết bị thật. Bộ test Python lượt trước bị gián đoạn bởi lỗi hết dung lượng; thay đổi này chỉ thuộc frontend.
+
+## 2026-12-03 — Hiển thị lối vào tải ảnh chia hóa đơn
+
+Nút chia hóa đơn luôn xuất hiện trong tiện ích. Phiên classic giải thích yêu cầu phiên demo mở rộng và cho người dùng chủ động tạo phiên mới; sau đó mở thẳng công cụ chia hóa đơn. Ô tải ảnh luôn hiển thị trong công cụ và được bật sau khi chọn khoản chi.
+
+- `npm.cmd test`: 96 passed; `npm.cmd test -- src/App.test.tsx`: 14 passed, gồm kiểm tra chuyển phiên và hiển thị ô tải ảnh. `npm.cmd run build`: pass (tại `services/web`).
+- Chưa kiểm thử đọc ảnh thật qua DeepSeek; bộ test Python trước đó không hoàn tất do hết dung lượng ổ đĩa.
+
+## 2026-12-03 — Khôi phục giao diện chat trước merge master
+
+Khôi phục bố cục chat, thanh nhập và bảng tiện ích theo commit `8a4c8a2`; thêm icon SVG cho chia hóa đơn, đối soát và thu chi. Giữ nguyên luồng chat `/agent/turns` và các thay đổi đọc ảnh hóa đơn. Lịch sử hội thoại chưa khôi phục vì API `/conversations` đã bị xóa trong merge.
+
+- `npm.cmd --prefix services/web test`: 96 passed. `npm.cmd --prefix services/web run build`: pass.
+- `uv run --frozen --offline --extra dev ruff check .`: lỗi trong `.agents` chưa theo dõi; thêm `--exclude .agents`: pass.
+- `uv run --frozen --offline --extra dev python -m pytest -q --basetemp D:\MoMo-contest\pytest-ui-restore -p no:cacheprovider --tb=short`: 499 passed, 15 skipped, 10 failed, 2 errors; SQLite báo `database or disk is full`, log cũng có Windows access violation. Cần giải phóng dung lượng và chạy lại.
+
+## 2026-12-03 — Đọc ảnh hóa đơn bằng DeepSeek Vision
+
+Thêm `POST /bills/read-image` và nút đọc ảnh trong `BillSplitFlow.tsx`; dùng `deepseek-flash` với key backend, trả gợi ý để người dùng sửa trước khi tạo bản chia. Ảnh tối đa 5 MB, không lưu vào DB; tổng vẫn phải khớp khoản chi nguồn. Tên món chỉ hiển thị trong form. Thay đổi giao diện và hợp đồng được ghi ở `docs/api-contract.md` và `docs/codemap.md` để frontend/backend cùng rà soát.
+
+- `uv run --frozen --offline --extra dev python -m pytest tests -q --basetemp D:\MoMo-contest\pytest-all-vision -p no:cacheprovider --tb=short` với `UV_CACHE_DIR` trong workspace: 511 passed, 15 skipped.
+- `uv run --frozen --offline --extra dev ruff check . --exclude .agents` với cùng cache: pass. Ruff toàn repo có lỗi sẵn trong `.agents` chưa theo dõi.
+- `npm.cmd test -- src/components/BillSplitFlow.test.tsx`: 4 passed; `npm.cmd run build`: pass.
+- Chưa kiểm thử ảnh thật qua DeepSeek. Cần thử chất lượng bill tiếng Việt, phí/giảm giá và độ trễ trên môi trường deploy; giới hạn lượt chỉ theo process.
 
 ## 2026-12-02 — Chốt câu thoại nhanh hơn và gửi thủ công trong cuộc gọi
 
@@ -232,21 +313,6 @@ Giảm ngưỡng im lặng của call từ 1.000 xuống 700 ms, yêu cầu tự
 - `node services/web/e2e/voice-models.spec.mjs` với `VOICE_E2E_DUPLEX=1` và WAV giả lập → pass với Zipformer và VieNeu thật. `git diff --check` và `uv run --frozen --extra dev ruff check .` → pass.
 
 Demo local vẫn chạy ở http://127.0.0.1:5174/. Kết quả trên mic và môi trường người hỏi cần thử lại. Chữ xuất hiện khi đoạn nói đã chốt và Zipformer trả transcript.
-
-## 2026-12-02 — Trả lời yêu cầu kế hoạch khi người dùng nêu số dư
-
-- `services/api/fintwin/app.py`: câu “tôi có 30tr ... kế hoạch đầu tư, tiết kiệm, chi phí sinh hoạt” không dừng ở nhánh ghi nhận số dư. Backend dùng số dư tạm, `safe_to_spend` và sàn dự phòng để đề xuất phân bổ thận trọng cho tháng tới; nếu thiếu sàn thì ưu tiên bù thiếu. Không sửa profile hay lưu kế hoạch.
-- `tests/test_conversations.py` kiểm đúng câu người dùng, các nội dung gợi ý và việc profile không đổi. `docs/api-contract.md` ghi lại hành vi này.
-- `uv run --frozen --extra dev python -m pytest -q --tb=short` → 515 passed, 15 skipped. `uv run --frozen --extra dev ruff check services/api/fintwin tests --output-format concise` → pass. Thử HTTP thật qua API 8001 → 200, trả kế hoạch sơ bộ và không hỏi “bắt đầu từ đâu”.
-- Phân bổ là giả định thận trọng của bản demo, chưa chọn sản phẩm đầu tư. API 8001 đã khởi động lại với mã mới; Vite 5173 tiếp tục proxy tới cổng này.
-
-## 2026-12-02 — Rà soát luồng sau khi nhập code
-
-- Sửa import trùng ở `services/web/src/state/chat.ts`, thêm `sqlalchemy.func` ở `services/api/fintwin/app.py`. Text chat nay đi qua `/conversations/{id}/turns` để lưu lịch sử; voice fallback vẫn dùng `/agent/turns`.
-- Hội thoại chào hỏi đi qua nhánh social; câu hỏi phụ trong planning giữ workflow. `/conversations/{id}/turns` dùng `request_id` để phát lại kết quả mà không ghi trùng, và web gửi lại cùng UUID khi lỗi mạng.
-- Cập nhật browser E2E theo route chat và tiện ích chứa bản nháp/công cụ. Sửa hai test bị ghép kỳ vọng mâu thuẫn sau merge; giữ quy tắc “Tôi có 5 triệu” là số dư hiện tại.
-- `uv run --frozen --extra dev python -m pytest -q --tb=short` → 514 passed, 15 skipped. `uv run --frozen --extra dev ruff check services/api/fintwin tests --output-format concise` → pass. `npm run typecheck`, `npm test -- --reporter=dot` → 94 passed; `npm run build` → pass. `npm run test:e2e` → pass (4 luồng Chromium). `$env:WEB_URL = 'http://127.0.0.1:5173/'; npm run test:e2e:layout` → pass ở 375px và 1280px. `git diff --check` → pass.
-- Ruff toàn repo còn 185 lỗi trong `.agents/skills/` (ngoài code sản phẩm). Chưa nghiệm thu giọng nói trên điện thoại thật/HTTPS. Vite đang chạy ở 5173, API kiểm tra ở 8001 với DB `.local/audit-merge.sqlite`; API cũ ở 8000 được giữ nguyên.
 
 ## 2026-12-02 — Tham chiếu phương án và bàn giao bản build
 
@@ -450,48 +516,6 @@ Gộp `origin/feat/deepseek-planner` vào `main` (merge `863bab4`): thêm fallba
 - Tại `services/web`: `npm test` → 74 passed; `npm run typecheck` → pass.
 
 Đã đẩy `main` lên `origin/main`. Giới hạn: voice pipeline còn chờ sửa và tích hợp riêng; chưa đưa thay đổi voice đó lên `main`.
-
-## 2026-12-02 — Gộp lịch sử và công cụ vào tiện ích cạnh ô nhập
-
-Thay menu dấu cộng bằng nút lưới màu magenta cạnh composer. `UtilitySheet.tsx` gom lịch sử hội thoại, tạo phiên mới và các công cụ tài chính trong bottom sheet có nhãn, nút đóng, Escape và vòng focus. Voice giữ bên ngoài. `WorkspaceArea` tách kết quả hiển thị trong chat khỏi các công cụ trong sheet; draft cần xác nhận tự mở sheet. Bỏ thanh chọn phiên ở đầu và menu prompt cứng trong composer. Cập nhật `e2e/layout.spec.mjs` kiểm menu, lịch sử, phiên mới, voice riêng và bố cục chat dài.
-
-- `npm run build` → pass; `npm run test -- --run --reporter=dot` → 75 passed; `$env:WEB_URL = 'http://127.0.0.1:5173/'; npm run test:e2e:layout` → pass ở 375px và 1280px. Đã xem ảnh chụp sheet ở 430px và phone mockup.
-
-## 2026-12-02 — Sửa vùng cuộn chat đè notch và thanh cuộn lộ
-
-Ảnh người dùng cho thấy thanh chọn phiên trượt vào status bar/notch và scrollbar dọc lộ trong khung demo khi chat dài. `App.tsx` tách `.app-top` khỏi `.app-content`; CSS chỉ cho nội dung cuộn, chừa chỗ cho composer, ẩn rãnh scrollbar nhưng giữ cuộn bằng chạm/chuột/bàn phím. Chiều cao phone mockup co theo viewport để không bị cắt ở đáy. `e2e/layout.spec.mjs` thêm hội thoại dài và kiểm nav nằm dưới status bar, tin mới không bị composer che, rãnh scrollbar bằng 0.
-
-- `npm run build` → pass; `npm run test -- --run --reporter=dot` → 74 passed; `$env:WEB_URL = 'http://127.0.0.1:5173/'; npm run test:e2e:layout` → pass tại 375px và 1280px, gồm kiểm cuộn chat dài. Đã xem ảnh chụp sau sửa trong khung demo.
-
-## 2026-12-02 — Thiết kế lại giao diện chat theo tone MoMo
-
-Đọc skill `ui-ux-pro-max`, tra design system/UX/React, đối chiếu ảnh Moni trong `docs/design-ref` và trang MoMo chính thức. Chọn nền sáng hơi tím, magenta `#a50064` theo logo người dùng gửi, bong bóng chat hồng/trắng, lời chào lệch trái cạnh linh vật FinTwin, header hai tầng thông tin và composer nổi. Giữ tên/linh vật riêng, không sao chép logo MoMo. Ẩn trạng thái mic khi nhàn rỗi khỏi giao diện nhưng vẫn để screen reader đọc. Quy tắc và nguồn ở `docs/chat-ui-direction.md`.
-
-- `npm run build` → pass; `npm run test -- --run --reporter=dot` → 74 passed; `$env:WEB_URL = 'http://127.0.0.1:5173/'; npm run test:e2e:layout` → pass ở 375px và 1280px, không tràn ngang, 9 vùng chạm đạt ít nhất 44px. Đã kiểm ảnh chụp thực tế ở 430px và khung desktop, gồm một lượt chat.
-
-## 2026-12-01 — Cài skill UI/UX Pro Max cho Codex
-
-Chạy `npx --yes ui-ux-pro-max-cli init --ai codex` tại repo; CLI tạo `.agents/skills/ui-ux-pro-max/` (SKILL.md, scripts và dữ liệu tra cứu), không sửa mã ứng dụng. `python .agents/skills/ui-ux-pro-max/scripts/search.py --help` → pass. Skill sẽ được Codex nhận ở lượt làm việc tiếp theo sau khi tải lại assistant.
-
-## 2026-12-01 — Giảm cỡ chữ trên màn hình điện thoại
-
-`services/web/src/styles/app.css`: chữ app 14px (điện thoại 13px), bong bóng chat 13px, tiêu đề chào và brand nhỏ hơn, khoảng đệm bong bóng gọn hơn. Ô nhập giữ 16px để tránh iOS tự phóng trang; điều khiển phiên chat và tiêu đề công cụ giữ chiều cao bấm 44px. Cập nhật `services/web/e2e/layout.spec.mjs` theo UI chat không còn chip gợi ý và có nhóm công cụ thu gọn.
-
-- `npm run build` → pass (cảnh báo chunk lớn có sẵn). `$env:WEB_URL = 'http://127.0.0.1:5173/'; npm run test:e2e:layout` → pass ở 375px và 1280px, không tràn ngang, 9 nút đạt tối thiểu 44px.
-
-## 2026-12-01 — Trò chuyện tự nhiên trong chat
-
-`agent/social.py` thêm nhánh xã giao cho `/conversations/{id}/turns`: DeepSeek trả JSON chứa câu đáp ngắn, nhận sáu tin nhắn gần nhất làm ngữ cảnh; backend lọc số liệu/lời khuyên tài chính và có lời đáp thân thiện khi provider không khả dụng. Intent tài chính tiếp tục qua finance engine và các route typed. `App.tsx` thu các panel nghiệp vụ dưới “Công cụ tài chính” trên màn hình chat; kết quả có UI event sẽ mở khu vực này. API local được chạy lại bằng `uv run --frozen --env-file .env` để bật DeepSeek, và thử trực tiếp `hello` đã nhận lời chào tự nhiên.
-
-- `uv run --frozen --extra dev python -m pytest -q` → 391 passed, 15 skipped; sau chỉnh social cue, `pytest -q tests/test_conversations.py` → 4 passed. `uv run --frozen --extra dev ruff check .` → pass; `npm run test -- --run --reporter=dot` → 74 passed; `npm run build` → pass. API và web trả HTTP 200.
-- Giới hạn: câu hỏi tài chính ngoài các intent hiện có vẫn dùng nhánh fallback cũ. Lời chào khi DeepSeek tắt là mẫu ngắn; không có model thì không thể tạo hội thoại mở linh hoạt như khi bật DeepSeek.
-
-## 2026-12-01 — Hội thoại có phiên và ngữ cảnh tài chính tạm
-
-Thêm bảng `conversations`, `conversation_messages` và migration `0010_conversations`; web tạo, mở lại và chuyển giữa các phiên chat trong cùng demo session. Bỏ các chip câu hỏi cố định ở màn hình chào; người dùng nhập tự do và nhận bước gợi ý theo ngữ cảnh. Số tiền người dùng nói “tôi có” là số dư tạm trong chat, không đổi hồ sơ và không dùng làm giá món mua. Tư vấn mua ngay/chờ một tháng dùng `finance.simulate_purchase`; trả góp chỉ gợi ý kỳ hạn khi thiếu phí thực tế và tính bằng finance engine khi đã có đủ kỳ hạn, phí, ngày đến hạn đầu tiên. Bỏ nhánh `/agent/turns` tự giả định trả góp 0 phí. Các lượt chat không ghi scenario/draft khi tư vấn.
-
-- `tests/test_conversations.py` kiểm tra lưu/mở lại, thứ tự transcript, cô lập phiên, trả góp có điều khoản và không ghi tài chính. `uv run --frozen --extra dev python -m pytest -q` → 389 passed, 15 skipped trước khi thêm nhánh trả góp; sau đó `pytest -q tests/test_conversations.py` → 2 passed và `ruff check .` → pass. Sau bỏ chip, `npm run test -- --run --reporter=dot` → 74 passed; `npm run build` → pass (cảnh báo kích thước bundle có sẵn). API đã restart và OpenAPI có các route mới; Vite trả HTTP 200 ở cổng 5173.
-- Giới hạn: lời tư vấn ngắn cho các ngữ cảnh mới vẫn dùng mẫu câu backend; khi thiếu ngữ cảnh tài chính, các intent cũ tiếp tục qua `/agent/turns`. Voice provider trực tiếp vẫn đi qua gateway cũ.
 
 ## 2026-12-01 — Compact mobile chat layout
 

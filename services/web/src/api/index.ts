@@ -27,7 +27,6 @@ import * as plans from "./plans";
 import * as realtime from "./realtime";
 import * as bills from "./bills";
 import * as reconciliation from "./reconciliation";
-import * as conversations from "./conversations";
 
 export const api = {
   createSession: session.createDemoSession,
@@ -55,13 +54,9 @@ export const api = {
   createRealtimeSession: realtime.createRealtimeSession,
   closeRealtimeSession: realtime.closeRealtimeSession,
   postAgentTurn: realtime.postAgentTurn,
-  listConversations: conversations.listConversations,
-  createConversation: conversations.createConversation,
-  deleteConversation: conversations.deleteConversation,
-  getConversation: conversations.getConversation,
-  postConversationTurn: conversations.postConversationTurn,
 
   getBillEligibleExpenses: bills.getBillEligibleExpenses,
+  readBillImage: bills.readBillImage,
   createBillSplitDraft: bills.createBillSplitDraft,
   confirmBillSplit: bills.confirmBillSplit,
 

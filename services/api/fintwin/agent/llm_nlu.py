@@ -1,8 +1,8 @@
 """LLM fallback that turns free Vietnamese text into the gateway's typed intents.
 
-The deterministic parsers in ``text_router`` and ``planning`` run first. Only
-when they cannot produce an actionable intent does the gateway ask the model,
-and the model may only answer with one JSON object in a closed schema. This
+The gateway asks the model to classify new turns when it is available; the
+deterministic parsers provide a fallback. The model may only answer with one
+JSON object in a closed schema. This
 module validates that object and converts it into the same ``TextIntent`` /
 ``PlanningCommand`` values the rule parsers produce, so every financial number
 is still computed by the existing typed routes.
@@ -211,6 +211,9 @@ bản nháp cho phương án đó.
 - "unknown": mọi thứ khác, kể cả yêu cầu xác nhận/lưu, hoặc câu không rõ.
 
 Quy tắc:
+- Phân biệt theo mục đích của cả câu, không chỉ dựa vào tên món hàng hay từ trả góp: kế hoạch tích lũy, \
+phân bổ hoặc ưu tiên mục tiêu là "planning"; mô phỏng khả năng mua hoặc cách thanh toán một món là \
+"purchase" hay "compare_payment". Nếu không rõ thì chọn "unknown".
 - Chỉ trích xuất điều người dùng đã nói. Không bịa số tiền, phí, kỳ hạn hay ngày. Thiếu thì để null.
 - Số tiền là số nguyên VND: "k"/"nghìn"/"ngàn" = 1.000; "triệu"/"tr"/"củ" = 1.000.000; "tỷ"/"tỉ" = \
 1.000.000.000. Ví dụ "25 củ" = 25000000, "2,5 triệu" = 2500000, "18tr5" = 18500000, "30 triệu 6" = \

@@ -12,12 +12,12 @@ import { existsSync } from "node:fs";
 import { chromium } from "playwright-core";
 
 const WEB_URL = process.env.WEB_URL || "http://127.0.0.1:5173/";
-const AGENT_PATH = /\/conversations\/[^/]+\/turns$/;
+const AGENT_PATH = "/agent/turns";
 
 function isAgentTurn(response) {
   return (
     response.request().method() === "POST" &&
-    AGENT_PATH.test(new URL(response.url()).pathname)
+    new URL(response.url()).pathname.endsWith(AGENT_PATH)
   );
 }
 
@@ -51,7 +51,7 @@ function launchOptions() {
 
 async function installAgentRoute(page) {
   const mutations = { request: null, response: null };
-  await page.route("**/conversations/*/turns", async (route) => {
+  await page.route("**/agent/turns", async (route) => {
     if (mutations.request) {
       const mutate = mutations.request;
       mutations.request = null;
@@ -106,12 +106,13 @@ async function submitText(page, text) {
 }
 
 async function submitThirtyDayChip(page) {
-  const asOf = await page.evaluate(async () => {
-    const token = JSON.parse(sessionStorage.getItem("fintwin.demo.session")).token;
-    const response = await fetch("/api/profile", { headers: { Authorization: `Bearer ${token}` } });
-    return (await response.json()).as_of;
-  });
-  return submitText(page, `Mức chi an toàn đến ngày ${addCalendarDays(asOf, 30)}`);
+  const previousAssistantCount = await page.locator(".transcript .chat-row--assistant .chat-bubble--assistant").count();
+  const responsePromise = page.waitForResponse(isAgentTurn);
+  await page.getByRole("button", { name: "Mức chi an toàn 30 ngày tới" }).click();
+  const response = await responsePromise;
+  const body = await response.json();
+  await waitForAssistantTurn(page, previousAssistantCount, body.assistant_text);
+  return { response, body, request: response.request().postDataJSON() };
 }
 
 async function waitForAssistantTurn(page, previousCount, expectedText) {

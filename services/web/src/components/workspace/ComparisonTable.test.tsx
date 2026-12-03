@@ -186,6 +186,8 @@ describe("F04.4 ui.comparison table", () => {
     expect(rows[1].textContent).toContain("Thiếu 13.000.000 đ");
     expect(rows[2].textContent).toContain("2.000.000 đ");
     expect(rows[2].textContent).toContain("Không");
+    expect(table.textContent).not.toContain("/tools/");
+    expect(screen.queryByText(/Compares scenarios/)).toBeNull();
   });
 
   it("renders unmet goals and infeasibility reason for an optimizer option, with '–' for its not-applicable fee column", () => {
@@ -195,7 +197,7 @@ describe("F04.4 ui.comparison table", () => {
     const rows = screen.getAllByRole("row");
     // Optimizer row: fee column not applicable.
     expect(rows[2].textContent).toContain("–");
-    expect(rows[2].textContent).toContain("projected cashflow already breaches the reserve floor");
+    expect(rows[2].textContent).toContain("Dòng tiền dự kiến đã thấp hơn sàn dự phòng");
   });
 
   it("shows forecast provenance for a planning comparison without exposing internal scenario IDs", () => {
@@ -216,7 +218,7 @@ describe("F04.4 ui.comparison table", () => {
     expect(changedRow).toContain("16.000.000 đ ngày 2027-09-01");
     expect(changedRow).toContain("12.000.000 đ / 20.000.000 đ");
     expect(changedRow).toContain("Lịch dự kiến: đủ dự phòng");
-    expect(changedRow).toContain("Stress: thiếu 1.000.000 đ ngày 2026-12-01");
+    expect(changedRow).toContain("Kịch bản thận trọng: thiếu 1.000.000 đ ngày 2026-12-01");
     expect(changedRow).toContain("Chưa thể tạo bản nháp");
     expect(screen.getByText(/Quỹ dự phòng −3\.000\.000 đ/)).toBeTruthy();
   });
@@ -241,16 +243,16 @@ describe("F04.4 ui.comparison table", () => {
         }}
       />,
     );
-    expect(screen.getByRole("alert").textContent).toContain("không hợp lệ");
+    expect(screen.getByRole("alert").textContent).toContain("Không thể hiển thị kết quả so sánh");
   });
 
   it("rejects a payload shape that doesn't match CompareOptionsEventPayload", () => {
     render(<ComparisonTable payload={{ options: "not-an-array" }} />);
-    expect(screen.getByRole("alert").textContent).toContain("không hợp lệ");
+    expect(screen.getByRole("alert").textContent).toContain("Không thể hiển thị kết quả so sánh");
   });
 
   it("rejects a payload with fewer than 2 options", () => {
     render(<ComparisonTable payload={{ ...PURCHASE_COMPARISON_PAYLOAD, options: [PURCHASE_COMPARISON_PAYLOAD.options[0]] }} />);
-    expect(screen.getByRole("alert").textContent).toContain("không hợp lệ");
+    expect(screen.getByRole("alert").textContent).toContain("Không thể hiển thị kết quả so sánh");
   });
 });

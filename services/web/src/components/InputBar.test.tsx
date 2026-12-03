@@ -11,8 +11,6 @@ function makeVoice(): MicDemoController {
   return {
     voiceState: "idle",
     permission: "unknown",
-    voiceLevel: 0,
-    setMicrophoneStream: vi.fn(),
     setPermission: vi.fn(),
     setListening: vi.fn(),
     setProcessing: vi.fn(),
@@ -44,6 +42,7 @@ it("keeps voice separate and opens the utility from its grid button", async () =
   const { onToggleUtility } = renderComposer();
 
   expect(screen.getByRole("button", { name: "Bắt đầu nói" }).getAttribute("title")).toBe("Bắt đầu nói");
+  expect(screen.queryByRole("button", { name: "Gọi trực tiếp" })).toBeNull();
   expect(screen.queryByRole("button", { name: /tắt tiếng|bật tiếng/i })).toBeNull();
 
   const utility = screen.getByRole("button", { name: "Mở tiện ích" });
@@ -51,6 +50,30 @@ it("keeps voice separate and opens the utility from its grid button", async () =
   await user.click(utility);
   expect(onToggleUtility).toHaveBeenCalledOnce();
   expect(screen.getByRole("button", { name: "Bắt đầu nói" })).toBeTruthy();
+});
+
+it("hides the idle ready label after microphone permission is granted but shows permission errors", () => {
+  const props = { busy: false, disabled: false, onSubmitText: vi.fn(), onStartVoice: vi.fn(), onStopVoice: vi.fn(), voiceFallbackNotice: null, utilityOpen: false, onToggleUtility: vi.fn() };
+  const { rerender } = render(<InputBar {...props} voice={{ ...makeVoice(), permission: "granted" }} />);
+  expect(screen.getByRole("status").classList.contains("voice-status--quiet")).toBe(true);
+  rerender(<InputBar {...props} voice={{ ...makeVoice(), permission: "denied" }} />);
+  expect(screen.getByRole("status").classList.contains("voice-status--quiet")).toBe(false);
+  expect(screen.getByRole("status").textContent).toContain("từ chối quyền dùng mic");
+});
+
+it("labels the active call clearly and keeps ending and sending the call available", async () => {
+  const onToggleCall = vi.fn();
+  const onSendCallUtterance = vi.fn();
+  const user = userEvent.setup();
+  render(<InputBar voice={{ ...makeVoice(), voiceState: "listening" }} busy={false} disabled={false}
+    onSubmitText={vi.fn()} onStartVoice={vi.fn()} onStopVoice={vi.fn()} voiceFallbackNotice={null}
+    utilityOpen={false} onToggleUtility={vi.fn()} callActive
+    onToggleCall={onToggleCall} onSendCallUtterance={onSendCallUtterance} />);
+  expect((screen.getByRole("button", { name: "Mic đang dùng trong cuộc gọi" }) as HTMLButtonElement).disabled).toBe(true);
+  await user.click(screen.getByRole("button", { name: "Gửi câu vừa nói" }));
+  await user.click(screen.getByRole("button", { name: "Kết thúc cuộc gọi" }));
+  expect(onSendCallUtterance).toHaveBeenCalledOnce();
+  expect(onToggleCall).toHaveBeenCalledOnce();
 });
 
 it("uses a growing textarea and submits Enter while keeping Shift+Enter for a new line", async () => {

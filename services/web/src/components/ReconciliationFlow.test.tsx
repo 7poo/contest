@@ -69,7 +69,6 @@ it("shows a signed refund-day preview without inventing planned values and repla
   const user = userEvent.setup();
   const refetch = vi.fn();
   const view = render(<ReconciliationFlow token={SESSION.token} session={SESSION} profile={PROFILE} refetch={refetch} />);
-  await user.click(screen.getByText("Đối soát giao dịch trong dữ liệu demo"));
   await user.type(screen.getByRole("textbox", { name: "Số tiền dòng 1" }), "50");
   await user.click(screen.getByRole("button", { name: "Xem trước đối soát" }));
 
@@ -96,7 +95,7 @@ it("shows a signed refund-day preview without inventing planned values and repla
     <ReconciliationFlow token={SESSION.token} session={SESSION} profile={{ ...PROFILE, version: 2 }} refetch={refetch} />,
   );
   expect(screen.getByRole("heading", { name: "Xem trước đối soát · 2026-11-27" })).toBeTruthy();
-  await user.click(screen.getByRole("button", { name: "Thử lại cùng mã xác nhận" }));
+  await user.click(screen.getByRole("button", { name: "Thử xác nhận lại" }));
   expect(await screen.findByText(/1 giao dịch đã được thêm/)).toBeTruthy();
   const confirmCalls = fetchMock.mock.calls.filter(([url]) => String(url).includes("/ledger/reconciliation/drafts/reconciliation-draft-1/confirm"));
   expect(confirmCalls).toHaveLength(2);
@@ -118,7 +117,6 @@ it("preserves an entry UUID through cancel and re-preview, and reports stale pre
   const user = userEvent.setup();
   const refetch = vi.fn();
   render(<ReconciliationFlow token={SESSION.token} session={SESSION} profile={PROFILE} refetch={refetch} />);
-  await user.click(screen.getByText("Đối soát giao dịch trong dữ liệu demo"));
   await user.type(screen.getByRole("textbox", { name: "Số tiền dòng 1" }), "500");
   await user.click(screen.getByRole("button", { name: "Xem trước đối soát" }));
   await screen.findByRole("heading", { name: "Xem trước đối soát · 2026-11-27" });

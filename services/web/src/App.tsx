@@ -27,27 +27,41 @@ export default function App() {
   const [utilityOpen, setUtilityOpen] = useState(false);
   const [selectedTool, setSelectedTool] = useState<ChatTool | null>(null);
   const toolOutputRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const openBillAfterSessionRef = useRef(false);
 
   const closeUtility = useCallback(() => {
     setUtilityOpen(false);
-    window.setTimeout(() => document.getElementById("utility-toggle")?.focus(), 0);
+    window.setTimeout(() => document.getElementById("utility-toggle")?.focus({ preventScroll: true }), 0);
   }, []);
 
-  useEffect(() => { setUtilityOpen(false); setSelectedTool(null); }, [session?.session_id]);
+  useEffect(() => {
+    setUtilityOpen(false);
+    setSelectedTool(openBillAfterSessionRef.current && session?.ledger_variant === "expanded" ? "bill" : null);
+    openBillAfterSessionRef.current = false;
+  }, [session?.session_id]);
 
   function selectTool(tool: ChatTool) {
     setSelectedTool(tool);
     setUtilityOpen(false);
-    requestAnimationFrame(() => toolOutputRef.current?.querySelector<HTMLElement>(`[data-tool-output="${tool}"]`)?.scrollIntoView?.({ behavior: "smooth", block: "start" }));
+    requestAnimationFrame(() => {
+      contentRef.current?.scrollTo?.({ top: 0 });
+      toolOutputRef.current?.querySelector<HTMLElement>(".tool-page-head h1")?.focus({ preventScroll: true });
+    });
+  }
+
+  function closeTool() {
+    setSelectedTool(null);
+    requestAnimationFrame(() => document.getElementById("utility-toggle")?.focus({ preventScroll: true }));
   }
 
   return (
-    <PhoneFrame voiceState={voice.voiceState} voiceLevel={voice.voiceLevel}>
+    <PhoneFrame>
       <main className="app">
         <div className="app-top">
           <Header />
         </div>
-        <div className="app-content" role={isReady ? "region" : undefined}
+        <div ref={contentRef} className={"app-content" + (selectedTool ? " app-content--tool" : "")} role={isReady ? "region" : undefined}
           aria-label={isReady ? "Nội dung hội thoại" : undefined} tabIndex={isReady ? 0 : undefined}>
           {!isReady && (
             <SplashScreen
@@ -61,6 +75,7 @@ export default function App() {
           )}
           {isReady && profile && (
             <>
+            <div className="chat-content" hidden={selectedTool !== null}>
             {chat.messages.length === 0 && (
               <GreetingScreen onAsk={(prompt) => void chat.askFreeText(prompt)} />
             )}
@@ -83,7 +98,12 @@ export default function App() {
                 onPlanCommitted={() => chat.clearWorkspace()}
               />
             )}
+            </div>
             <div ref={toolOutputRef}>
+            {selectedTool && <div className="tool-page-head">
+              <button type="button" className="tool-back" onClick={closeTool}>← Trở lại trò chuyện</button>
+              <h1 tabIndex={-1}>{selectedTool === "bill" ? "Chia hóa đơn" : selectedTool === "reconcile" ? "Đối soát giao dịch" : "Thu chi theo tháng"}</h1>
+            </div>}
             <WorkspaceArea
               mode="tools"
               events={chat.events}
@@ -95,6 +115,10 @@ export default function App() {
               refetch={refetch}
               onPlanCommitted={() => chat.clearWorkspace()}
               selectedTool={selectedTool}
+              onStartBillDemo={() => {
+                openBillAfterSessionRef.current = true;
+                void createSession(session?.profile_id ?? "standard", "expanded");
+              }}
             />
             </div>
             </>
@@ -104,21 +128,15 @@ export default function App() {
           <>
             <UtilitySheet
               open={utilityOpen}
-              conversations={chat.conversations}
-              activeId={chat.conversationId}
               onClose={closeUtility}
-              onNewConversation={() => { chat.newConversation(); closeUtility(); }}
-              onOpenConversation={(id) => { void chat.openConversation(id); closeUtility(); }}
-              onDeleteConversation={chat.deleteConversation}
-              busy={chat.busy}
             >
               <div className="utility-tool-actions">
-                {session?.ledger_variant === "expanded" && <button type="button" onClick={() => selectTool("bill")}>Chia hóa đơn</button>}
-                <button type="button" onClick={() => selectTool("reconcile")}>Đối soát</button>
-                <button type="button" onClick={() => selectTool("trends")}>Thu chi</button>
+                <button type="button" aria-label="Chia hóa đơn" onClick={() => selectTool("bill")}><span className="utility-tool-icon"><ToolIcon name="bill" /></span><span><strong>Chia hóa đơn</strong><small>Đọc ảnh và chia khoản chi</small></span><span className="utility-tool-arrow" aria-hidden="true">›</span></button>
+                <button type="button" aria-label="Đối soát" onClick={() => selectTool("reconcile")}><span className="utility-tool-icon"><ToolIcon name="reconcile" /></span><span><strong>Đối soát</strong><small>Kiểm tra và bổ sung giao dịch</small></span><span className="utility-tool-arrow" aria-hidden="true">›</span></button>
+                <button type="button" aria-label="Thu chi" onClick={() => selectTool("trends")}><span className="utility-tool-icon"><ToolIcon name="trends" /></span><span><strong>Thu chi</strong><small>Xem xu hướng theo tháng</small></span><span className="utility-tool-arrow" aria-hidden="true">›</span></button>
               </div>
             </UtilitySheet>
-            <InputBar
+            <div hidden={selectedTool !== null}><InputBar
               voice={voice}
               busy={chat.busy}
               disabled={false}
@@ -126,17 +144,26 @@ export default function App() {
               onStartVoice={chat.startVoiceTurn}
               onStopVoice={chat.stopVoiceTurn}
               onStopSpeech={chat.stopSpeech}
-              callAvailable={chat.callAvailable}
               callActive={chat.callActive}
               onToggleCall={chat.toggleCall}
               onSendCallUtterance={chat.sendCallUtterance}
               voiceFallbackNotice={chat.voiceFallbackNotice}
               utilityOpen={utilityOpen}
               onToggleUtility={() => setUtilityOpen(true)}
-            />
+            /></div>
           </>
         )}
       </main>
     </PhoneFrame>
+  );
+}
+
+function ToolIcon({ name }: { name: ChatTool }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      {name === "bill" && <><path d="M5 3h14v18l-3-2-4 2-4-2-3 2V3Z" /><path d="M8 8h8M8 12h8M8 16h4" /></>}
+      {name === "reconcile" && <><path d="M4 7h14l-3-3M20 17H6l3 3" /><path d="m18 7-3 3M6 17l3-3" /></>}
+      {name === "trends" && <><path d="M4 20h16M6 17v-5M12 17V7M18 17v-9" /><path d="m5 8 6-4 4 2 4-3" /></>}
+    </svg>
   );
 }

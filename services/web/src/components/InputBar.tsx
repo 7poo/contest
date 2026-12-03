@@ -11,7 +11,6 @@ interface InputBarProps {
   /** Stops capture and commits one transcript turn. */
   onStopVoice: () => Promise<void>;
   onStopSpeech?: () => void;
-  callAvailable?: boolean;
   callActive?: boolean;
   onToggleCall?: () => void;
   onSendCallUtterance?: () => void;
@@ -44,7 +43,6 @@ export default function InputBar({
   onStartVoice,
   onStopVoice,
   onStopSpeech,
-  callAvailable,
   callActive,
   onToggleCall,
   onSendCallUtterance,
@@ -123,7 +121,7 @@ export default function InputBar({
     }
   }
 
-  const micLabel = voice.voiceState === "speaking" ? "Dừng phát" :
+  const micLabel = callActive && voice.voiceState !== "speaking" ? "Mic đang dùng trong cuộc gọi" : voice.voiceState === "speaking" ? "Dừng phát" :
     voice.voiceState === "listening" ? "Dừng nghe và gửi" : "Bắt đầu nói";
 
   return (
@@ -141,7 +139,6 @@ export default function InputBar({
           <MenuIcon />
         </button>
         <div className={"composer-field" + (text.length > 0 ? " composer-field--editing" : "")}>
-          <SparkleIcon />
           <label htmlFor={inputId} className="visually-hidden">
             Nhập câu hỏi cho trợ lý
           </label>
@@ -190,24 +187,27 @@ export default function InputBar({
             voice.voiceState === "processing" || (voice.voiceState === "speaking" && !onStopSpeech) || busy}
           onClick={handleMicPress}
         >
-          <span>{voice.voiceState === "speaking" || voice.voiceState === "listening" ? "Dừng" : "Nói"}</span>
-          {voice.voiceState === "speaking" || voice.voiceState === "listening" ? <StopIcon /> : <MicIcon />}
+          {(callActive || voice.voiceState === "speaking" || voice.voiceState === "listening") && (
+            <span>{callActive && voice.voiceState !== "speaking" ? "Đang gọi" : "Dừng"}</span>
+          )}
+          {(!callActive || voice.voiceState === "speaking") && (voice.voiceState === "speaking" || voice.voiceState === "listening" ? <StopIcon /> : <MicIcon />)}
         </button>
         </div>
-        {callAvailable && (
+        {callActive && (
           <button
             type="button"
             className="icon-button"
-            aria-label={callActive ? "Kết thúc cuộc gọi" : "Gọi trực tiếp"}
-            title={callActive ? "Kết thúc cuộc gọi" : "Gọi trực tiếp"}
-            disabled={disabled || (!callActive && (busy || voice.voiceState === "listening"))}
+            aria-label="Kết thúc cuộc gọi"
+            title="Kết thúc cuộc gọi"
+            disabled={disabled}
             onClick={onToggleCall}
           >
-            {callActive ? <StopIcon /> : <PhoneIcon />}
+            <StopIcon />
           </button>
         )}
       </div>
-      <p id={statusId} className={"voice-status" + (voice.voiceState === "idle" && voice.permission === "unknown" && !voiceFallbackNotice && !callActive ? " voice-status--quiet" : "")} role="status">
+      <div className={"voice-feedback" + (callActive ? " voice-feedback--call" : "")}>
+      <p id={statusId} className={"voice-status" + (voice.voiceState === "idle" && voice.permission !== "denied" && voice.permission !== "unavailable" && !voiceFallbackNotice && !callActive ? " voice-status--quiet" : "")} role="status">
         {callActive && voice.voiceState === "listening"
           ? "Cuộc gọi đang nghe. Bạn nói trước, rồi ngừng một nhịp để gửi."
           : STATE_LABEL[voice.voiceState]}
@@ -225,6 +225,7 @@ export default function InputBar({
           Gửi câu vừa nói
         </button>
       )}
+      </div>
     </div>
   );
 }
@@ -233,15 +234,6 @@ function MenuIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <path d="M4 6.5h16M4 12h16M4 17.5h16" />
-    </svg>
-  );
-}
-
-function SparkleIcon() {
-  return (
-    <svg className="composer-sparkle" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d="m12 2 1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8L12 2Z" />
-      <path d="m19 16 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z" />
     </svg>
   );
 }
@@ -267,15 +259,6 @@ function StopIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <rect x="7" y="7" width="10" height="10" rx="2" />
-    </svg>
-  );
-}
-
-function PhoneIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d="M4 6c0 7.7 6.3 14 14 14h1l2-4-5-2-1.5 2.2a12 12 0 0 1-6.7-6.7L10 8 8 3 4 5v1Z"
-        fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
     </svg>
   );
 }

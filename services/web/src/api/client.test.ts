@@ -46,17 +46,3 @@ it("calls the registered unauthorized handler exactly once on a 401", async () =
   expect(handler).toHaveBeenCalledTimes(1);
   onUnauthorized(null);
 });
-
-it("identifies an old conversation API rejecting the idempotency key without exposing submitted data", async () => {
-  const detail = [{ type: "extra_forbidden", loc: ["body", "request_id"], input: "private" }];
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
-    ok: false, status: 422, headers: new Headers(), clone: () => ({ json: async () => ({ detail }) }),
-  }));
-  try {
-    await request("/conversations/chat/turns", { method: "POST", body: { request_id: "private" } });
-    throw new Error("expected request to fail");
-  } catch (error) {
-    expect(error).toMatchObject({ status: 422, code: "api_version_mismatch" });
-    expect(JSON.stringify(error)).not.toContain("private");
-  }
-});

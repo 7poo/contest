@@ -13,10 +13,10 @@ export default function GreetingScreen({ onAsk }: GreetingScreenProps) {
       </div>
       <p>Bấm mic và nói, hoặc gõ câu hỏi ở thanh cuối trang. Mình sẽ hỏi lại nếu còn thiếu thông tin.</p>
       <div className="greeting-feature">
-        <div className="greeting-feature-caption">Mọi người thường hỏi gì?</div>
+        <div className="greeting-feature-caption">Bắt đầu với một câu hỏi</div>
         <button type="button" className="greeting-feature-card" onClick={() => onAsk("Giúp tôi lập ngân sách chi tiêu tháng này") }>
           <span className="greeting-feature-art" aria-hidden="true"><span>✦</span><strong>₫</strong><small>TIẾT KIỆM<br />MỖI NGÀY</small></span>
-          <span className="greeting-feature-label">💰 Lập ngân sách<br />chi tiêu tháng này</span>
+          <span className="greeting-feature-label">Lập ngân sách chi tiêu tháng này <small>Nhấn để hỏi trợ lý →</small></span>
         </button>
       </div>
     </section>
